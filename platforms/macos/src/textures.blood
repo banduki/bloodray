@@ -1,0 +1,117 @@
+namespace mac
+
+// The retained texture is independent of the upload pool. Pending command
+// buffers retain their own references after the Blood owner closes.
+pub linear struct ResidentTexture {
+    priv handle:Obj
+    priv info:bloodray.TextureInfo
+    priv storage:i32
+}
+pub fn ResidentTexture.close(move texture:ResidentTexture) needs { AppKit } {
+    let ResidentTexture { handle,info:_,storage:_ } = move texture
+    AppKit.release(handle)
+}
+priv fn texture_layout(format:i32) -> (u64,i32) {
+    if format == 8 { return (55,8) }
+    if format == 9 || format == 10 { return (125,10) }
+    if format == 11 { return (25,11) }
+    if format == 12 || format == 13 { return (115,13) }
+    if format == 14 || format == 15 { return (130,format) }
+    if format == 16 { return (132,format) }
+    if format == 17 { return (134,format) }
+    (70,7)
+}
+priv fn texture_row(w:u64,storage:i32) -> u64 {
+    if storage >= 14 { return ((w+3)/4)*(if storage < 16 { 8u64 } else { 16u64 }) }
+    w*bloodray.GetPixelDataSize(1,1,storage).to_u64()
+}
+pub fn Renderer.upload(owner:view Renderer,pool:bloodray.TexturePool,id:u32) -> Option<ResidentTexture> needs { AppKit,Device,Metal } {
+    let .Some(t) = pool.info(id) else { return .None }
+    let gpu = owner.bindings.device
+    if t.format >= 14 && (!Device.bc(gpu) || t.width%4 != 0 || t.height%4 != 0) { return .None }
+    let (fmt,storage) = texture_layout(t.format)
+    let w = t.width.to_u64()
+    let h = t.height.to_u64()
+    let desc = Device.descriptor(Device.texture_class(),if t.depth { 252 } else { fmt },w,h,t.levels > 1)
+    if t.cube { Device.texture_type(desc,5) }
+    Device.levels(desc,t.levels.to_u64())
+    Device.storage(desc,if t.depth { 2 } else { 0 })
+    Metal.usage(desc,if t.renderbuffer { 4 } else if t.depth { 5 } else { 1 })
+    let .Some(handle) = Device.texture(gpu,desc) else { return .None }
+    if !t.depth {
+        let faces:i32 = if t.cube { 6 } else { 1 }
+        for level in 0i32..t.levels {
+            for face in 0i32..faces {
+                let .Some(bytes) = pool.read(id,level,face) else { AppKit.release(handle); return .None }
+                let .Some(data) = bloodray.convert_texels(bytes,t.format,storage) else { AppKit.release(handle); return .None }
+                Device.put_slice(handle,Region { w,h },level.to_u64(),face.to_u64(),data,texture_row(w,storage),data.len())
+            }
+            w = std.num.max(1u64,w/2)
+            h = std.num.max(1u64,h/2)
+        }
+    }
+    .Some(ResidentTexture { handle,info:t,storage })
+}
+pub fn ResidentTexture.read(texture:view ResidentTexture,level:i32,face:i32) -> Option<Vec<u8>> needs { Device } {
+    let t = texture.info
+    if t.depth || level < 0 || level >= t.levels || face < 0 || face >= 6 || (!t.cube && face != 0) { return .None }
+    let w = std.num.max(1u64,t.width.to_u64() >> level.to_u64())
+    let h = std.num.max(1u64,t.height.to_u64() >> level.to_u64())
+    let row = texture_row(w,texture.storage)
+    let size = row*(if texture.storage >= 14 { (h+3)/4 } else { h })
+    let data = Vec.filled<u8>(size,0)
+    Device.get_slice(texture.handle,mut data,row,size,Region { w,h },level.to_u64(),face.to_u64())
+    bloodray.convert_texels(data,texture.storage,t.format)
+}
+
+priv fn verify_textures(owner:view Renderer) needs { AppKit,Device,Metal,std.sys.Stdio } fails { std.sys.IoError } {
+    let pool = bloodray.TexturePool.new()
+    for format in 1i32..18 {
+        if format >= 14 && !Device.bc(owner.bindings.device) { continue }
+        let info = bloodray.TextureInfo { width:8,height:4,format }
+        let n = bloodray.GetPixelDataSize(8,4,format).to_u64()
+        let data = Vec.filled<u8>(n,0)
+        for j in 0..n { data[j] = ((j*13+9)%127).to_u8() }
+        let id = pool.create(info,data)
+        if format < 14 { assert pool.generate(id) == 4 }
+        let .Some(tex) = owner.upload(pool,id) else { assert false; return }
+        defer ResidentTexture.close(move tex)
+        if format < 14 {
+            for level in 1i32..4 {
+                let expected = pool.read(id,level,0) ?? []
+                let actual = tex.read(level,0) ?? []
+                assert expected.len() > 0 && expected.len() == actual.len()
+                for i in 0..expected.len() { assert actual[i] == expected[i] }
+            }
+        }
+        pool.release(id)
+        let bytes = tex.read(0,0) ?? []
+        assert bytes.len() == n
+        for i in 0..n {
+            if bytes[i] != data[i] {
+                let x = bytes[i]
+                let y = data[i]
+                std.sys.Stdio.write_out("format ${format} at ${i} got ${x} expected ${y}\n")?
+                assert false
+            }
+        }
+    }
+    let data = Vec.filled<u8>(30,0)
+    for i in 0..30 { data[i] = i.to_u8() }
+    let cube = pool.create(bloodray.TextureInfo { width:2,height:2,levels:2,format:1,cube:true },data)
+    let .Some(tex) = owner.upload(pool,cube) else { assert false; return }
+    defer ResidentTexture.close(move tex)
+    pool.release(cube)
+    for face in 0i32..6 {
+        let mip = tex.read(1,face) ?? []
+        assert mip.len() == 1 && mip[0] == (24+face).to_u8()
+    }
+    assert tex.read(2,0) is .None
+    for renderbuffer in [true,false] {
+        let id = pool.create(bloodray.TextureInfo { width:8,height:8,depth:true,format:8,renderbuffer },[])
+        let .Some(depth) = owner.upload(pool,id) else { assert false; return }
+        defer ResidentTexture.close(move depth)
+        assert depth.read(0,0) is .None
+        pool.release(id)
+    }
+}

@@ -1,0 +1,108 @@
+namespace bloodray
+
+priv fn check_formats(i:i32,a:u32,b:u32,c:u32) {
+    let storage:u32 = 999
+    let external:u32 = 999
+    let kind:u32 = 999
+    rlGetGlTextureFormats(i,mut storage,mut external,mut kind)
+    assert storage == a && external == b && kind == c
+}
+priv fn check_sizes(i:i32,a:i32,b:i32,c:i32,d:i32) {
+    assert GetPixelDataSize(1,1,i) == a
+    assert GetPixelDataSize(3,8,i) == b
+    assert GetPixelDataSize(7,5,i) == c
+    assert GetPixelDataSize(16,16,i) == d
+}
+priv fn check_texture_patch(patch:[u8],levels:i32,expected:[u8]) {
+    provide { TextureLibrary } {
+        let id = rlLoadTexture(Vec.filled<u8>(32,51),4,2,7,1)
+        assert id > 1
+        rlUpdateTexture(id,1,0,1,2,7,patch)
+        let count:i32 = 1
+        rlGenTextureMipmaps(id,4,2,7,mut count)
+        assert count == levels
+        let bytes = rlReadTexturePixels(id,4,2,7) ?? []
+        assert bytes.len() == expected.len()
+        for i in 0..expected.len() { assert bytes[i] == expected[i] }
+        rlUnloadTexture(id)
+        assert rlReadTexturePixels(id,4,2,7) is .None
+    }
+}
+test "texture storage handles odd sizes, bounds and stale handles" {
+    provide { TextureLibrary } {
+        assert rlLoadTexture([],0,1,7,1) == 0
+        assert rlLoadTexture([],16384,16384,10,1) == 0
+        assert rlLoadTexture([],1,1,1,2) == 0
+        assert rlLoadTexture([1],2,1,1,1) == 0
+        let id = rlLoadTexture([0,40,80,120,160,200],3,2,1,1)
+        rlUpdateTexture(id,2,1,2,1,1,[100,110])
+        rlUpdateTexture(id,0,0,1,2,1,[1])
+        rlUpdateTexture(id,0,0,1,1,7,[0,0,0,0])
+        let data = rlReadTexturePixels(id,3,2,1) ?? []
+        assert data.len() == 6 && data[0] == 0 && data[5] == 200
+        let levels:i32 = 1
+        rlGenTextureMipmaps(id,3,2,1,mut levels)
+        assert levels == 2
+        let last = Textures.read(id,1,0) ?? []
+        assert last.len() == 1 && last[0] == 100
+        rlUnloadTexture(id)
+        let next = rlLoadTexture([],3,2,1,1)
+        assert next != id
+        rlUpdateTexture(id,0,0,1,1,1,[255])
+        let fresh = rlReadTexturePixels(next,3,2,1) ?? []
+        assert fresh.len() == 6 && fresh[0] == 0
+    }
+}
+test "all finite half floats round trip including subnormals and signed zero" {
+    for n in 0u32..65536 {
+        if (n & 31744) != 31744 { assert pack_half(expand_half(n)) == n }
+    }
+}
+test "mip chain preserves constant channels in all uncompressed formats" {
+    let pool = TexturePool.new()
+    for format in 1i32..14 {
+        let n = level_size(1,1,format)
+        let data = Vec.filled<u8>(n*8,0)
+        for j in 0u64..8 { pack_texel(mut data,n*j,format,Vector4 { x:0.75,y:0.5,z:0.25,w:1.0 }) }
+        let id = pool.create(TextureInfo { width:2,height:4,format },data)
+        assert pool.generate(id) == 3
+        let last = pool.read(id,2,0) ?? []
+        assert last.len() == n
+        for j in 0..n { assert last[j] == data[j] }
+        pool.release(id)
+    }
+}
+test "cubemap mip faces, sampler state and scoped texture units" {
+    provide { TextureLibrary,Profile(true) } {
+        let data = Vec.filled<u8>(30,0)
+        for i in 0..data.len() { data[i] = i.to_u8() }
+        let cube = rlLoadTextureCubemap(data,2,1,2)
+        assert cube > 1
+        for face in 0i32..6 {
+            let last = Textures.read(cube,1,face) ?? []
+            assert last.len() == 1 && last[0] == (24+face).to_u8()
+        }
+        rlActiveTextureSlot(3)
+        rlEnableTextureCubemap(cube)
+        rlEnableTexture(1)
+        rlEnableTexture(cube)
+        assert Textures.binding(3,false) == 1 && Textures.binding(3,true) == cube
+        rlCubemapParameters(cube,RL_TEXTURE_WRAP_S,RL_TEXTURE_WRAP_MIRROR_REPEAT)
+        rlTextureParameters(cube,RL_TEXTURE_WRAP_S,RL_TEXTURE_WRAP_REPEAT)
+        assert Textures.info(cube) is .Some(t) && t.sampler.wrap_s == RL_TEXTURE_WRAP_MIRROR_REPEAT
+        rlDisableTextureCubemap()
+        rlDisableTexture()
+        assert Textures.binding(3,true) == 0 && Textures.binding(3,false) == 0
+        let id = rlLoadTexture([],2,2,7,1)
+        rlBindImageTexture(id,1,7,true)
+        provide { Profile(false) } { rlBindImageTexture(0,1,7,false) }
+        assert Textures.image(1) == (id,true)
+        rlEnableTexture(id)
+        rlUnloadTexture(id)
+        assert Textures.image(1) == (0u32,false) && Textures.binding(3,false) == 0
+        let depth = rlLoadTextureDepth(3,4,true)
+        assert depth > 1 && Textures.read(depth,0,0) is .None
+        rlEnableTexture(depth)
+        assert Textures.binding(3,false) == 0
+    }
+}

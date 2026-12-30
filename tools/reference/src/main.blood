@@ -109,6 +109,7 @@ priv fn emit(s: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys
 pub fn main() fails { std.sys.IoError, std.Malformed } {
     provide { std.sys.Host, Ref, Spatial, Pixels, Raster, NativeBench } {
         if std.os.args().contains("--events") { provide { std.Unsafe } { provide { std.mem.Arena,InputRef,ControlRef } { events_capture()? } }; return }
+        if std.os.args().contains("--textures") { provide { std.Unsafe } { provide { TextureRef,DataRef } { texture_capture()? } }; return }
         if std.os.args().contains("--blend-state") { provide { RasterProfile } { blend_capture()? }; return }
         if std.os.args().contains("--raster-state") { provide { RasterProfile } { raster_capture()? }; return }
         if std.os.args().contains("--capabilities") { provide { RlProfile } { profile_capture()? }; return }

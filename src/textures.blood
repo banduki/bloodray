@@ -1,0 +1,345 @@
+namespace bloodray
+
+pub const RL_TEXTURE_WRAP_S:i32 = 0x2802
+pub const RL_TEXTURE_WRAP_T:i32 = 0x2803
+pub const RL_TEXTURE_MAG_FILTER:i32 = 0x2800
+pub const RL_TEXTURE_MIN_FILTER:i32 = 0x2801
+pub const RL_TEXTURE_FILTER_NEAREST:i32 = 0x2600
+pub const RL_TEXTURE_FILTER_LINEAR:i32 = 0x2601
+pub const RL_TEXTURE_FILTER_MIP_NEAREST:i32 = 0x2700
+pub const RL_TEXTURE_FILTER_LINEAR_MIP_NEAREST:i32 = 0x2701
+pub const RL_TEXTURE_FILTER_NEAREST_MIP_LINEAR:i32 = 0x2702
+pub const RL_TEXTURE_FILTER_MIP_LINEAR:i32 = 0x2703
+pub const RL_TEXTURE_FILTER_ANISOTROPIC:i32 = 0x3000
+pub const RL_TEXTURE_MIPMAP_BIAS_RATIO:i32 = 0x4000
+pub const RL_TEXTURE_WRAP_REPEAT:i32 = 0x2901
+pub const RL_TEXTURE_WRAP_CLAMP:i32 = 0x812f
+pub const RL_TEXTURE_WRAP_MIRROR_REPEAT:i32 = 0x8370
+pub const RL_TEXTURE_WRAP_MIRROR_CLAMP:i32 = 0x8742
+
+@derive(Copy,Eq)
+pub struct SamplerState {
+    wrap_s:i32 = RL_TEXTURE_WRAP_REPEAT
+    wrap_t:i32 = RL_TEXTURE_WRAP_REPEAT
+    min_filter:i32 = RL_TEXTURE_FILTER_NEAREST
+    mag_filter:i32 = RL_TEXTURE_FILTER_NEAREST
+    bias:i32 = 0
+    anisotropy:i32 = 1
+}
+fn SamplerState.set(mut s:SamplerState,param:i32,value:i32) -> bool {
+    if param == RL_TEXTURE_WRAP_S || param == RL_TEXTURE_WRAP_T {
+        if value != RL_TEXTURE_WRAP_CLAMP && value != RL_TEXTURE_WRAP_REPEAT &&
+            value != RL_TEXTURE_WRAP_MIRROR_REPEAT && value != RL_TEXTURE_WRAP_MIRROR_CLAMP { return false }
+        if param == RL_TEXTURE_WRAP_S { s.wrap_s = value } else { s.wrap_t = value }
+    } else if param == RL_TEXTURE_MIN_FILTER || param == RL_TEXTURE_MAG_FILTER {
+        if value != RL_TEXTURE_FILTER_NEAREST && value != RL_TEXTURE_FILTER_LINEAR &&
+            (param != RL_TEXTURE_MIN_FILTER || value < 0x2700 || value > 0x2703) { return false }
+        if param == RL_TEXTURE_MIN_FILTER { s.min_filter = value } else { s.mag_filter = value }
+    } else if param == RL_TEXTURE_FILTER_ANISOTROPIC {
+        s.anisotropy = std.num.max(1i32,std.num.min(16i32,value))
+    } else if param == RL_TEXTURE_MIPMAP_BIAS_RATIO { s.bias = value }
+    else { return false }
+    true
+}
+@derive(Copy,Eq)
+pub struct TextureInfo {
+    width:i32,height:i32,format:i32
+    levels:i32 = 1
+    cube:bool = false
+    depth:bool = false
+    renderbuffer:bool = false
+    sampler:SamplerState = SamplerState {}
+}
+priv fn mip_count(w:i32,h:i32) -> i32 {
+    let n = std.num.max(w,h)
+    let count:i32 = 1
+    while n > 1 { count += 1; n /= 2 }
+    count
+}
+fn TextureInfo.size(t:TextureInfo) -> u64 {
+    if t.width < 1 || t.height < 1 || t.width > 16384 || t.height > 16384 ||
+        t.levels < 1 || t.levels > mip_count(t.width,t.height) || (t.cube && t.width != t.height) { return 0 }
+    let w = t.width
+    let h = t.height
+    let total:u64 = 0
+    for level in 0i32..t.levels {
+        let bytes = level_size(w,h,t.format)
+        if bytes == 0 { return 0 }
+        total += bytes
+        w = std.num.max(1i32,w/2)
+        h = std.num.max(1i32,h/2)
+    }
+    if t.cube { total *= 6 }
+    if total > 268435456 { 0 } else { total }
+}
+struct TextureSlot { id:u32,info:TextureInfo,data:Vec<u8> }
+pub struct TexturePool {
+    priv serial:u32 = 2
+    priv slots:Vec<TextureSlot> = []
+    priv active:i32 = 0
+    priv bound:[u32;16] = [0;16]
+    priv cubes:[u32;16] = [0;16]
+    priv images:[u32;16] = [0;16]
+    priv readonly:[bool;16] = [false;16]
+}
+pub fn rlGetTextureIdDefault() -> u32 { 1 }
+pub fn TexturePool.new() -> TexturePool {
+    let white = TextureInfo { width:1,height:1,format:7 }
+    TexturePool { slots:[TextureSlot { id:1,info:white,data:[255,255,255,255] }] }
+}
+fn TexturePool.find(p:TexturePool,id:u32) -> Option<u64> {
+    if id != 0 {
+        for i in 0..p.slots.len() { if p.slots[i].id == id { return .Some(i) } }
+    }
+    .None
+}
+pub fn TexturePool.create(mut p:TexturePool,info:TextureInfo,bytes:[u8]) -> u32 {
+    let n = info.size()
+    if n == 0 || (bytes.len() != 0 && bytes.len() != n) || p.serial == std.u32.MAX { return 0 }
+    if (info.depth && (info.format != 8 || info.cube || info.levels != 1)) || (info.renderbuffer && !info.depth) { return 0 }
+    let data = bytes.to_vec()
+    data.resize_u8(n,0)
+    let id = p.serial
+    p.serial += 1
+    for i in 0..p.slots.len() {
+        if p.slots[i].id == 0 { p.slots[i] = TextureSlot { id,info,data:move data }; return id }
+    }
+    p.slots.push(TextureSlot { id,info,data:move data })
+    id
+}
+pub fn TexturePool.release(mut p:TexturePool,id:u32) {
+    if id <= 1 { return }
+    let .Some(i) = p.find(id) else { return }
+    p.slots[i].id = 0
+    p.slots[i].data = []
+    for j in 0..16 {
+        if p.bound[j] == id { p.bound[j] = 0 }
+        if p.cubes[j] == id { p.cubes[j] = 0 }
+        if p.images[j] == id { p.images[j] = 0; p.readonly[j] = false }
+    }
+}
+pub fn TexturePool.info(p:TexturePool,id:u32) -> Option<TextureInfo> {
+    let .Some(i) = p.find(id) else { return .None }
+    .Some(p.slots[i].info)
+}
+pub fn TexturePool.read(p:TexturePool,id:u32,level:i32,face:i32) -> Option<Vec<u8>> {
+    let .Some(i) = p.find(id) else { return .None }
+    let t = p.slots[i].info
+    let faces:i32 = if t.cube { 6 } else { 1 }
+    if t.renderbuffer || level < 0 || level >= t.levels || face < 0 || face >= faces { return .None }
+    let offset:u64 = 0
+    let w = t.width
+    let h = t.height
+    for k in 0i32..level {
+        offset += faces.to_u64()*level_size(w,h,t.format)
+        w = std.num.max(1i32,w/2)
+        h = std.num.max(1i32,h/2)
+    }
+    let size = level_size(w,h,t.format)
+    offset += face.to_u64()*size
+    .Some(p.slots[i].data.slice(offset,offset+size))
+}
+pub fn TexturePool.update(mut p:TexturePool,id:u32,r:PixelRegion,format:i32,data:[u8]) -> bool {
+    let .Some(i) = p.find(id) else { return false }
+    let t = p.slots[i].info
+    if t.format != format || t.depth || t.cube || format > 13 || r.width <= 0 || r.height <= 0 ||
+        r.x < 0 || r.y < 0 || r.x > t.width-r.width || r.y > t.height-r.height ||
+        data.len() != level_size(r.width,r.height,format) { return false }
+    let stride = level_size(1,1,format)
+    let row = stride*r.width.to_u64()
+    for y in 0i32..r.height {
+        let dest = ((r.y+y)*t.width+r.x).to_u64()*stride
+        p.slots[i].data.copy_from_slice(dest,data,row*y.to_u64(),row)
+    }
+    true
+}
+
+priv fn downsample(data:[u8],start:u64,w:i32,h:i32,format:i32) -> Vec<u8> {
+    let width = std.num.max(1i32,w/2)
+    let height = std.num.max(1i32,h/2)
+    let result = Vec.filled<u8>(level_size(width,height,format),0)
+    let stride = level_size(1,1,format)
+    for y in 0i32..height {
+        let fy = (y.to_f32()+0.5)*h.to_f32()/height.to_f32()-0.5
+        let y0 = fy.to_i32()
+        let y1 = std.num.min(h-1,y0+1)
+        let top = start+(y0*w).to_u64()*stride
+        let bottom = start+(y1*w).to_u64()*stride
+        for x in 0i32..width {
+            let fx = (x.to_f32()+0.5)*w.to_f32()/width.to_f32()-0.5
+            let x0 = fx.to_i32()
+            let left = x0.to_u64()*stride
+            let right = std.num.min(w-1,x0+1).to_u64()*stride
+            let u = fx-x0.to_f32()
+            let a = unpack_texel(data,top+left,format).lerp(unpack_texel(data,top+right,format),u)
+            let b = unpack_texel(data,bottom+left,format).lerp(unpack_texel(data,bottom+right,format),u)
+            pack_texel(mut result,(y*width+x).to_u64()*stride,format,a.lerp(b,fy-y0.to_f32()))
+        }
+    }
+    result
+}
+pub fn TexturePool.generate(mut p:TexturePool,id:u32) -> i32 {
+    let .Some(i) = p.find(id) else { return 0 }
+    let t = p.slots[i].info
+    if t.depth || t.format > 13 || t.cube { return 0 }
+    let w = t.width
+    let h = t.height
+    t.levels = mip_count(w,h)
+    let n = t.size()
+    if n == 0 { return 0 }
+    let offset:u64 = 0
+    p.slots[i].data.resize_u8(n,0)
+    for k in 1i32..t.levels {
+        let output = downsample(p.slots[i].data,offset,w,h,t.format)
+        offset += level_size(w,h,t.format)
+        p.slots[i].data.copy_from_slice(offset,output,0,output.len())
+        w = std.num.max(1i32,w/2)
+        h = std.num.max(1i32,h/2)
+    }
+    t.sampler.min_filter = RL_TEXTURE_FILTER_MIP_LINEAR
+    t.sampler.mag_filter = RL_TEXTURE_FILTER_LINEAR
+    p.slots[i].info = t
+    t.levels
+}
+pub fn TexturePool.bind(mut p:TexturePool,id:u32,cube:bool) -> bool {
+    if id != 0 {
+        let .Some(t) = p.info(id) else { return false }
+        if t.renderbuffer || t.cube != cube { return false }
+    }
+    if cube { p.cubes[p.active.to_u64()] = id } else { p.bound[p.active.to_u64()] = id }
+    true
+}
+pub fn TexturePool.binding(p:TexturePool,slot:i32,cube:bool) -> u32 {
+    if slot < 0 || slot >= 16 { return 0 }
+    if cube { p.cubes[slot.to_u64()] } else { p.bound[slot.to_u64()] }
+}
+pub fn TexturePool.parameter(mut p:TexturePool,id:u32,cube:bool,param:i32,value:i32) -> bool {
+    let .Some(i) = p.find(id) else { return false }
+    if p.slots[i].info.cube != cube || p.slots[i].info.renderbuffer { return false }
+    p.slots[i].info.sampler.set(param,value)
+}
+
+pub service Textures {
+    fn create(info:TextureInfo,data:[u8]) -> u32
+    fn release(id:u32)
+    fn update(id:u32,r:PixelRegion,format:i32,data:[u8]) -> bool
+    fn info(id:u32) -> Option<TextureInfo>
+    fn read(id:u32,level:i32,face:i32) -> Option<Vec<u8>>
+    fn binding(slot:i32,cube:bool) -> u32
+    fn image(slot:u32) -> (u32,bool)
+    fn bind(id:u32,cube:bool) -> bool
+    fn parameter(id:u32,cube:bool,param:i32,value:i32) -> bool
+    fn activate(slot:i32)
+    fn generate(id:u32,w:i32,h:i32,format:i32) -> i32
+    fn pixels(id:u32,w:i32,h:i32,format:i32) -> Option<Vec<u8>>
+    fn bind_image(id:u32,index:u32,format:i32,readonly:bool)
+}
+
+pub layer TextureLibrary: Textures {
+    let resources:std.sync.Shared<std.sync.Mutex<TexturePool>> = std.sync.Shared.new_mutex<TexturePool>(TexturePool.new())
+    fn create(info:TextureInfo,data:[u8]) -> u32 {
+        resources.with_mutex(|mut p:TexturePool| { p.create(info,data) })
+    }
+    fn release(id:u32) {
+        resources.with_mutex(|mut p:TexturePool| { p.release(id) })
+    }
+    fn update(id:u32,r:PixelRegion,format:i32,data:[u8]) -> bool {
+        resources.with_mutex(|mut p:TexturePool| { p.update(id,r,format,data) })
+    }
+    fn info(id:u32) -> Option<TextureInfo> {
+        resources.with_mutex(|mut p:TexturePool| { p.info(id) })
+    }
+    fn read(id:u32,level:i32,face:i32) -> Option<Vec<u8>> {
+        resources.with_mutex(|mut p:TexturePool| { p.read(id,level,face) })
+    }
+    fn binding(slot:i32,cube:bool) -> u32 {
+        resources.with_mutex(|mut p:TexturePool| { p.binding(slot,cube) })
+    }
+    fn image(slot:u32) -> (u32,bool) {
+        resources.with_mutex(|mut p:TexturePool| { if slot < 16 { (p.images[slot.to_u64()],p.readonly[slot.to_u64()]) } else { (0u32,false) } })
+    }
+    fn bind(id:u32,cube:bool) -> bool {
+        resources.with_mutex(|mut p:TexturePool| { p.bind(id,cube) })
+    }
+    fn parameter(id:u32,cube:bool,param:i32,value:i32) -> bool {
+        resources.with_mutex(|mut p:TexturePool| { p.parameter(id,cube,param,value) })
+    }
+    fn activate(slot:i32) {
+        resources.with_mutex(|mut p:TexturePool| { if slot >= 0 && slot < 16 { p.active = slot } })
+    }
+    fn generate(id:u32,w:i32,h:i32,format:i32) -> i32 {
+        resources.with_mutex(|mut p:TexturePool| {
+            if p.info(id) is .Some(t) && t.width == w && t.height == h && t.format == format { p.generate(id) } else { 0i32 }
+        })
+    }
+    fn pixels(id:u32,w:i32,h:i32,format:i32) -> Option<Vec<u8>> {
+        resources.with_mutex(|mut p:TexturePool| {
+            if p.info(id) is .Some(t) && !t.cube && !t.depth && t.width == w && t.height == h && t.format == format && format < 14 {
+                p.read(id,0,0)
+            } else { .None }
+        })
+    }
+    fn bind_image(id:u32,index:u32,format:i32,readonly:bool) {
+        resources.with_mutex(|mut p:TexturePool| {
+            if index >= 16 { return }
+            if id == 0 || (p.info(id) is .Some(t) && t.format == format && format < 14 && !t.cube && !t.depth) {
+                p.images[index.to_u64()] = id
+                p.readonly[index.to_u64()] = readonly
+            }
+        })
+    }
+}
+pub fn rlLoadTexture(data:[u8],width:i32,height:i32,format:i32,mipmapCount:i32) -> u32 needs { Textures } {
+    let info = TextureInfo { width,height,format,levels:mipmapCount }
+    if mipmapCount > 1 {
+        info.sampler.min_filter = RL_TEXTURE_FILTER_MIP_LINEAR
+        info.sampler.mag_filter = RL_TEXTURE_FILTER_LINEAR
+    }
+    Textures.create(info,data)
+}
+pub fn rlLoadTextureDepth(width:i32,height:i32,useRenderBuffer:bool) -> u32 needs { Textures } {
+    let info = TextureInfo { width,height,format:8,depth:true,renderbuffer:useRenderBuffer }
+    Textures.create(info,[])
+}
+pub fn rlLoadTextureCubemap(data:[u8],size:i32,format:i32,mipmapCount:i32) -> u32 needs { Textures } {
+    let sampler = SamplerState { wrap_s:RL_TEXTURE_WRAP_CLAMP,wrap_t:RL_TEXTURE_WRAP_CLAMP,
+        min_filter:if mipmapCount > 1 { RL_TEXTURE_FILTER_MIP_LINEAR } else { RL_TEXTURE_FILTER_LINEAR },
+        mag_filter:RL_TEXTURE_FILTER_LINEAR }
+    let info = TextureInfo { width:size,height:size,format,levels:mipmapCount,cube:true,sampler }
+    Textures.create(info,data)
+}
+pub fn rlUpdateTexture(id:u32,x:i32,y:i32,width:i32,height:i32,format:i32,data:[u8]) needs { Textures } {
+    let r = PixelRegion { x,y,width,height }
+    let _ok = Textures.update(id,r,format,data)
+}
+pub fn rlUnloadTexture(id:u32) needs { Textures } {
+    Textures.release(id)
+}
+pub fn rlGenTextureMipmaps(id:u32,w:i32,h:i32,format:i32,mut mipmaps:i32) needs { Textures } {
+    let count = Textures.generate(id,w,h,format)
+    if count > 0 { mipmaps = count }
+}
+pub fn rlReadTexturePixels(id:u32,w:i32,h:i32,format:i32) -> Option<Vec<u8>> needs { Textures } {
+    Textures.pixels(id,w,h,format)
+}
+pub fn rlActiveTextureSlot(slot:i32) needs { Textures } {
+    if slot >= 0 && slot < 16 { Textures.activate(slot) }
+}
+pub fn rlEnableTexture(id:u32) needs { Textures } {
+    let _ok = Textures.bind(id,false)
+}
+pub fn rlDisableTexture() needs { Textures } { rlEnableTexture(0) }
+pub fn rlEnableTextureCubemap(id:u32) needs { Textures } {
+    let _ok = Textures.bind(id,true)
+}
+pub fn rlDisableTextureCubemap() needs { Textures } { rlEnableTextureCubemap(0) }
+pub fn rlTextureParameters(id:u32,param:i32,value:i32) needs { Textures } {
+    let _ok = Textures.parameter(id,false,param,value)
+}
+pub fn rlCubemapParameters(id:u32,param:i32,value:i32) needs { Textures } {
+    let _ok = Textures.parameter(id,true,param,value)
+}
+pub fn rlBindImageTexture(id:u32,index:u32,format:i32,readonly:bool) needs { Textures,GraphicsProfile } {
+    if !GraphicsProfile.enhanced() || index >= 16 { return }
+    Textures.bind_image(id,index,format,readonly)
+}

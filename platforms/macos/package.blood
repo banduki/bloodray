@@ -4,6 +4,8 @@ Package {
     deps: [Dep { name: "scenes" }, Dep { name: "bloodray", caps: [] }]
     ffi: Ffi {
         symbols: [
+            "getBytes:bytesPerRow:bytesPerImage:fromRegion:mipmapLevel:slice:", "replaceRegion:mipmapLevel:slice:withBytes:bytesPerRow:bytesPerImage:", "setMipmapLevelCount:", "setTextureType:",
+            "supportsBCTextureCompression",
             "NSMutableDictionary", "NSNumber", "numberWithUnsignedLongLong:", "removeAllObjects",
             "setAlphaBlendOperation:", "setObject:forKey:", "setRgbBlendOperation:", "setSourceAlphaBlendFactor:",
             "setWriteMask:",

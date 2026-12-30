@@ -160,3 +160,19 @@ Use `BeginBlendMode` and `EndBlendMode` for scoped shape draws. For explicit geo
 ```sh
 (cd tools/reference && blood run -- --blend-state) | diff -u examples/scenes/src/blend_reference_tests.blood -
 ```
+
+## Texture storage
+
+[TexturePool](../src/textures.blood) owns the bytes of each level and face. The scoped API uses `provide { TextureLibrary }`. A zero-length input requests cleared storage. Supplied data must cover the entire chain, ordered by mip level and then by cubemap face. IDs are local to a pool. Unloading clears all bindings and retires the ID. Data returned by readback is an independent copy.
+
+The macOS profile reports mappings for 13 uncompressed formats and four DXT formats. Unsupported compressed formats have names and compatibility sizes but cannot be allocated. Actual DXT allocations round up to whole blocks. Automatic mip generation currently handles uncompressed 2D color textures. Compressed textures and cubemaps take supplied levels.
+
+[Renderer.upload](../platforms/macos/src/textures.blood) creates an independently owned Metal snapshot. Re-upload after editing the source pool. Depth attachments use private storage. Color readback supports individual mip levels and faces. Metal BC uploads require device support and block-aligned base dimensions. The verification run checks the uploaded bytes after the original texture has been released.
+
+```sh
+(cd tools/reference && blood run -- --textures) | diff -u src/texture_reference_tests.blood -
+blood test --release
+MTL_DEBUG_LAYER=1 blood run mac.main --release -- --verify
+```
+
+The native fixture covers format metadata, allocation sizes, the default ID and a partial update followed by mip generation and base-level readback. Metal mip payloads are compared with Blood storage. Texture unit and sampler state are tracked separately. Wiring those bindings into immediate draws and image compute remains open.

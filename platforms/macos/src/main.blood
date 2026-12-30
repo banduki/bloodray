@@ -715,6 +715,7 @@ pub fn main() -> u8 fails { std.sys.IoError,std.NotFound } {
             if args.contains("--bench") { return benchmark(g,args.contains("--precomputed"))? }
             if args.contains("--verify") {
                 verify_storage(renderer)
+                verify_textures(renderer)?
                 let pass_status = passes(renderer)
                 if pass_status != 0 { return pass_status }
                 for i in 0..8 {

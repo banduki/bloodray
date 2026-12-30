@@ -5,6 +5,11 @@ namespace mac
 struct Region { x: u64 = 0, y: u64 = 0, z: u64 = 0, w: u64, h: u64, d: u64 = 1 }
 
 extern service Device {
+    @objc("setTextureType:") fn texture_type(desc:Obj,kind:u64)
+    @objc("setMipmapLevelCount:") fn levels(desc:Obj,count:u64)
+    @objc("supportsBCTextureCompression") fn bc(gpu:Obj) -> bool
+    @objc("replaceRegion:mipmapLevel:slice:withBytes:bytesPerRow:bytesPerImage:") fn put_slice(tex:Obj,move area:Region,level:u64,face:u64,@ptr data:[u8],row:u64,size:u64)
+    @objc("getBytes:bytesPerRow:bytesPerImage:fromRegion:mipmapLevel:slice:") fn get_slice(tex:Obj,@ptr mut data:[u8],row:u64,size:u64,move area:Region,level:u64,face:u64)
     fn default_gpu() -> Option<Obj> = "MTLCreateSystemDefaultDevice"
     @objc("newLibraryWithSource:options:error:") fn compile(gpu: Obj, source: Obj, options: Option<Obj>, error: u64) -> Option<Obj>
     @objc_class("MTLTextureDescriptor") fn texture_class() -> Obj

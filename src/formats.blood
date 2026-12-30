@@ -1,0 +1,210 @@
+namespace bloodray
+
+pub const PIXELFORMAT_UNCOMPRESSED_GRAYSCALE:i32 = 1
+pub const RL_PIXELFORMAT_UNCOMPRESSED_GRAYSCALE:i32 = PIXELFORMAT_UNCOMPRESSED_GRAYSCALE
+pub const PIXELFORMAT_UNCOMPRESSED_GRAY_ALPHA:i32 = 2
+pub const RL_PIXELFORMAT_UNCOMPRESSED_GRAY_ALPHA:i32 = PIXELFORMAT_UNCOMPRESSED_GRAY_ALPHA
+pub const PIXELFORMAT_UNCOMPRESSED_R5G6B5:i32 = 3
+pub const RL_PIXELFORMAT_UNCOMPRESSED_R5G6B5:i32 = PIXELFORMAT_UNCOMPRESSED_R5G6B5
+pub const PIXELFORMAT_UNCOMPRESSED_R8G8B8:i32 = 4
+pub const RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8:i32 = PIXELFORMAT_UNCOMPRESSED_R8G8B8
+pub const PIXELFORMAT_UNCOMPRESSED_R5G5B5A1:i32 = 5
+pub const RL_PIXELFORMAT_UNCOMPRESSED_R5G5B5A1:i32 = PIXELFORMAT_UNCOMPRESSED_R5G5B5A1
+pub const PIXELFORMAT_UNCOMPRESSED_R4G4B4A4:i32 = 6
+pub const RL_PIXELFORMAT_UNCOMPRESSED_R4G4B4A4:i32 = PIXELFORMAT_UNCOMPRESSED_R4G4B4A4
+pub const PIXELFORMAT_UNCOMPRESSED_R8G8B8A8:i32 = 7
+pub const RL_PIXELFORMAT_UNCOMPRESSED_R8G8B8A8:i32 = PIXELFORMAT_UNCOMPRESSED_R8G8B8A8
+pub const PIXELFORMAT_UNCOMPRESSED_R32:i32 = 8
+pub const RL_PIXELFORMAT_UNCOMPRESSED_R32:i32 = PIXELFORMAT_UNCOMPRESSED_R32
+pub const PIXELFORMAT_UNCOMPRESSED_R32G32B32:i32 = 9
+pub const RL_PIXELFORMAT_UNCOMPRESSED_R32G32B32:i32 = PIXELFORMAT_UNCOMPRESSED_R32G32B32
+pub const PIXELFORMAT_UNCOMPRESSED_R32G32B32A32:i32 = 10
+pub const RL_PIXELFORMAT_UNCOMPRESSED_R32G32B32A32:i32 = PIXELFORMAT_UNCOMPRESSED_R32G32B32A32
+pub const PIXELFORMAT_UNCOMPRESSED_R16:i32 = 11
+pub const RL_PIXELFORMAT_UNCOMPRESSED_R16:i32 = PIXELFORMAT_UNCOMPRESSED_R16
+pub const PIXELFORMAT_UNCOMPRESSED_R16G16B16:i32 = 12
+pub const RL_PIXELFORMAT_UNCOMPRESSED_R16G16B16:i32 = PIXELFORMAT_UNCOMPRESSED_R16G16B16
+pub const PIXELFORMAT_UNCOMPRESSED_R16G16B16A16:i32 = 13
+pub const RL_PIXELFORMAT_UNCOMPRESSED_R16G16B16A16:i32 = PIXELFORMAT_UNCOMPRESSED_R16G16B16A16
+pub const PIXELFORMAT_COMPRESSED_DXT1_RGB:i32 = 14
+pub const RL_PIXELFORMAT_COMPRESSED_DXT1_RGB:i32 = PIXELFORMAT_COMPRESSED_DXT1_RGB
+pub const PIXELFORMAT_COMPRESSED_DXT1_RGBA:i32 = 15
+pub const RL_PIXELFORMAT_COMPRESSED_DXT1_RGBA:i32 = PIXELFORMAT_COMPRESSED_DXT1_RGBA
+pub const PIXELFORMAT_COMPRESSED_DXT3_RGBA:i32 = 16
+pub const RL_PIXELFORMAT_COMPRESSED_DXT3_RGBA:i32 = PIXELFORMAT_COMPRESSED_DXT3_RGBA
+pub const PIXELFORMAT_COMPRESSED_DXT5_RGBA:i32 = 17
+pub const RL_PIXELFORMAT_COMPRESSED_DXT5_RGBA:i32 = PIXELFORMAT_COMPRESSED_DXT5_RGBA
+pub const PIXELFORMAT_COMPRESSED_ETC1_RGB:i32 = 18
+pub const RL_PIXELFORMAT_COMPRESSED_ETC1_RGB:i32 = PIXELFORMAT_COMPRESSED_ETC1_RGB
+pub const PIXELFORMAT_COMPRESSED_ETC2_RGB:i32 = 19
+pub const RL_PIXELFORMAT_COMPRESSED_ETC2_RGB:i32 = PIXELFORMAT_COMPRESSED_ETC2_RGB
+pub const PIXELFORMAT_COMPRESSED_ETC2_EAC_RGBA:i32 = 20
+pub const RL_PIXELFORMAT_COMPRESSED_ETC2_EAC_RGBA:i32 = PIXELFORMAT_COMPRESSED_ETC2_EAC_RGBA
+pub const PIXELFORMAT_COMPRESSED_PVRT_RGB:i32 = 21
+pub const RL_PIXELFORMAT_COMPRESSED_PVRT_RGB:i32 = PIXELFORMAT_COMPRESSED_PVRT_RGB
+pub const PIXELFORMAT_COMPRESSED_PVRT_RGBA:i32 = 22
+pub const RL_PIXELFORMAT_COMPRESSED_PVRT_RGBA:i32 = PIXELFORMAT_COMPRESSED_PVRT_RGBA
+pub const PIXELFORMAT_COMPRESSED_ASTC_4x4_RGBA:i32 = 23
+pub const RL_PIXELFORMAT_COMPRESSED_ASTC_4x4_RGBA:i32 = PIXELFORMAT_COMPRESSED_ASTC_4x4_RGBA
+pub const PIXELFORMAT_COMPRESSED_ASTC_8x8_RGBA:i32 = 24
+pub const RL_PIXELFORMAT_COMPRESSED_ASTC_8x8_RGBA:i32 = PIXELFORMAT_COMPRESSED_ASTC_8x8_RGBA
+
+// These are metadata for the macOS compatibility profile. The Metal
+// backend does not use GL enumerants for its texture descriptors.
+pub fn rlGetPixelFormatName(format:u32) -> str {
+    let names = ["UNKNOWN","GRAYSCALE","GRAY_ALPHA","R5G6B5","R8G8B8","R5G5B5A1","R4G4B4A4",
+        "R8G8B8A8","R32","R32G32B32","R32G32B32A32","R16","R16G16B16","R16G16B16A16",
+        "DXT1_RGB","DXT1_RGBA","DXT3_RGBA","DXT5_RGBA","ETC1_RGB","ETC2_RGB","ETC2_RGBA",
+        "PVRT_RGB","PVRT_RGBA","ASTC_4x4_RGBA","ASTC_8x8_RGBA"]
+    if format >= 25 { return "UNKNOWN" }
+    names[format.to_u64()].clone()
+}
+pub fn rlGetGlTextureFormats(format:i32,mut internal:u32,mut external:u32,mut kind:u32) {
+    let storage:[u32;18] = [0,0x8229,0x822b,0x8d62,0x8051,0x8057,0x8056,0x8058,0x822e,
+        0x8815,0x8814,0x822d,0x881b,0x881a,0x83f0,0x83f1,0x83f2,0x83f3]
+    let channels:[u32;14] = [0,0x1903,0x8227,0x1907,0x1907,0x1908,0x1908,0x1908,
+        0x1903,0x1907,0x1908,0x1903,0x1907,0x1908]
+    let types:[u32;14] = [0,0x1401,0x1401,0x8363,0x1401,0x8034,0x8033,0x1401,
+        0x1406,0x1406,0x1406,0x140b,0x140b,0x140b]
+    let i = if format > 0 && format <= 17 { format.to_u64() } else { 0u64 }
+    internal = storage[i]
+    external = if i < 14 { channels[i] } else { 0 }
+    kind = if i < 14 { types[i] } else { 0 }
+}
+pub fn GetPixelDataSize(w:i32,h:i32,format:i32) -> i32 {
+    if w <= 0 || h <= 0 || format <= 0 || format > 24 { return 0 }
+    let bits:[i64;25] = [0,8,16,16,24,16,16,32,32,96,128,16,48,64,4,4,8,8,4,4,8,4,4,8,2]
+    if w < 4 && h < 4 && format >= 14 && format <= 23 { return if format <= 15 { 8 } else { 16 } }
+    let pixels = w.to_i64()*h.to_i64()
+    let bpp = bits[format.to_u64()]
+    if pixels > 17179869183i64/bpp { return 0 }
+    (pixels*bpp/8).to_i32()
+}
+// DXT allocations must hold complete 4x4 blocks even on the mip tail.
+fn level_size(w:i32,h:i32,format:i32) -> u64 {
+    if w <= 0 || h <= 0 || format < 1 || format > 17 { return 0 }
+    if format < 14 { return GetPixelDataSize(w,h,format).to_u64() }
+    let bytes:u64 = if format <= 15 { 8 } else { 16 }
+    ((w.to_u64()+3)/4)*((h.to_u64()+3)/4)*bytes
+}
+
+priv fn read_word(data:[u8],at:u64,n:u64) -> u32 {
+    let v:u32 = 0
+    for i in 0..n { v |= data[at+i].to_u32() << (8*i.to_u32()) }
+    v
+}
+priv fn write_word(mut data:[u8],at:u64,n:u64,value:u32) {
+    for i in 0..n { data[at+i] = ((value >> (8*i.to_u32())) & 255).to_u8() }
+}
+fn expand_half(word:u32) -> f32 {
+    let sign = (word & 32768) << 16
+    let exp = (word >> 10) & 31
+    let fraction = word & 1023
+    if exp == 0 {
+        let magnitude = fraction.to_f32()/16777216.0
+        return f32.from_bits(sign | magnitude.to_bits())
+    }
+    let e = if exp == 31 { 255u32 } else { exp+112 }
+    f32.from_bits(sign | (e << 23) | (fraction << 13))
+}
+fn pack_half(value:f32) -> u32 {
+    let bits = value.to_bits()
+    let sign = (bits >> 16) & 32768
+    let exp = (bits >> 23) & 255
+    let fraction = bits & 0x7fffff
+    if exp == 255 && fraction != 0 { return sign | 0x7c00 | (fraction >> 13) | 1 }
+    if exp > 142 { return sign | 0x7c00 }
+    if exp < 102 { return sign }
+    let shift = if exp < 113 { 126-exp } else { 13u32 }
+    let sig = if exp < 113 { fraction | 0x800000 } else { fraction }
+    let prefix = if exp < 113 { 0u32 } else { (exp-112) << 10 }
+    // Round to nearest with even mantissa at the midpoint.
+    let bias = (1u32 << (shift-1))-1+((sig >> shift) & 1)
+    sign | (prefix+((sig+bias) >> shift))
+}
+priv fn channel_bits(format:i32) -> [u32;4] {
+    if format == 3 { return [5,6,5,0] }
+    if format == 5 { return [5,5,5,1] }
+    [4,4,4,4]
+}
+fn unpack_texel(data:[u8],at:u64,format:i32) -> Vector4 {
+    let c:[f32;4] = [0.0,0.0,0.0,1.0]
+    let n = level_size(1,1,format)
+    if format == 3 || format == 5 || format == 6 {
+        let word = read_word(data,at,2)
+        let bits = channel_bits(format)
+        let shift:u32 = 16
+        for i in 0..4 {
+            if bits[i] == 0 { break }
+            shift -= bits[i]
+            let mask = (1u32 << bits[i])-1
+            c[i] = ((word >> shift) & mask).to_f32()/mask.to_f32()
+        }
+    } else if format < 8 {
+        for i in 0..n { c[i] = data[at+i].to_f32()/255.0 }
+        if format <= 2 {
+            if format == 2 { c[3] = c[1] }
+            c[1] = c[0]
+            c[2] = c[0]
+        }
+    } else {
+        let stride:u64 = if format < 11 { 4 } else { 2 }
+        for i in 0..(n/stride) {
+            let word = read_word(data,at+i*stride,stride)
+            c[i] = if stride == 2 { expand_half(word) } else { f32.from_bits(word) }
+        }
+    }
+    Vector4 { x:c[0],y:c[1],z:c[2],w:c[3] }
+}
+fn pack_texel(mut data:[u8],at:u64,format:i32,v:Vector4) {
+    let c = [v.x,v.y,v.z,v.w]
+    let n = level_size(1,1,format)
+    if format == 3 || format == 5 || format == 6 {
+        let bits = channel_bits(format)
+        let word:u32 = 0
+        for i in 0..4 {
+            let max_value = (1u32 << bits[i])-1
+            word = (word << bits[i]) | (Clamp(c[i],0.0,1.0)*max_value.to_f32()).round().to_u32()
+        }
+        write_word(mut data,at,2,word)
+    } else if format < 8 {
+        if format == 2 { c[1] = v.w }
+        for i in 0..n { data[at+i] = (Clamp(c[i],0.0,1.0)*255.0).round().to_u8() }
+    } else {
+        let stride:u64 = if format < 11 { 4 } else { 2 }
+        for i in 0..(n/stride) {
+            let word = if stride == 2 { pack_half(c[i]) } else { c[i].to_bits() }
+            write_word(mut data,at+i*stride,stride,word)
+        }
+    }
+}
+
+// Convert whole texels only. Identical formats preserve all bits, including
+// floating point payloads and compressed blocks.
+pub fn convert_texels(data:[u8],src:i32,dst:i32) -> Option<Vec<u8>> {
+    if src < 1 || dst < 1 || src > 17 || dst > 17 { return .None }
+    let from = level_size(1,1,src)
+    let into = level_size(1,1,dst)
+    if data.len()%from != 0 { return .None }
+    if src == dst { return .Some(data.to_vec()) }
+    if src > 13 || dst > 13 { return .None }
+    let n = data.len()/from
+    if n > 268435456/into { return .None }
+    let out = Vec.filled<u8>(n*into,0)
+    // Metal expands RGB floats to RGBA. Copy the original channel bits
+    // directly so a signaling NaN or a payload survives a round trip.
+    if (src == 9 && dst == 10) || (src == 12 && dst == 13) ||
+        (src == 10 && dst == 9) || (src == 13 && dst == 12) {
+        let channels = std.num.min(from,into)
+        for i in 0..n {
+            out.copy_from_slice(i*into,data,i*from,channels)
+            if dst == 10 { write_word(mut out,i*into+12,4,0x3f800000) }
+            if dst == 13 { write_word(mut out,i*into+6,2,0x3c00) }
+        }
+        return .Some(move out)
+    }
+    for i in 0..n {
+        pack_texel(mut out,i*into,dst,unpack_texel(data,i*from,src))
+    }
+    .Some(move out)
+}

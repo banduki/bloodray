@@ -1,0 +1,59 @@
+namespace reference
+
+extern service TextureRef {
+    fn name(format:u32) -> std.ffi.Ptr<u8> = "rlGetPixelFormatName"
+    fn formats(format:i32,mut internal:u32,mut external:u32,mut kind:u32) = "rlGetGlTextureFormats"
+    fn size(w:i32,h:i32,format:i32) -> i32 = "GetPixelDataSize"
+    fn default_texture() -> u32 = "rlGetTextureIdDefault"
+    fn load(@ptr data:[u8],w:i32,h:i32,format:i32,count:i32) -> u32 = "rlLoadTexture"
+    fn update(id:u32,x:i32,y:i32,w:i32,h:i32,format:i32,@ptr data:[u8]) = "rlUpdateTexture"
+    fn mipmaps(id:u32,w:i32,h:i32,format:i32,mut count:i32) = "rlGenTextureMipmaps"
+    fn read(id:u32,w:i32,h:i32,format:i32) -> std.ffi.Ptr<u8> = "rlReadTexturePixels"
+    fn drop(id:u32) = "rlUnloadTexture"
+}
+priv fn texture_capture() needs { TextureRef,DataRef,NativeBench,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError,std.Malformed } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(32,32,c"texture formats")
+    assert NativeBench.ready()
+    defer NativeBench.close()
+    let fallback = TextureRef.default_texture()
+    emit("namespace bloodray\n\n// Generated with tools/reference --textures on macOS ARM64.\n")?
+    emit("test \"raylib 6.2 rlGetTextureIdDefault\" { assert rlGetTextureIdDefault() == ${fallback} }\n")?
+    emit("test \"raylib 6.2 rlGetPixelFormatName\" {\n")?
+    for i in 0u32..26 {
+        let name = quoted(copy_path(TextureRef.name(i))?)
+        emit("    assert rlGetPixelFormatName(${i}) == ${name}\n")?
+    }
+    emit("}\ntest \"raylib 6.2 rlGetGlTextureFormats\" {\n")?
+    for i in 0i32..26 {
+        let a:u32 = 1
+        let b:u32 = 1
+        let c:u32 = 1
+        TextureRef.formats(i,mut a,mut b,mut c)
+        emit("    check_formats(${i},${a},${b},${c})\n")?
+    }
+    emit("}\ntest \"raylib 6.2 GetPixelDataSize\" {\n")?
+    for i in 0i32..26 {
+        let a = TextureRef.size(1,1,i)
+        let b = TextureRef.size(3,8,i)
+        let c = TextureRef.size(7,5,i)
+        let d = TextureRef.size(16,16,i)
+        emit("    check_sizes(${i},${a},${b},${c},${d})\n")?
+    }
+    emit("}\n")?
+    let seed = Vec.filled<u8>(32,51)
+    let id = TextureRef.load(seed,4,2,7,1)
+    assert id != 0
+    defer TextureRef.drop(id)
+    let patch:[u8;8] = [11,22,33,44,55,66,77,88]
+    TextureRef.update(id,1,0,1,2,7,patch)
+    let count:i32 = 1
+    TextureRef.mipmaps(id,4,2,7,mut count)
+    let pixels = TextureRef.read(id,4,2,7)
+    assert !pixels.is_null()
+    defer DataRef.free(pixels)
+    let data = Vec.filled<u8>(32,0)
+    for i in 0u64..32 { data[i] = pixels.add(i).read() }
+    emit("test \"raylib 6.2 rlReadTexturePixels\" {\n    check_texture_patch(${literal(patch)},${count},${literal(data)})\n}\n")?
+}
