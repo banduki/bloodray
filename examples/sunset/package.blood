@@ -1,0 +1,5 @@
+Package {
+    name: "sunset"
+    entry: "sunset.main"
+    deps: [Dep { name: "scenes" }, Dep { name: "bloodray", caps: [] }]
+}

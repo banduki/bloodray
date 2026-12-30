@@ -1,0 +1,9 @@
+Package {
+    name: "glprobe"
+    entry: "glprobe.main"
+    deps: [Dep { name: "bloodray", caps: [] }]
+    ffi: Ffi {
+        symbols: ["CGL*", "gl*"]
+        macos: Link { frameworks: ["OpenGL"] }
+    }
+}

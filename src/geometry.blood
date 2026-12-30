@@ -1,0 +1,75 @@
+namespace bloodray
+
+@repr(C) @derive(Copy, Eq)
+pub struct Vector2 { x: f32, y: f32 }
+
+@repr(C) @derive(Copy, Eq)
+pub struct Rectangle { x: f32, y: f32, width: f32, height: f32 }
+
+pub fn Vector2.add(a: Vector2, b: Vector2) -> Vector2 {
+    Vector2 { x: a.x + b.x, y: a.y + b.y }
+}
+
+pub fn Vector2.sub(a: Vector2, b: Vector2) -> Vector2 {
+    Vector2 { x: a.x - b.x, y: a.y - b.y }
+}
+
+pub fn Vector2.scale(a: Vector2, k: f32) -> Vector2 {
+    Vector2 { x: a.x*k, y: a.y*k }
+}
+
+pub fn Vector2.dot(a: Vector2, b: Vector2) -> f32 { a.x*b.x + a.y*b.y }
+pub fn Vector2.length(a: Vector2) -> f32 { a.dot(a).sqrt() }
+
+pub fn Vector2.rotate(a: Vector2, radians: f32) -> Vector2 {
+    let c = radians.cos()
+    let s = radians.sin()
+    Vector2 { x: a.x*c - a.y*s, y: a.x*s + a.y*c }
+}
+
+@repr(C) @derive(Copy, Eq)
+pub struct Camera2D {
+    target: Vector2 = Vector2 { x: 0.0, y: 0.0 }
+    offset: Vector2 = Vector2 { x: 0.0, y: 0.0 }
+    rotation: f32 = 0.0
+    zoom: f32 = 1.0
+}
+
+pub fn Camera2D.world_to_screen(camera: Camera2D, p: Vector2) -> Vector2 {
+    p.sub(camera.target).rotate(camera.rotation * 0.017453293).scale(camera.zoom).add(camera.offset)
+}
+
+pub fn Camera2D.screen_to_world(camera: Camera2D, p: Vector2) -> Vector2 {
+    assert camera.zoom != 0.0
+    p.sub(camera.offset).rotate(-camera.rotation * 0.017453293).scale(1.0/camera.zoom).add(camera.target)
+}
+
+pub fn check_collision_point_rec(p: Vector2, r: Rectangle) -> bool {
+    p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height
+}
+
+pub fn check_collision_recs(a: Rectangle, b: Rectangle) -> bool {
+    a.width > 0.0 && a.height > 0.0 && b.width > 0.0 && b.height > 0.0 &&
+        a.x < b.x + b.width && b.x < a.x + a.width &&
+        a.y < b.y + b.height && b.y < a.y + a.height
+}
+
+pub fn check_collision_circles(a: Vector2, r: f32, b: Vector2, s: f32) -> bool {
+    let d = a.sub(b)
+    r >= 0.0 && s >= 0.0 && d.dot(d) <= (r+s)*(r+s)
+}
+
+pub fn check_collision_circle_rec(p: Vector2, radius: f32, r: Rectangle) -> bool {
+    let nearest = Vector2 {
+        x: std.num.max(r.x, std.num.min(p.x, r.x + r.width))
+        y: std.num.max(r.y, std.num.min(p.y, r.y + r.height))
+    }
+    r.width > 0.0 && r.height > 0.0 && check_collision_circles(p, radius, nearest, 0.0)
+}
+
+pub fn CheckCollisionPointRec(p: Vector2, r: Rectangle) -> bool { check_collision_point_rec(p, r) }
+pub fn CheckCollisionRecs(a: Rectangle, b: Rectangle) -> bool { check_collision_recs(a, b) }
+pub fn CheckCollisionCircles(a: Vector2, r: f32, b: Vector2, s: f32) -> bool { check_collision_circles(a, r, b, s) }
+pub fn CheckCollisionCircleRec(p: Vector2, radius: f32, r: Rectangle) -> bool { check_collision_circle_rec(p, radius, r) }
+pub fn GetWorldToScreen2D(p: Vector2, camera: Camera2D) -> Vector2 { camera.world_to_screen(p) }
+pub fn GetScreenToWorld2D(p: Vector2, camera: Camera2D) -> Vector2 { camera.screen_to_world(p) }

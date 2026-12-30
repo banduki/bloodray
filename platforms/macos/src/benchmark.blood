@@ -1,0 +1,206 @@
+namespace mac
+
+// Direct Metal control. Inputs are immutable GPU allocations and constants.
+// No Frame, Batch, recorder or renderer submission functions in this path.
+priv fn direct(g:Gpu,slot:u64,target:Obj,z:Obj,vertices:Obj,n:u64,ortho:bloodray.Matrix,
+    clear:Clear,city:Option<bloodray.Matrix>) -> Option<Obj> needs { AppKit,Metal } {
+    let .Some(cmd) = Metal.command(g.queue) else { return .None }
+    if !g.precomputed && city is .Some(_) {
+        let .Some(k) = Metal.kernel(cmd) else { return .None }
+        Metal.select_kernel(k,g.compute)
+        Metal.output(k,g.slots[slot],0,0)
+        Metal.dispatch(k,Grid { x:(g.count+31)/32 },Grid { x:32 })
+        Metal.end(k)
+    }
+    let desc = AppKit.create(Metal.pass_class())
+    defer AppKit.release(desc)
+    let color = Metal.at(Metal.colors(desc),0)
+    Metal.bind(color,target)
+    Metal.load(color,2)
+    Metal.store(color,1)
+    Metal.clear(color,clear)
+    let depth = Metal.depth_attachment(desc)
+    Metal.bind(depth,z)
+    Metal.load(depth,2)
+    Metal.store(depth,0)
+    let .Some(e) = Metal.encoder(cmd,desc) else { return .None }
+    Metal.use(e,g.pipeline)
+    Metal.matrix(e,[0.0,0.0,0.0,0.0],16,2)
+    Metal.depth(e,g.flat)
+    Metal.vertices(e,vertices,0,0)
+    Metal.matrix(e,bloodray.MatrixToFloatV(ortho),64,1)
+    Metal.draw(e,3,0,n)
+    if city is .Some(m) {
+        Metal.depth(e,g.depth)
+        Metal.vertices(e,g.mesh,0,0)
+        Metal.vertices(e,g.slots[slot],0,2)
+        Metal.matrix(e,bloodray.MatrixToFloatV(m),64,1)
+        Metal.instances(e,3,18,0,g.indices,0,g.count)
+    }
+    Metal.end(e)
+    .Some(cmd)
+}
+
+priv struct Samples { cpu:Vec<u64> = [],gpu:Vec<u64> = [],elapsed:u64 = 0 }
+priv fn retire(cmd:Obj,mut samples:Samples) needs { AppKit,Metal } {
+    Metal.wait(cmd)
+    assert Metal.status(cmd) == 4
+    samples.gpu.push(((Metal.finish(cmd)-Metal.start(cmd))*1000000000.0).round().to_u64())
+    AppKit.release(cmd)
+}
+priv fn measure(g:Gpu,f:bloodray.Frame,m:Option<bloodray.Matrix>,tex:Obj,z:Obj,v:Obj,
+    control:bool,count:u64) -> Samples needs { AppKit,Metal,std.sys.Clock } fails { std.NotFound } {
+    let pending:[Option<Obj>;3] = [.None,.None,.None]
+    let result = Samples {}
+    let c = bloodray.ColorNormalize(f.background)
+    let clear = Clear { r:c.x.to_f64(),g:c.y.to_f64(),b:c.z.to_f64(),a:c.w.to_f64() }
+    assert f.batches.len() == 1
+    let ortho = f.batches[0].matrix
+    let n = f.vertices.len()
+    let start = std.sys.Clock.now()
+    for i in 0..count {
+        let pool = AppKit.create(AppKit.pool_class())
+        defer AppKit.drain(pool)
+        let slot = i%3
+        if pending[slot] is .Some(old) { retire(old,mut result) }
+        let t = std.sys.Clock.now()
+        let next = if control { direct(g,slot,tex,z,v,n,ortho,clear,m) }
+            else { encode(g,f,slot,tex,z,.Some(v)) }
+        let cmd = next.get()?
+        pending[slot] = .Some(Metal.keep(cmd))
+        Metal.commit(cmd)
+        result.cpu.push(std.sys.Clock.now()-t)
+    }
+    for item in pending { if item is .Some(cmd) { retire(cmd,mut result) } }
+    result.elapsed = std.sys.Clock.now()-start
+    result.cpu.sort_u64()
+    result.gpu.sort_u64()
+    result
+}
+priv fn workload(g:Gpu,city:bool,label:str) needs { AppKit,Device,Metal,std.sys.Fs,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError,std.NotFound } {
+    let r = bloodray.Recorder.new(if city { 800 } else { 640 },if city { 540 } else { 400 })
+    defer bloodray.Recorder.close(move r)
+    let m = record(r,city,false)
+    if g.count == 10000 {
+        m = .Some(bloodray.MatrixMultiply(bloodray.MatrixScale(0.105,0.105,0.105),m.get()?))
+    }
+    let f = r.take()
+    f.instances = m
+    let tex = attachment(g,1920,1080,false).get()?
+    defer AppKit.release(tex)
+    let z = attachment(g,1920,1080,true).get()?
+    defer AppKit.release(z)
+    let v = Metal.buffer(g.device,f.vertices,f.vertices.len()*20,0).get()?
+    defer AppKit.release(v)
+    let check = Vec.filled<u8>(1920*1080*4,0)
+    for control in [false,true] {
+        let _warm = measure(g,f,m,tex,z,v,control,120)?
+        let capture = Vec.filled<u8>(1920*1080*4,0)
+        Device.readback(tex,mut capture,1920*4,Region { w:1920,h:1080 },0)
+        if control {
+            for i in 0..check.len() { assert check[i] == capture[i] }
+        } else { check = move capture }
+    }
+    if g.precomputed {
+        std.sys.Fs.write("tools/reference/${label}.metal.bgra",check)?
+    }
+    for pair in 0u64..5 {
+        for flip in [false,true] {
+            let control = (pair%2 == 0) != flip
+            let s = measure(g,f,m,tex,z,v,control,300)?
+            let path = if control { "direct" } else { "bloodray" }
+            let cpu = s.cpu[149]
+            let gpu = s.gpu[149]
+            let cpu95 = s.cpu[284]
+            let gpu95 = s.gpu[284]
+            let wall = s.elapsed/300
+            let fps = 300000000000u64/s.elapsed
+            std.sys.Stdio.write_out("${label},${pair},${path},${cpu},${cpu95},${gpu},${gpu95},${wall},${fps}\n")?
+        }
+    }
+}
+priv fn benchmark(g:Gpu,precomputed:bool) -> u8 needs { std.Unsafe,std.sys.Fs, AppKit,Device,Metal,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError,std.NotFound } {
+    std.sys.Stdio.write_out("scene,pair,path,cpu_ns,cpu95_ns,gpu_ns,gpu95_ns,wall_ns_per_frame,fps\n")?
+    if precomputed {
+        export_fixture(g,11,"sunset")?
+        export_fixture(g,11,"city")?
+    }
+    let small = Gpu { precomputed,..g }
+    workload(small,false,"sunset")?
+    workload(small,true,"city")?
+    let .Some(large) = build(g.device,bloodray.Program {},100,scenes.indexed_tower()) else { return 30 }
+    defer destroy(large)
+    if precomputed { export_fixture(large,100,"grid")? }
+    workload(Gpu { precomputed,..large },true,"grid")?
+    0
+}
+
+priv fn put(mut bytes:Vec<u8>,x:f32) {
+    let n = x.to_bits()
+    for shift in [0u32,8,16,24] { bytes.push(((n>>shift)&255).to_u8()) }
+}
+priv fn pack(mut bytes:Vec<u8>,v:[bloodray.ClipVertex]) {
+    for a in v {
+        put(mut bytes,a.position.x)
+        put(mut bytes,a.position.y)
+        put(mut bytes,a.position.z)
+        put(mut bytes,a.position.w)
+        bytes.push(a.color.r)
+        bytes.push(a.color.g)
+        bytes.push(a.color.b)
+        bytes.push(a.color.a)
+    }
+}
+// Little-endian matrices, 12 vertices, 18 indices, instance float4s,
+// then the complete flat vertex stream. The reference tool is isolated.
+priv fn export_fixture(g:Gpu,side:u64,label:str) needs { Metal,std.Unsafe,std.sys.Fs } fails { std.sys.IoError } {
+    let city = label != "sunset"
+    let r = bloodray.Recorder.new(if city { 800 } else { 640 },if city { 540 } else { 400 })
+    defer bloodray.Recorder.close(move r)
+    let m = record(r,city,false) ?? bloodray.MatrixIdentity()
+    if side == 100 { m = bloodray.MatrixMultiply(bloodray.MatrixScale(0.105,0.105,0.105),m) }
+    let f = r.take()
+    let bytes = Vec.new<u8>()
+    for x in bloodray.MatrixToFloatV(f.batches[0].matrix) { put(mut bytes,x) }
+    for x in bloodray.MatrixToFloatV(m) { put(mut bytes,x) }
+    let mesh = scenes.indexed_tower()
+    pack(mut bytes,mesh.vertices)
+    for i in mesh.indices { bytes.push(i.to_u8()); bytes.push(0) }
+    let center = (side.to_f32()-1.0)*0.5
+    let shader = bloodray.ComputeShader {}
+    assert side*side == g.count
+    for i in 0..g.count {
+        let x = (i/side).to_f32()-center
+        let z = (i%side).to_f32()-center
+        let data = [x,z,shader.run(x,z),1.0]
+        for k in 0..4 {
+            put(mut bytes,data[k])
+            for slot in g.slots { Metal.mapped(slot).add(i*4+k).write(data[k]) }
+        }
+    }
+    pack(mut bytes,f.vertices)
+    std.sys.Fs.write("tools/reference/${label}.bin",bytes)?
+}
+
+priv fn recording() needs { std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
+    for city in [false,true] {
+        let r = bloodray.Recorder.new(if city { 800 } else { 640 },if city { 540 } else { 400 })
+        defer bloodray.Recorder.close(move r)
+        let times = Vec.new<u64>()
+        let bytes:u64 = 0
+        for i in 0..330 {
+            let start = std.sys.Clock.now()
+            let _matrix = record(r,city,false)
+            let f = r.take()
+            let dt = std.sys.Clock.now()-start
+            assert f.batches.len() == 1
+            bytes = f.vertices.len()*20
+            if i >= 30 { times.push(dt) }
+        }
+        times.sort_u64()
+        let label = if city { "city" } else { "sunset" }
+        let mid = times[149]
+        let tail = times[284]
+        std.sys.Stdio.write_out("${label},${mid},${tail},${bytes}\n")?
+    }
+}

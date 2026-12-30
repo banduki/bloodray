@@ -1,0 +1,129 @@
+namespace reference
+
+@repr(C) @derive(Copy)
+struct Color { r: u8, g: u8, b: u8, a: u8 }
+extern service Pixels {
+    fn op_ColorIsEqual(move a: Color, move b: Color) -> bool = "ColorIsEqual"
+    fn op_ColorAlpha(move c: Color, alpha: f32) -> Color = "ColorAlpha"
+    fn op_Fade(move c: Color, alpha: f32) -> Color = "Fade"
+    fn op_GetColor(hex: u32) -> Color = "GetColor"
+    fn op_ColorToInt(move c: Color) -> i32 = "ColorToInt"
+    fn op_ColorNormalize(move c: Color) -> Vector4 = "ColorNormalize"
+    fn op_ColorFromNormalized(move v: Vector4) -> Color = "ColorFromNormalized"
+    fn op_ColorTint(move c: Color, move tint: Color) -> Color = "ColorTint"
+    fn op_ColorAlphaBlend(move dst: Color, move src: Color, move tint: Color) -> Color = "ColorAlphaBlend"
+    fn op_ColorLerp(move a: Color, move b: Color, t: f32) -> Color = "ColorLerp"
+    fn op_ColorBrightness(move c: Color, factor: f32) -> Color = "ColorBrightness"
+    fn op_ColorContrast(move c: Color, contrast: f32) -> Color = "ColorContrast"
+    fn op_ColorToHSV(move c: Color) -> Vector3 = "ColorToHSV"
+    fn op_ColorFromHSV(hue: f32, saturation: f32, value: f32) -> Color = "ColorFromHSV"
+    fn op_GetSplinePointLinear(move a: Vector2, move b: Vector2, t: f32) -> Vector2 = "GetSplinePointLinear"
+    fn op_GetSplinePointBezierQuadratic(move a: Vector2, move b: Vector2, move c: Vector2, t: f32) -> Vector2 = "GetSplinePointBezierQuadratic"
+    fn op_GetSplinePointBezierCubic(move a: Vector2, move b: Vector2, move c: Vector2, move d: Vector2, t: f32) -> Vector2 = "GetSplinePointBezierCubic"
+    fn op_GetSplinePointCatmullRom(move a: Vector2, move b: Vector2, move c: Vector2, move d: Vector2, t: f32) -> Vector2 = "GetSplinePointCatmullRom"
+    fn op_GetSplinePointBasis(move a: Vector2, move b: Vector2, move c: Vector2, move d: Vector2, t: f32) -> Vector2 = "GetSplinePointBasis"
+    fn op_CheckCollisionPointCircle(move p: Vector2, move center: Vector2, radius: f32) -> bool = "CheckCollisionPointCircle"
+    fn op_CheckCollisionCircleLine(move center: Vector2, r: f32, move a: Vector2, move b: Vector2) -> bool = "CheckCollisionCircleLine"
+    fn op_CheckCollisionPointTriangle(move p: Vector2, move a: Vector2, move b: Vector2, move c: Vector2) -> bool = "CheckCollisionPointTriangle"
+    fn op_CheckCollisionPointLine(move p: Vector2, move a: Vector2, move b: Vector2, threshold: i32) -> bool = "CheckCollisionPointLine"
+    fn op_GetCollisionRec(move a: Rectangle, move b: Rectangle) -> Rectangle = "GetCollisionRec"
+}
+
+fn pixel_cases() needs { std.sys.Stdio, Pixels } fails { std.sys.IoError } {
+    {
+        let actual = Pixels.op_ColorIsEqual(Color { r: 237, g: 31, b: 52, a: 167 }, Color { r: 27, g: 130, b: 240, a: 147 })
+        emit("test \"raylib 6.2 ColorIsEqual\" {\n    let actual = ColorIsEqual(Color { r: 237, g: 31, b: 52, a: 167 }, Color { r: 27, g: 130, b: 240, a: 147 })\n    assert actual == ${actual}\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_ColorAlpha(Color { r: 237, g: 31, b: 52, a: 167 }, 0.4)
+        emit("test \"raylib 6.2 ColorAlpha\" {\n    let actual = ColorAlpha(Color { r: 237, g: 31, b: 52, a: 167 }, 0.4)\n    assert actual.r == ${actual.r}\n    assert actual.g == ${actual.g}\n    assert actual.b == ${actual.b}\n    assert actual.a == ${actual.a}\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_Fade(Color { r: 237, g: 31, b: 52, a: 167 }, 0.4)
+        emit("test \"raylib 6.2 Fade\" {\n    let actual = Fade(Color { r: 237, g: 31, b: 52, a: 167 }, 0.4)\n    assert actual.r == ${actual.r}\n    assert actual.g == ${actual.g}\n    assert actual.b == ${actual.b}\n    assert actual.a == ${actual.a}\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_GetColor(0xf87132bb)
+        emit("test \"raylib 6.2 GetColor\" {\n    let actual = GetColor(0xf87132bb)\n    assert actual.r == ${actual.r}\n    assert actual.g == ${actual.g}\n    assert actual.b == ${actual.b}\n    assert actual.a == ${actual.a}\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_ColorToInt(Color { r: 237, g: 31, b: 52, a: 167 })
+        emit("test \"raylib 6.2 ColorToInt\" {\n    let actual = ColorToInt(Color { r: 237, g: 31, b: 52, a: 167 })\n    assert actual == ${actual}\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_ColorNormalize(Color { r: 237, g: 31, b: 52, a: 167 })
+        emit("test \"raylib 6.2 ColorNormalize\" {\n    let actual = ColorNormalize(Color { r: 237, g: 31, b: 52, a: 167 })\n    assert reference_close(actual.x, ${actual.x})\n    assert reference_close(actual.y, ${actual.y})\n    assert reference_close(actual.z, ${actual.z})\n    assert reference_close(actual.w, ${actual.w})\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_ColorFromNormalized(Vector4 { x: 0.5, y: 0.125, z: 0.75, w: 0.25 })
+        emit("test \"raylib 6.2 ColorFromNormalized\" {\n    let actual = ColorFromNormalized(Vector4 { x: 0.5, y: 0.125, z: 0.75, w: 0.25 })\n    assert actual.r == ${actual.r}\n    assert actual.g == ${actual.g}\n    assert actual.b == ${actual.b}\n    assert actual.a == ${actual.a}\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_ColorTint(Color { r: 237, g: 31, b: 52, a: 167 }, Color { r: 27, g: 130, b: 240, a: 147 })
+        emit("test \"raylib 6.2 ColorTint\" {\n    let actual = ColorTint(Color { r: 237, g: 31, b: 52, a: 167 }, Color { r: 27, g: 130, b: 240, a: 147 })\n    assert actual.r == ${actual.r}\n    assert actual.g == ${actual.g}\n    assert actual.b == ${actual.b}\n    assert actual.a == ${actual.a}\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_ColorAlphaBlend(Color { r: 237, g: 31, b: 52, a: 167 }, Color { r: 27, g: 130, b: 240, a: 147 }, Color { r: 110, g: 255, b: 255, a: 247 })
+        emit("test \"raylib 6.2 ColorAlphaBlend\" {\n    let actual = ColorAlphaBlend(Color { r: 237, g: 31, b: 52, a: 167 }, Color { r: 27, g: 130, b: 240, a: 147 }, Color { r: 110, g: 255, b: 255, a: 247 })\n    assert actual.r == ${actual.r}\n    assert actual.g == ${actual.g}\n    assert actual.b == ${actual.b}\n    assert actual.a == ${actual.a}\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_ColorLerp(Color { r: 237, g: 31, b: 52, a: 167 }, Color { r: 27, g: 130, b: 240, a: 147 }, 0.4)
+        emit("test \"raylib 6.2 ColorLerp\" {\n    let actual = ColorLerp(Color { r: 237, g: 31, b: 52, a: 167 }, Color { r: 27, g: 130, b: 240, a: 147 }, 0.4)\n    assert actual.r == ${actual.r}\n    assert actual.g == ${actual.g}\n    assert actual.b == ${actual.b}\n    assert actual.a == ${actual.a}\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_ColorBrightness(Color { r: 237, g: 31, b: 52, a: 167 }, 0.4)
+        emit("test \"raylib 6.2 ColorBrightness\" {\n    let actual = ColorBrightness(Color { r: 237, g: 31, b: 52, a: 167 }, 0.4)\n    assert actual.r == ${actual.r}\n    assert actual.g == ${actual.g}\n    assert actual.b == ${actual.b}\n    assert actual.a == ${actual.a}\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_ColorContrast(Color { r: 237, g: 31, b: 52, a: 167 }, 0.4)
+        emit("test \"raylib 6.2 ColorContrast\" {\n    let actual = ColorContrast(Color { r: 237, g: 31, b: 52, a: 167 }, 0.4)\n    assert actual.r == ${actual.r}\n    assert actual.g == ${actual.g}\n    assert actual.b == ${actual.b}\n    assert actual.a == ${actual.a}\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_ColorToHSV(Color { r: 237, g: 31, b: 52, a: 167 })
+        emit("test \"raylib 6.2 ColorToHSV\" {\n    let actual = ColorToHSV(Color { r: 237, g: 31, b: 52, a: 167 })\n    assert reference_close(actual.x, ${actual.x})\n    assert reference_close(actual.y, ${actual.y})\n    assert reference_close(actual.z, ${actual.z})\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_ColorFromHSV(232.0, 0.4, 0.4)
+        emit("test \"raylib 6.2 ColorFromHSV\" {\n    let actual = ColorFromHSV(232.0, 0.4, 0.4)\n    assert actual.r == ${actual.r}\n    assert actual.g == ${actual.g}\n    assert actual.b == ${actual.b}\n    assert actual.a == ${actual.a}\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_GetSplinePointLinear(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, 0.4)
+        emit("test \"raylib 6.2 GetSplinePointLinear\" {\n    let actual = GetSplinePointLinear(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, 0.4)\n    assert reference_close(actual.x, ${actual.x})\n    assert reference_close(actual.y, ${actual.y})\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_GetSplinePointBezierQuadratic(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, Vector2 { x: -1.0, y: -2.0 }, 0.4)
+        emit("test \"raylib 6.2 GetSplinePointBezierQuadratic\" {\n    let actual = GetSplinePointBezierQuadratic(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, Vector2 { x: -1.0, y: -2.0 }, 0.4)\n    assert reference_close(actual.x, ${actual.x})\n    assert reference_close(actual.y, ${actual.y})\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_GetSplinePointBezierCubic(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, Vector2 { x: -1.0, y: -2.0 }, Vector2 { x: 3.0, y: 5.0 }, 0.4)
+        emit("test \"raylib 6.2 GetSplinePointBezierCubic\" {\n    let actual = GetSplinePointBezierCubic(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, Vector2 { x: -1.0, y: -2.0 }, Vector2 { x: 3.0, y: 5.0 }, 0.4)\n    assert reference_close(actual.x, ${actual.x})\n    assert reference_close(actual.y, ${actual.y})\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_GetSplinePointCatmullRom(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, Vector2 { x: -1.0, y: -2.0 }, Vector2 { x: 3.0, y: 5.0 }, 0.4)
+        emit("test \"raylib 6.2 GetSplinePointCatmullRom\" {\n    let actual = GetSplinePointCatmullRom(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, Vector2 { x: -1.0, y: -2.0 }, Vector2 { x: 3.0, y: 5.0 }, 0.4)\n    assert reference_close(actual.x, ${actual.x})\n    assert reference_close(actual.y, ${actual.y})\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_GetSplinePointBasis(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, Vector2 { x: -1.0, y: -2.0 }, Vector2 { x: 3.0, y: 5.0 }, 0.4)
+        emit("test \"raylib 6.2 GetSplinePointBasis\" {\n    let actual = GetSplinePointBasis(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, Vector2 { x: -1.0, y: -2.0 }, Vector2 { x: 3.0, y: 5.0 }, 0.4)\n    assert reference_close(actual.x, ${actual.x})\n    assert reference_close(actual.y, ${actual.y})\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_CheckCollisionPointCircle(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, 0.4)
+        emit("test \"raylib 6.2 CheckCollisionPointCircle\" {\n    let actual = CheckCollisionPointCircle(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, 0.4)\n    assert actual == ${actual}\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_CheckCollisionCircleLine(Vector2 { x: 2.0, y: 3.0 }, 0.4, Vector2 { x: -1.0, y: -2.0 }, Vector2 { x: 3.0, y: 5.0 })
+        emit("test \"raylib 6.2 CheckCollisionCircleLine\" {\n    let actual = CheckCollisionCircleLine(Vector2 { x: 2.0, y: 3.0 }, 0.4, Vector2 { x: -1.0, y: -2.0 }, Vector2 { x: 3.0, y: 5.0 })\n    assert actual == ${actual}\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_CheckCollisionPointTriangle(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, Vector2 { x: -1.0, y: -2.0 }, Vector2 { x: 3.0, y: 5.0 })
+        emit("test \"raylib 6.2 CheckCollisionPointTriangle\" {\n    let actual = CheckCollisionPointTriangle(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, Vector2 { x: -1.0, y: -2.0 }, Vector2 { x: 3.0, y: 5.0 })\n    assert actual == ${actual}\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_CheckCollisionPointLine(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, Vector2 { x: -1.0, y: -2.0 }, 2)
+        emit("test \"raylib 6.2 CheckCollisionPointLine\" {\n    let actual = CheckCollisionPointLine(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, Vector2 { x: -1.0, y: -2.0 }, 2)\n    assert actual == ${actual}\n}\n\n")?
+    }
+    {
+        let actual = Pixels.op_GetCollisionRec(Rectangle { x: 2.0, y: 3.0, width: 6.0, height: 5.0 }, Rectangle { x: 3.0, y: 1.0, width: 4.0, height: 5.0 })
+        emit("test \"raylib 6.2 GetCollisionRec\" {\n    let actual = GetCollisionRec(Rectangle { x: 2.0, y: 3.0, width: 6.0, height: 5.0 }, Rectangle { x: 3.0, y: 1.0, width: 4.0, height: 5.0 })\n    assert reference_close(actual.x, ${actual.x})\n    assert reference_close(actual.y, ${actual.y})\n    assert reference_close(actual.width, ${actual.width})\n    assert reference_close(actual.height, ${actual.height})\n}\n\n")?
+    }
+}

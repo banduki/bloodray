@@ -1,0 +1,6 @@
+Package {
+    name: "portable"
+    entry: "portable.main"
+    caps: []
+    deps: [Dep { name: "scenes", caps: [] }, Dep { name: "bloodray", caps: [] }]
+}

@@ -1,0 +1,42 @@
+namespace reference
+
+fn sunset_capture() needs { Raster, std.sys.Stdio } fails { std.sys.IoError } {
+    let white = Color { r: 255, g: 255, b: 255, a: 255 }
+    let gold = Color { r: 255, g: 203, b: 0, a: 255 }
+    let night = Color { r: 23, g: 18, b: 55, a: 255 }
+    let scene = Raster.create(640, 400, night)
+    defer Raster.unload(scene)
+    for y in 0i32..240 {
+        Raster.line(mut scene, 0, y, 639, y, Color {
+            r: (24 + y*9/10).to_u8(), g: (19 + y/4).to_u8(), b: (60 + y/5).to_u8(), a: 255
+        })
+    }
+    for i in 0i32..90 {
+        Raster.pixel(mut scene, (i*137)%640, (i*i*17)%145, white)
+    }
+    Raster.circle(mut scene, 320, 178, 86, gold)
+    Raster.rect(mut scene, 0, 240, 640, 160, night)
+    for i in 0i32..40 {
+        let half = 85 - i*2
+        let x = 320 + (i*23)%29 - 14
+        Raster.line(mut scene, x - half, 240 + i*4, x + half, 240 + i*4, gold)
+    }
+    for x in 0i32..640 {
+        let ridge = (x.to_f32()*0.037).sin()*14.0 + (x.to_f32()*0.09).cos()*5.0
+        let h = ((x - 320).abs()/3 + ridge.to_i32()) - 25
+        if h > 0 { Raster.rect(mut scene, x, 240 - h, 1, h, night) }
+    }
+    emit("namespace scenes\n\n// Rows encoded as exclusive end coordinate followed by RGBA.\ntest \"sunset matches raylib 6.2 image drawing\" {\n    let actual = sunset_image()\n")?
+    for y in 0i32..400 {
+        emit("    check_runs(actual, ${y}, [")?
+        let prev: u32 = 0
+        for x in 0i32..640 {
+            let c = Raster.sample(scene,x,y)
+            let value = (c.r.to_u32()<<24) | (c.g.to_u32()<<16) | (c.b.to_u32()<<8) | c.a.to_u32()
+            if x > 0 && prev != value { emit("${x},${prev},")? }
+            prev = value
+        }
+        emit("640,${prev}])\n")?
+    }
+    emit("}\n")?
+}

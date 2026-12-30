@@ -1,0 +1,73 @@
+namespace bloodray
+
+pub fn GetSplinePointLinear(a: Vector2, b: Vector2, t: f32) -> Vector2 { a.lerp(b,t) }
+
+pub fn GetSplinePointBezierQuadratic(a: Vector2, b: Vector2, c: Vector2, t: f32) -> Vector2 {
+    a.lerp(b,t).lerp(b.lerp(c,t),t)
+}
+pub fn GetSplinePointBezierCubic(a: Vector2, b: Vector2, c: Vector2, d: Vector2, t: f32) -> Vector2 {
+    GetSplinePointBezierQuadratic(a,b,c,t).lerp(GetSplinePointBezierQuadratic(b,c,d,t),t)
+}
+pub fn GetSplinePointCatmullRom(a: Vector2, b: Vector2, c: Vector2, d: Vector2, t: f32) -> Vector2 {
+    let h = hermite(t)
+    b.scale(h.x).add(c.sub(a).scale(h.y*0.5)).add(c.scale(h.z)).add(d.sub(b).scale(h.w*0.5))
+}
+pub fn GetSplinePointBasis(a: Vector2, b: Vector2, c: Vector2, d: Vector2, t: f32) -> Vector2 {
+    let s = 1.0-t
+    let x = a.scale(s*s*s).add(b.scale(4.0-6.0*t*t+3.0*t*t*t))
+    let y = d.scale(t*t*t).add(c.scale(4.0-6.0*s*s+3.0*s*s*s))
+    x.add(y).scale(1.0/6.0)
+}
+
+pub fn CheckCollisionPointCircle(p: Vector2, center: Vector2, radius: f32) -> bool {
+    p.distance_sqr(center) <= radius*radius
+}
+pub fn CheckCollisionCircleLine(center: Vector2, r: f32, a: Vector2, b: Vector2) -> bool {
+    let v = b.sub(a)
+    if v.length_sqr() == 0.0 { return CheckCollisionPointCircle(a,center,r) }
+    let t = Clamp(center.sub(a).dot(v)/v.length_sqr(),0.0,1.0)
+    CheckCollisionPointCircle(a.lerp(b,t),center,r)
+}
+pub fn CheckCollisionPointTriangle(p: Vector2, a: Vector2, b: Vector2, c: Vector2) -> bool {
+    let u = b.sub(a).cross_product(p.sub(a))
+    let v = c.sub(b).cross_product(p.sub(b))
+    let w = a.sub(c).cross_product(p.sub(c))
+    (u > 0.0 && v > 0.0 && w > 0.0) || (u < 0.0 && v < 0.0 && w < 0.0)
+}
+pub fn CheckCollisionPointLine(p: Vector2, a: Vector2, b: Vector2, threshold: i32) -> bool {
+    let dir = b.sub(a)
+    let distance = p.sub(a)
+    if dir.cross_product(distance).abs() >= threshold.to_f32()*std.num.max(dir.x.abs(),dir.y.abs()) { return false }
+    if dir.x.abs() >= dir.y.abs() {
+        p.x >= std.num.min(a.x,b.x) && p.x <= std.num.max(a.x,b.x)
+    } else { p.y >= std.num.min(a.y,b.y) && p.y <= std.num.max(a.y,b.y) }
+}
+pub fn CheckCollisionPointPoly(p: Vector2, points: [Vector2]) -> bool {
+    if points.len() < 3 { return false }
+    let a = points[points.len()-1]
+    let hit = false
+    for b in points {
+        if (a.y > p.y) != (b.y > p.y) {
+            if p.x < a.x + (p.y-a.y)*(b.x-a.x)/(b.y-a.y) { hit = !hit }
+        }
+        a = b
+    }
+    hit
+}
+pub fn CheckCollisionLines(a: Vector2, b: Vector2, c: Vector2, d: Vector2, mut hit: Vector2) -> bool {
+    let x = b.sub(a)
+    let y = d.sub(c)
+    let det = x.cross_product(y)
+    if det == 0.0 { return false }
+    let t = c.sub(a).cross_product(y)/det
+    let u = c.sub(a).cross_product(x)/det
+    if t < 0.0 || t > 1.0 || u < 0.0 || u > 1.0 { return false }
+    hit = a.lerp(b,t)
+    true
+}
+pub fn GetCollisionRec(a: Rectangle, b: Rectangle) -> Rectangle {
+    if !check_collision_recs(a,b) { return Rectangle { x: 0.0, y: 0.0, width: 0.0, height: 0.0 } }
+    let x = std.num.max(a.x,b.x)
+    let y = std.num.max(a.y,b.y)
+    Rectangle { x, y, width: std.num.min(a.x+a.width,b.x+b.width)-x, height: std.num.min(a.y+a.height,b.y+b.height)-y }
+}

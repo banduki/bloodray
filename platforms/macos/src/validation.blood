@@ -1,0 +1,248 @@
+namespace mac
+
+priv fn validate(g:Gpu,f:bloodray.Frame,m:Option<bloodray.Matrix>,expected:bloodray.Image,p:bloodray.Program) -> u8 needs { AppKit,Device,Metal,std.Unsafe,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
+    let w = f.width.to_u64()
+    let h = f.height.to_u64()
+    let .Some(target) = attachment(g,w,h,false) else { return 21 }
+    defer AppKit.release(target)
+    let .Some(depth) = attachment(g,w,h,true) else { return 22 }
+    defer AppKit.release(depth)
+    let .Some(buf) = Metal.buffer(g.device,f.vertices,f.vertices.len()*20,0) else { return 23 }
+    defer AppKit.release(buf)
+    let .Some(cmd) = encode(g,f,0,target,depth,.Some(buf)) else { return 24 }
+    Metal.commit(cmd)
+    Metal.wait(cmd)
+    if Metal.status(cmd) != 4 { return 25 }
+    if m is .Some(_) {
+        let ptr = Metal.contents(g.slots[0])
+        for i in 0u64..121 {
+            let x = (i/11).to_f32()-5.0
+            let z = (i%11).to_f32()-5.0
+            if ptr.add(i*4).read() != x || ptr.add(i*4+1).read() != z ||
+                (ptr.add(i*4+2).read()-p.compute.run(x,z)).abs() > 0.00001 { return 26 }
+        }
+    }
+    let bytes = Vec.filled<u8>(w*h*4,0)
+    Device.readback(target,mut bytes,w*4,Region { w,h },0)
+    let actual = bloodray.GenImageColor(f.width,f.height,bloodray.BLANK)
+    let diff = bloodray.GenImageColor(f.width,f.height,bloodray.BLACK)
+    for i in 0..w*h {
+        actual.set_pixel((i%w).to_i32(),(i/w).to_i32(),bloodray.Color {
+            r:bytes[4*i+2],g:bytes[4*i+1],b:bytes[4*i],a:bytes[4*i+3] })
+    }
+    let bad:u64 = 0
+    let edges:u64 = 0
+    let rounded:u64 = 0
+    for i in 0..w*h {
+        let x = (i%w).to_i32()
+        let y = (i/w).to_i32()
+        let ref = expected.pixels()[i]
+        let got = actual.pixels()[i]
+        if ref == got { continue }
+        if m is .Some(_) {
+            if close_rgb(ref,got) { rounded += 1; continue }
+            // Both colors must exist across this boundary in both images.
+            if neighbor(expected,x,y,got) && neighbor(actual,x,y,ref) {
+                edges += 1
+                diff.set_pixel(x,y,bloodray.GOLD)
+                continue
+            }
+        }
+        bad += 1
+        diff.set_pixel(x,y,bloodray.RED)
+    }
+    std.sys.Stdio.write_out("${w}x${h} mismatches ${bad}, edge pixels ${edges}, rounded ${rounded}\n")?
+    if bad > 0 {
+        std.sys.Fs.write("metal-expected.tga",expected.to_tga())?
+        std.sys.Fs.write("metal-actual.tga",actual.to_tga())?
+        std.sys.Fs.write("metal-diff.tga",diff.to_tga())?
+        return 27
+    }
+    0
+}
+priv fn close_rgb(a:bloodray.Color,b:bloodray.Color) -> bool {
+    a.a == b.a && (a.r.to_i32()-b.r.to_i32()).abs() <= 1 &&
+        (a.g.to_i32()-b.g.to_i32()).abs() <= 1 && (a.b.to_i32()-b.b.to_i32()).abs() <= 1
+}
+priv fn neighbor(img:bloodray.Image,x:i32,y:i32,c:bloodray.Color) -> bool {
+    for j in std.num.max(0,y-1)..std.num.min(img.height(),y+2) {
+        for k in std.num.max(0,x-1)..std.num.min(img.width(),x+2) {
+            if close_rgb(img.get_pixel(k,j),c) { return true }
+        }
+    }
+    false
+}
+priv fn overlap(reverse:bool) -> bloodray.Frame {
+    let f = bloodray.Frame.new(64,48)
+    f.clear(bloodray.BLACK)
+    for near in [reverse,!reverse] {
+        let c = if near { bloodray.GOLD } else { bloodray.BLUE }
+        let z:f32 = if near { -0.7 } else { 0.4 }
+        let a = bloodray.ClipVertex { position:bloodray.Vector4 { x:-1.4,y:-0.8,z,w:1.0 },color:c }
+        let b = bloodray.ClipVertex { position:bloodray.Vector4 { x:0.9,y:-0.8,z,w:1.0 },color:c }
+        let d = bloodray.ClipVertex { position:bloodray.Vector4 { x:0.0,y:0.7,z,w:1.0 },color:c }
+        f.geometry([a,b,d],bloodray.MatrixIdentity())
+    }
+    f
+
+}
+priv fn verify(g:Gpu,p:bloodray.Program) -> u8 needs { AppKit,Device,Metal,std.Unsafe,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
+    assert std.mem.size_of<bloodray.ClipVertex>() == 20
+    let tri = bloodray.Frame.new(64,48)
+    tri.clear(bloodray.BLACK)
+    tri.triangle(bloodray.Vector2 { x:4.0,y:6.0 },bloodray.Vector2 { x:54.0,y:6.0 },bloodray.Vector2 { x:4.0,y:31.0 },bloodray.GOLD,bloodray.GOLD,bloodray.GOLD)
+    let status = validate(g,tri,.None,tri.replay(),p)?
+    if status != 0 { return status }
+    let expected = overlap(false).replay()
+    assert expected.get_pixel(32,24) == bloodray.GOLD
+    for reverse in [true,false] {
+        let result = validate(g,overlap(reverse),.None,expected,p)?
+        if result != 0 { return result }
+    }
+    let r = bloodray.Recorder.new(640,400)
+    defer bloodray.Recorder.close(move r)
+    let m = record(r,false,false)
+    let sunset = validate(g,r.take(),m,scenes.sunset(),p)?
+    if sunset != 0 { return sunset }
+    let t = bloodray.Recorder.new(800,540)
+    defer bloodray.Recorder.close(move t)
+    let matrix = record(t,true,false)
+    let city = validate(g,t.take(),matrix,scenes.city(),p)?
+    if city != 0 { return city }
+    let altered = bloodray.Program { compute:bloodray.ComputeShader { ops:[.Multiply { value:0.5 }] } }
+    let .Some(short) = build(g.device,altered,11,scenes.indexed_tower()) else { return 32 }
+    defer destroy(short)
+    let camera = record(t,true,false)
+    let result = validate(short,t.take(),camera,scenes.city_with(altered.compute),altered)?
+    if result != 0 { return result }
+    let tex = bloodray.GenImageColor(2,2,bloodray.WHITE)
+    tex.set_pixel(0,0,bloodray.RED)
+    tex.set_pixel(1,1,bloodray.GREEN)
+    let custom = bloodray.Program {
+        vertex:bloodray.VertexShader { ops:[.Add { value:3.0 }] },
+        fragment:bloodray.FragmentShader { pattern:.Some(move tex),ops:[.SwapRedBlue] }
+    }
+    let .Some(sprite) = build(g.device,custom,11,scenes.indexed_tower()) else { return 33 }
+    defer destroy(sprite)
+    let flat = bloodray.Frame.new(32,24)
+    flat.clear(bloodray.BLACK)
+    flat.rectangle(3,2,24,14,bloodray.GOLD)
+    let img = flat.interpret(custom)
+    assert img.get_pixel(3,4) == bloodray.BLACK && img.get_pixel(3,5) != bloodray.BLACK
+    validate(sprite,flat,.None,img,custom)?
+}
+
+priv fn capture(data:[u8],flip:bool) -> bloodray.Image {
+    assert data.len() == 1920*1080*4
+    let img = bloodray.GenImageColor(1920,1080,bloodray.BLANK)
+    for y in 0u64..1080 {
+        let row = if flip { 1079-y } else { y }
+        for x in 0u64..1920 {
+            let i = (row*1920+x)*4
+            img.set_pixel(x.to_i32(),y.to_i32(),bloodray.Color { r:data[i+2],g:data[i+1],b:data[i],a:data[i+3] })
+        }
+    }
+    img
+}
+fn compare_native() -> u8 needs { std.sys.Fs,std.sys.Stdio } fails { std.sys.IoError } {
+    let failed = false
+    for label in ["sunset","city","grid"] {
+        let a = capture(std.sys.Fs.read("tools/reference/${label}.bgra")?,false)
+        let b = capture(std.sys.Fs.read("tools/reference/${label}.metal.bgra")?,false)
+        let diff = bloodray.GenImageColor(1920,1080,bloodray.BLACK)
+        let bad:u64 = 0
+        let edge:u64 = 0
+        let rounded:u64 = 0
+        for i in 0..a.pixels().len() {
+            let c = a.pixels()[i]
+            let d = b.pixels()[i]
+            if c == d { continue }
+            let x = (i%1920).to_i32()
+            let y = (i/1920).to_i32()
+            if label != "sunset" && close_rgb(c,d) { rounded += 1; continue }
+            if neighbor(a,x,y,d) && neighbor(b,x,y,c) {
+                edge += 1
+                diff.set_pixel(x,y,bloodray.GOLD)
+            } else {
+                bad += 1
+                if bad <= 5 { let cr = c.r; let cg = c.g; let cb = c.b; let dr = d.r; let dg = d.g; let db = d.b; std.sys.Stdio.write_out("pixel ${x} ${y} native ${cr} ${cg} ${cb} metal ${dr} ${dg} ${db}\n")? }
+                diff.set_pixel(x,y,bloodray.RED)
+            }
+        }
+        std.sys.Stdio.write_out("${label} mismatches ${bad}, edge pixels ${edge}, rounded ${rounded}\n")?
+        if bad > 0 {
+            failed = true
+            std.sys.Fs.write("${label}-native.tga",a.to_tga())?
+            std.sys.Fs.write("${label}-metal.tga",b.to_tga())?
+            std.sys.Fs.write("${label}-diff.tga",diff.to_tga())?
+        }
+    }
+    if failed { 31 } else { 0 }
+}
+
+priv fn lifetime(other:view Renderer) -> u8 needs { Metal,AppKit,Device } {
+    let pool = AppKit.create(AppKit.pool_class())
+    let .Some(owner) = Renderer.open(bloodray.Program {},scenes.indexed_tower(),11) else {
+        AppKit.drain(pool)
+        return 40
+    }
+    let f = bloodray.Frame.new(32,32)
+    f.clear(bloodray.BLUE)
+    f.rectangle(4,4,16,16,bloodray.GOLD)
+    let .Some(prepared) = owner.prepare(move f) else {
+        Renderer.close(move owner)
+        AppKit.drain(pool)
+        return 41
+    }
+    if other.offscreen(prepared,0) is .Some(wrong) {
+        Recording.cancel(move wrong)
+        PreparedFrame.close(move prepared)
+        Renderer.close(move owner)
+        AppKit.drain(pool)
+        return 42
+    }
+    let .Some(abandoned) = owner.offscreen(prepared,1) else {
+        PreparedFrame.close(move prepared)
+        Renderer.close(move owner)
+        AppKit.drain(pool)
+        return 43
+    }
+    Recording.cancel(move abandoned)
+    let pending = owner.offscreen(prepared,2)
+    PreparedFrame.close(move prepared)
+    Renderer.close(move owner)
+    // Remove autorelease references before submitting. Only the recording
+    // and the command buffer's retained resources remain.
+    AppKit.drain(pool)
+    let .Some(work) = move pending else { return 44 }
+    let .Some(img) = Submission.read(Recording.submit(move work)) else { return 45 }
+    if img.get_pixel(8,8) != bloodray.GOLD || img.get_pixel(0,0) != bloodray.BLUE { return 46 }
+    0
+}
+
+priv fn passes(owner:view Renderer) -> u8 needs { AppKit,Metal,Device } {
+    let first = bloodray.Frame.new(64,48)
+    first.clear(bloodray.WHITE)
+    let second = bloodray.Frame.new(16,16)
+    second.clear(bloodray.BLACK)
+    second.rectangle(0,0,8,16,bloodray.BLUE)
+    let .Some(base) = owner.prepare(move first) else { return 51 }
+    defer PreparedFrame.close(move base)
+    let .Some(overlay) = owner.prepare(second.clone()) else { return 52 }
+    defer PreparedFrame.close(move overlay)
+    for load in [true,false] {
+        let options = bloodray.Pass {
+            viewport:bloodray.PixelRegion { x:8,y:4,width:32,height:32 },
+            scissor:bloodray.PixelRegion { x:12,y:9,width:24,height:24 },load
+        }
+        let expected = bloodray.GenImageColor(64,48,bloodray.WHITE)
+        assert second.paint(mut expected,options)
+        let .Some(cmd) = owner.offscreen(base,0) else { return 53 }
+        let .Some(both) = Recording.append(move cmd,owner,overlay,options) else { return 54 }
+        let .Some(actual) = Submission.read(Recording.submit(move both)) else { return 55 }
+        for i in 0..expected.pixels().len() {
+            if expected.pixels()[i] != actual.pixels()[i] { return 56 }
+        }
+    }
+    0
+}

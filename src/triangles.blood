@@ -1,0 +1,101 @@
+namespace bloodray
+
+// Use a top-left rule for shared edges so a pair of translucent triangles
+// covers the diagonal once. Vertices can arrive in either winding.
+priv fn edge_accept(value: f32, edge: Vector2) -> bool {
+    value > 0.0 || (value == 0.0 && (edge.y < 0.0 || (edge.y == 0.0 && edge.x > 0.0)))
+}
+priv fn mix3(x: u8, y: u8, z: u8, u: f32, v: f32, w: f32) -> u8 {
+    byte((x.to_f32()*u+y.to_f32()*v+z.to_f32()*w).round())
+}
+priv fn raster_triangle(mut img: Image, a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color, blend: bool) {
+    triangle_depth(mut img,a,b,c,ca,cb,cc,blend,.None,FragmentShader {})
+}
+priv fn triangle_depth(mut img: Image, a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color, blend: bool, depths: Option<Vector3>,shader:FragmentShader) {
+    let area = b.sub(a).cross_product(c.sub(a))
+    if area == 0.0 { return }
+    let sign: f32 = if area < 0.0 { -1.0 } else { 1.0 }
+    let ab = b.sub(a).scale(sign)
+    let bc = c.sub(b).scale(sign)
+    let ca_edge = a.sub(c).scale(sign)
+    let low = a.min(b).min(c).max(Vector2Zero())
+    let high = a.max(b).max(c).min(Vector2 { x: img.width().to_f32(), y: img.height().to_f32() })
+    if high.x <= low.x || high.y <= low.y { return }
+    for y in low.y.floor().to_i32()..high.y.ceil().to_i32() {
+        for x in low.x.floor().to_i32()..high.x.ceil().to_i32() {
+            let p = Vector2 { x: x.to_f32()+0.5, y: y.to_f32()+0.5 }
+            let u = bc.cross_product(p.sub(b))
+            let v = ca_edge.cross_product(p.sub(c))
+            let w = ab.cross_product(p.sub(a))
+            if !edge_accept(u,bc) || !edge_accept(v,ca_edge) || !edge_accept(w,ab) { continue }
+            let i = u/area.abs()
+            let j = v/area.abs()
+            let k = w/area.abs()
+            if depths is .Some(z) {
+                if !depth_test(mut img,x,y,z.x*i+z.y*j+z.z*k) { continue }
+            }
+            let color = if ca == cb && cb == cc { ca } else {
+                Color {
+                    r: mix3(ca.r,cb.r,cc.r,i,j,k), g: mix3(ca.g,cb.g,cc.g,i,j,k)
+                    b: mix3(ca.b,cb.b,cc.b,i,j,k), a: mix3(ca.a,cb.a,cc.a,i,j,k)
+                }
+            }
+            if blend { img.draw_pixel(x,y,shader.sample(color,x.to_u64(),y.to_u64())) } else { img.set_pixel(x,y,color) }
+        }
+    }
+}
+
+pub fn ImageDrawPixelV(mut img: Image, p: Vector2, c: Color) { img.set_pixel(p.x.to_i32(),p.y.to_i32(),c) }
+pub fn ImageDrawLineV(mut img: Image, a: Vector2, b: Vector2, c: Color) {
+    img.stroke_line(a.x.to_i32(),a.y.to_i32(),b.x.to_i32(),b.y.to_i32(),c)
+}
+pub fn ImageDrawLineStrip(mut img: Image, points: [Vector2], c: Color) {
+    if points.len() < 2 { return }
+    for i in 1..points.len() { ImageDrawLineV(mut img,points[i-1],points[i],c) }
+}
+pub fn ImageDrawCircleV(mut img: Image, p: Vector2, radius: i32, c: Color) {
+    img.fill_circle(p.x.to_i32(),p.y.to_i32(),radius,c)
+}
+pub fn ImageDrawRectangleV(mut img: Image, p: Vector2, size: Vector2, c: Color) {
+    img.fill_rectangle(p.x.to_i32(),p.y.to_i32(),size.x.to_i32(),size.y.to_i32(),c)
+}
+pub fn ImageDrawRectangleRec(mut img: Image, r: Rectangle, c: Color) {
+    img.fill_rectangle(r.x.to_i32(),r.y.to_i32(),r.width.to_i32(),r.height.to_i32(),c)
+}
+pub fn ImageDrawTriangle(mut img: Image, a: Vector2, b: Vector2, c: Vector2, color: Color) {
+    raster_triangle(mut img,a,b,c,color,color,color,false)
+}
+pub fn ImageDrawTriangleGradient(mut img: Image, a: Vector2, b: Vector2, c: Vector2, x: Color, y: Color, z: Color) {
+    raster_triangle(mut img,a,b,c,x,y,z,false)
+}
+pub fn ImageDrawTriangleLines(mut img: Image, a: Vector2, b: Vector2, c: Vector2, color: Color) {
+    ImageDrawLineStrip(mut img,[a,b,c,a],color)
+}
+pub fn ImageDrawTriangleFan(mut img: Image, p: [Vector2], color: Color) {
+    if p.len() < 3 { return }
+    for i in 2..p.len() { ImageDrawTriangle(mut img,p[0],p[i-1],p[i],color) }
+}
+pub fn ImageDrawTriangleStrip(mut img: Image, p: [Vector2], color: Color) {
+    if p.len() < 3 { return }
+    for i in 2..p.len() { ImageDrawTriangle(mut img,p[i-2],p[i-1],p[i],color) }
+}
+priv fn quad(mut img: Image, a: Vector2, b: Vector2, c: Vector2, d: Vector2, ca: Color, cb: Color, cc: Color, cd: Color) {
+    ImageDrawTriangleGradient(mut img,a,b,c,ca,cb,cc)
+    ImageDrawTriangleGradient(mut img,a,c,d,ca,cc,cd)
+}
+priv fn corners(r: Rectangle, origin: Vector2, degrees: f32) -> [Vector2; 4] {
+    let anchor = Vector2 { x: r.x, y: r.y }
+    let angle = degrees*0.017453293
+    let a = anchor.sub(origin.rotate(angle))
+    let down = Vector2 { x: 0.0, y: r.height }.rotate(angle)
+    let right = Vector2 { x: r.width, y: 0.0 }.rotate(angle)
+    [a,a.add(down),a.add(down).add(right),a.add(right)]
+}
+pub fn ImageDrawRectangleGradientEx(mut img: Image, r: Rectangle, a: Color,b: Color,c: Color,d: Color) {
+    let p = corners(r,Vector2Zero(),0.0)
+    quad(mut img,p[0],p[1],p[2],p[3],a,b,c,d)
+}
+pub fn ImageDrawRectanglePro(mut img: Image, r: Rectangle, origin: Vector2, rotation: f32, c: Color) {
+    let p = corners(r,origin,rotation)
+    quad(mut img,p[0],p[1],p[2],p[3],c,c,c,c)
+}

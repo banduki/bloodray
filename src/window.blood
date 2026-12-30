@@ -1,0 +1,41 @@
+namespace bloodray
+
+// The host owns the actual window. A layer supplies one session per scope.
+pub service WindowHost {
+    fn open(width: i32, height: i32, title: str)
+    fn close()
+    fn ready() -> bool
+    fn should_close() -> bool
+    fn size() -> (i32, i32)
+    fn focused() -> bool
+    fn minimized() -> bool
+    fn minimize()
+    fn restore()
+    fn set_title(title: str)
+    fn opacity(value: f32)
+    fn begin()
+    fn finish()
+    fn poll()
+    fn input() -> Input
+    fn pop_key() -> i32
+    fn exit_key(key: i32)
+}
+
+
+pub fn InitWindow(width: i32, height: i32, title: str) needs { WindowHost } {
+    WindowHost.open(width,height,title)
+}
+pub fn CloseWindow() needs { WindowHost } { WindowHost.close() }
+pub fn IsWindowReady() -> bool needs { WindowHost } { WindowHost.ready() }
+pub fn WindowShouldClose() -> bool needs { WindowHost } { WindowHost.should_close() }
+pub fn GetScreenWidth() -> i32 needs { WindowHost } { WindowHost.size().0 }
+pub fn GetScreenHeight() -> i32 needs { WindowHost } { WindowHost.size().1 }
+pub fn IsWindowFocused() -> bool needs { WindowHost } { WindowHost.focused() }
+pub fn IsWindowMinimized() -> bool needs { WindowHost } { WindowHost.minimized() }
+pub fn MinimizeWindow() needs { WindowHost } { WindowHost.minimize() }
+pub fn RestoreWindow() needs { WindowHost } { WindowHost.restore() }
+pub fn SetWindowTitle(title: str) needs { WindowHost } { WindowHost.set_title(title) }
+pub fn SetWindowOpacity(alpha: f32) needs { WindowHost } { WindowHost.opacity(Clamp(alpha,0.0,1.0)) }
+pub fn BeginDrawing() needs { WindowHost } { WindowHost.begin() }
+pub fn EndDrawing() needs { WindowHost } { WindowHost.finish() }
+pub fn PollInputEvents() needs { WindowHost } { WindowHost.poll() }

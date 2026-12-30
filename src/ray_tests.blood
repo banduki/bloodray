@@ -1,0 +1,33 @@
+namespace bloodray
+
+test "center picking ray intersects sphere box and quad at expected depths" {
+    let eye = Vector3 { x: 0.0, y: 0.0, z: 4.0 }
+    let camera = Camera3D { position: eye, target: Vector3Zero() }
+    let ray = GetScreenToWorldRayEx(Vector2 { x: 320.0, y: 200.0 },camera,640,400)
+    assert ray.direction.equals(GetCameraForward(camera))
+    let bounds = BoundingBox { min: Vector3One().negate(), max: Vector3One() }
+    let sphere = GetRayCollisionSphere(ray,Vector3Zero(),1.0)
+    let cube = GetRayCollisionBox(ray,bounds)
+    assert cube.hit && sphere.hit && FloatEquals(cube.distance,3.0)
+    assert cube.point.equals(sphere.point) && cube.normal.equals(sphere.normal)
+    let a = Vector3 { x: -1.0, y: -1.0, z: 0.0 }
+    let b = Vector3 { x: 1.0, y: -1.0, z: 0.0 }
+    let quad = GetRayCollisionQuad(ray,a,b,a.negate(),b.negate())
+    assert quad.hit && FloatEquals(quad.distance,4.0)
+    let reverse = Ray { direction: ray.direction.negate(), ..ray }
+    assert !GetRayCollisionSphere(reverse,Vector3Zero(),1.0).hit
+    assert !GetRayCollisionBox(reverse,bounds).hit
+    assert !GetRayCollisionTriangle(reverse,a,b,a.negate()).hit
+}
+
+test "parallel slabs, inside hits and tangent volumes" {
+    let bounds = BoundingBox { min: Vector3One().negate(), max: Vector3One() }
+    let ray = Ray { position: Vector3Zero(), direction: Vector3 { x: 1.0, y: 0.0, z: 0.0 } }
+    let hit = GetRayCollisionBox(ray,bounds)
+    assert hit.hit && hit.distance == 1.0 && hit.normal.x == -1.0
+    let outside = Ray { position: Vector3One().scale(2.0), ..ray }
+    assert !GetRayCollisionBox(outside,bounds).hit
+    assert CheckCollisionBoxes(bounds, BoundingBox { min: Vector3One(), max: outside.position })
+    assert CheckCollisionSpheres(ray.position,1.0,ray.at(2.0),1.0)
+    assert CheckCollisionBoxSphere(bounds,ray.at(2.0),1.0)
+}

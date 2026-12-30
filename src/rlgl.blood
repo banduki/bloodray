@@ -1,0 +1,194 @@
+namespace bloodray
+
+pub const RL_MODELVIEW: i32 = 0x1700
+pub const RL_PROJECTION: i32 = 0x1701
+pub const RL_TEXTURE: i32 = 0x1702
+pub const RL_LINES: i32 = 1
+pub const RL_TRIANGLES: i32 = 4
+pub const RL_QUADS: i32 = 7
+
+// The model transform stack is independent from the world-to-view matrix.
+struct MatrixState {
+    primitive: i32 = 0
+    vertices: Vec<ClipVertex> = []
+    color: Color = WHITE
+    mode: i32 = RL_MODELVIEW
+    projection: Matrix
+    modelview: Matrix
+    transform: Matrix
+    texture: Matrix
+    models: Vec<Matrix> = []
+    projections: Vec<Matrix> = []
+    textures: Vec<Matrix> = []
+    stereo: bool = false
+    eyes: [Matrix; 2]
+    offsets: [Matrix; 2]
+    near: f64 = 0.05
+    far: f64 = 4000.0
+    width: i32
+    height: i32
+}
+
+priv fn initial_state(w: i32,h: i32) -> MatrixState {
+    assert w > 0 && h > 0
+    let id = MatrixIdentity()
+    MatrixState {
+        projection: MatrixOrtho(0.0,w.to_f64(),h.to_f64(),0.0,0.0,1.0)
+        modelview: id, transform: id, texture: id, width: w, height: h
+        eyes: [id,id], offsets: [id,id]
+    }
+}
+priv fn current(s: MatrixState) -> Matrix {
+    if s.mode == RL_PROJECTION { return s.projection }
+    if s.mode == RL_TEXTURE { return s.texture }
+    if s.models.is_empty() { s.modelview } else { s.transform }
+}
+priv fn assign(mut s: MatrixState,m: Matrix) {
+    if s.mode == RL_PROJECTION { s.projection = m }
+    else if s.mode == RL_TEXTURE { s.texture = m }
+    else if s.models.is_empty() { s.modelview = m }
+    else { s.transform = m }
+}
+priv fn push_matrix(mut s: MatrixState) {
+    if s.mode == RL_PROJECTION { s.projections.push(s.projection) }
+    else if s.mode == RL_TEXTURE { s.textures.push(s.texture) }
+    else { s.models.push(s.transform) }
+}
+priv fn pop_matrix(mut s: MatrixState) {
+    if s.mode == RL_PROJECTION { s.projection = s.projections.pop() ?? s.projection }
+    else if s.mode == RL_TEXTURE { s.texture = s.textures.pop() ?? s.texture }
+    else { s.transform = s.models.pop() ?? s.transform }
+}
+
+pub service RenderState {
+    fn start(mode: i32)
+    fn finish()
+    fn tint(c: Color)
+    fn vertex(p: Vector3) -> Vec<ClipVertex>
+    fn mode(mode: i32)
+    fn stack(push: bool)
+    fn apply(matrix: Matrix, replace: bool)
+    fn get_matrix(mode: i32) -> Matrix
+    fn set_matrix(mode: i32,matrix: Matrix)
+    fn clip() -> (f64,f64)
+    fn set_clip(near: f64,far: f64)
+    fn resize(w: i32,h: i32)
+    fn dimensions() -> (i32,i32)
+    fn stereo() -> bool
+    fn enable_stereo(enabled: bool)
+    fn set_eyes(projection: bool,right: Matrix,left: Matrix)
+    fn eye(projection: bool,index: i32) -> Matrix
+}
+
+pub layer Matrices(width: i32,height: i32): RenderState {
+    let state: std.sync.Shared<std.sync.Mutex<MatrixState>> = matrix_storage(width,height)
+    fn start(mode: i32) {
+        state.with_mutex(|mut s: MatrixState| {
+            assert s.primitive == 0
+            assert mode == RL_LINES || mode == RL_TRIANGLES || mode == RL_QUADS
+            s.primitive = mode
+        })
+    }
+    fn finish() {
+        state.with_mutex(|mut s: MatrixState| { s.vertices.clear(); s.primitive = 0 })
+    }
+    fn tint(c: Color) { state.with_mutex(|mut s: MatrixState| { s.color = c }) }
+    fn vertex(p: Vector3) -> Vec<ClipVertex> {
+        state.with_mutex(|mut s: MatrixState| {
+            assert s.primitive != 0
+            let count: u64 = if s.primitive == RL_LINES { 2 } else if s.primitive == RL_TRIANGLES { 3 } else { 4 }
+            let point = object_point(p,s.color)
+            s.vertices.push(point)
+            if s.vertices.len() < count { return Vec.new<ClipVertex>() }
+            std.mem.take(mut s.vertices)
+        })
+    }
+    fn mode(mode: i32) {
+        state.with_mutex(|mut s: MatrixState| {
+            if mode == RL_MODELVIEW || mode == RL_PROJECTION || mode == RL_TEXTURE { s.mode = mode }
+        })
+    }
+    fn stack(push: bool) {
+        state.with_mutex(|mut s: MatrixState| {
+            if push { push_matrix(mut s) } else { pop_matrix(mut s) }
+        })
+    }
+    fn apply(matrix: Matrix, replace: bool) {
+        state.with_mutex(|mut s: MatrixState| {
+            let result = if replace { matrix } else { MatrixMultiply(matrix,current(s)) }
+            assign(mut s,result)
+        })
+    }
+    fn get_matrix(mode: i32) -> Matrix {
+        state.with_mutex(|mut s: MatrixState| {
+            if mode == RL_PROJECTION { s.projection }
+            else if mode == RL_MODELVIEW { s.modelview }
+            else { s.transform }
+        })
+    }
+    fn set_matrix(mode: i32,matrix: Matrix) {
+        state.with_mutex(|mut s: MatrixState| {
+            if mode == RL_PROJECTION { s.projection = matrix } else { s.modelview = matrix }
+        })
+    }
+    fn clip() -> (f64,f64) { state.with_mutex(|mut s: MatrixState| { (s.near,s.far) }) }
+    fn set_clip(near: f64,far: f64) {
+        state.with_mutex(|mut s: MatrixState| { s.near = near; s.far = far })
+    }
+    fn resize(w: i32,h: i32) {
+        state.with_mutex(|mut s: MatrixState| { s.width = w; s.height = h })
+    }
+    fn dimensions() -> (i32,i32) { state.with_mutex(|mut s: MatrixState| { (s.width,s.height) }) }
+    fn stereo() -> bool { state.with_mutex(|mut s: MatrixState| { s.stereo }) }
+    fn enable_stereo(enabled: bool) { state.with_mutex(|mut s: MatrixState| { s.stereo = enabled }) }
+    fn set_eyes(projection: bool,right: Matrix,left: Matrix) {
+        state.with_mutex(|mut s: MatrixState| {
+            if projection { s.eyes = [right,left] } else { s.offsets = [right,left] }
+        })
+    }
+    fn eye(projection: bool,index: i32) -> Matrix {
+        state.with_mutex(|mut s: MatrixState| {
+            if projection { s.eyes[index.to_u64()] } else { s.offsets[index.to_u64()] }
+        })
+    }
+}
+
+pub fn rlMatrixMode(mode: i32) needs { RenderState } { RenderState.mode(mode) }
+pub fn rlPushMatrix() needs { RenderState } { RenderState.stack(true) }
+pub fn rlPopMatrix() needs { RenderState } { RenderState.stack(false) }
+pub fn rlLoadIdentity() needs { RenderState } { RenderState.apply(MatrixIdentity(),true) }
+pub fn rlTranslatef(x: f32,y: f32,z: f32) needs { RenderState } { RenderState.apply(MatrixTranslate(x,y,z),false) }
+pub fn rlRotatef(deg: f32,x: f32,y: f32,z: f32) needs { RenderState } {
+    RenderState.apply(MatrixRotate(Vector3 { x,y,z },deg*0.017453293),false)
+}
+pub fn rlScalef(x: f32,y: f32,z: f32) needs { RenderState } { RenderState.apply(MatrixScale(x,y,z),false) }
+pub fn rlMultMatrixf(m: [f32; 16]) needs { RenderState } { RenderState.apply(from_array(m),false) }
+pub fn rlFrustum(l: f64,r: f64,b: f64,t: f64,n: f64,f: f64) needs { RenderState } {
+    RenderState.apply(MatrixFrustum(l,r,b,t,n,f),false)
+}
+pub fn rlOrtho(l: f64,r: f64,b: f64,t: f64,n: f64,f: f64) needs { RenderState } {
+    RenderState.apply(MatrixOrtho(l,r,b,t,n,f),false)
+}
+pub fn rlSetClipPlanes(near: f64,far: f64) needs { RenderState } { RenderState.set_clip(near,far) }
+pub fn rlGetCullDistanceNear() -> f64 needs { RenderState } { RenderState.clip().0 }
+pub fn rlGetCullDistanceFar() -> f64 needs { RenderState } { RenderState.clip().1 }
+pub fn rlGetFramebufferWidth() -> i32 needs { RenderState } { RenderState.dimensions().0 }
+pub fn rlGetFramebufferHeight() -> i32 needs { RenderState } { RenderState.dimensions().1 }
+pub fn rlSetFramebufferWidth(w: i32) needs { RenderState } { RenderState.resize(w,rlGetFramebufferHeight()) }
+pub fn rlSetFramebufferHeight(h: i32) needs { RenderState } { RenderState.resize(rlGetFramebufferWidth(),h) }
+pub fn rlGetMatrixModelview() -> Matrix needs { RenderState } { RenderState.get_matrix(RL_MODELVIEW) }
+pub fn rlGetMatrixProjection() -> Matrix needs { RenderState } { RenderState.get_matrix(RL_PROJECTION) }
+pub fn rlGetMatrixTransform() -> Matrix needs { RenderState } { RenderState.get_matrix(0) }
+pub fn rlSetMatrixModelview(m: Matrix) needs { RenderState } { RenderState.set_matrix(RL_MODELVIEW,m) }
+pub fn rlSetMatrixProjection(m: Matrix) needs { RenderState } { RenderState.set_matrix(RL_PROJECTION,m) }
+pub fn rlEnableStereoRender() needs { RenderState } { RenderState.enable_stereo(true) }
+pub fn rlDisableStereoRender() needs { RenderState } { RenderState.enable_stereo(false) }
+pub fn rlIsStereoRenderEnabled() -> bool needs { RenderState } { RenderState.stereo() }
+pub fn rlSetMatrixProjectionStereo(right: Matrix,left: Matrix) needs { RenderState } { RenderState.set_eyes(true,right,left) }
+pub fn rlSetMatrixViewOffsetStereo(right: Matrix,left: Matrix) needs { RenderState } { RenderState.set_eyes(false,right,left) }
+pub fn rlGetMatrixProjectionStereo(eye: i32) -> Matrix needs { RenderState } { RenderState.eye(true,eye) }
+pub fn rlGetMatrixViewOffsetStereo(eye: i32) -> Matrix needs { RenderState } { RenderState.eye(false,eye) }
+
+priv fn matrix_storage(w: i32,h: i32) -> std.sync.Shared<std.sync.Mutex<MatrixState>> {
+    std.sync.Shared.new_mutex<MatrixState>(initial_state(w,h))
+}

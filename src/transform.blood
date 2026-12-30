@@ -1,0 +1,152 @@
+namespace bloodray
+
+pub fn IsImageValid(img: Image) -> bool {
+    img.w > 0 && img.h > 0 && img.data.len() == img.w.to_u64()*img.h.to_u64()
+}
+pub fn ImageCopy(img: Image) -> Image { img.clone() }
+pub fn LoadImageColors(img: Image) -> Vec<Color> { img.data.clone() }
+pub fn ImageFromImage(img: Image, rect: Rectangle) -> Image {
+    let bounds = Rectangle { x: 0.0, y: 0.0, width: img.w.to_f32(), height: img.h.to_f32() }
+    let area = GetCollisionRec(rect,bounds)
+    let w = area.width.to_i32()
+    let h = area.height.to_i32()
+    if w <= 0 || h <= 0 { return Image { w: 0, h: 0, data: [] } }
+    let out = GenImageColor(w,h,BLANK)
+    for y in 0..h {
+        for x in 0..w { out.set_pixel(x,y,img.get_pixel(area.x.to_i32()+x,area.y.to_i32()+y)) }
+    }
+    out
+}
+pub fn ImageCrop(mut img: Image, rect: Rectangle) {
+    let cropped = ImageFromImage(img,rect)
+    if IsImageValid(cropped) { img = move cropped }
+}
+
+pub fn ImageResizeNN(mut img: Image, w: i32, h: i32) {
+    if w <= 0 || h <= 0 || !IsImageValid(img) { return }
+    let out = GenImageColor(w,h,BLANK)
+    for y in 0..h {
+        let row = (y.to_i64()*img.h.to_i64()/h.to_i64()).to_i32()
+        for x in 0..w {
+            let col = (x.to_i64()*img.w.to_i64()/w.to_i64()).to_i32()
+            out.set_pixel(x,y,img.get_pixel(col,row))
+        }
+    }
+    img = move out
+}
+pub fn ImageResizeCanvas(mut img: Image, w: i32, h: i32, dx: i32, dy: i32, fill: Color) {
+    if w <= 0 || h <= 0 { return }
+    let out = GenImageColor(w,h,fill)
+    let left = bound(dx.to_i64(),w)
+    let top = bound(dy.to_i64(),h)
+    let right = bound(dx.to_i64()+img.w.to_i64(),w)
+    let bottom = bound(dy.to_i64()+img.h.to_i64(),h)
+    for y in top..bottom {
+        for x in left..right { out.set_pixel(x,y,img.get_pixel(x-dx,y-dy)) }
+    }
+    img = move out
+}
+pub fn ImageFlipVertical(mut img: Image) {
+    for y in 0..img.h/2 {
+        for x in 0..img.w {
+            let bottom = img.h-1-y
+            let a = img.get_pixel(x,y)
+            let b = img.get_pixel(x,bottom)
+            img.set_pixel(x,y,b)
+            img.set_pixel(x,bottom,a)
+        }
+    }
+}
+pub fn ImageFlipHorizontal(mut img: Image) {
+    for y in 0..img.h {
+        for x in 0..img.w/2 {
+            let right = img.w-1-x
+            let a = img.get_pixel(x,y)
+            let b = img.get_pixel(right,y)
+            img.set_pixel(x,y,b)
+            img.set_pixel(right,y,a)
+        }
+    }
+}
+priv fn quarter_turn(mut img: Image, clockwise: bool) {
+    if !IsImageValid(img) { return }
+    let out = GenImageColor(img.h,img.w,BLANK)
+    for y in 0..img.h {
+        for x in 0..img.w {
+            let p = img.get_pixel(x,y)
+            if clockwise { out.set_pixel(img.h-1-y,x,p) }
+            else { out.set_pixel(y,img.w-1-x,p) }
+        }
+    }
+    img = move out
+}
+pub fn ImageRotateCW(mut img: Image) { quarter_turn(mut img,true) }
+pub fn ImageRotateCCW(mut img: Image) { quarter_turn(mut img,false) }
+
+pub fn Image.map_colors(mut img: Image, f: Color -> Color from { f }) {
+    for i in 0..img.data.len() {
+        let p = f(img.data[i])
+        img.data[i] = p
+    }
+}
+pub fn ImageColorInvert(mut img: Image) {
+    img.map_colors(|p: Color| { Color { r: 255-p.r, g: 255-p.g, b: 255-p.b, a: p.a } })
+}
+pub fn ImageColorTint(mut img: Image, tint: Color) {
+    img.map_colors(|p: Color| { ColorTint(p,tint) })
+}
+pub fn ImageColorReplace(mut img: Image, src: Color, dst: Color) {
+    img.map_colors(|p: Color| { if p == src { dst } else { p } })
+}
+pub fn ImageColorBrightness(mut img: Image, brightness: i32) {
+    let k = Clamp(brightness.to_f32(),-255.0,255.0)
+    img.map_colors(|p: Color| {
+        Color { r: byte(p.r.to_f32()+k), g: byte(p.g.to_f32()+k), b: byte(p.b.to_f32()+k), a: p.a }
+    })
+}
+pub fn ImageColorContrast(mut img: Image, contrast: i32) {
+    let k = contrast.to_f32()/100.0
+    img.map_colors(|p: Color| { ColorContrast(p,k) })
+}
+pub fn ImageAlphaClear(mut img: Image, c: Color, threshold: f32) {
+    let cutoff = unit(threshold)
+    img.map_colors(|p: Color| { if p.a <= cutoff { c } else { p } })
+}
+pub fn ImageAlphaPremultiply(mut img: Image) {
+    img.map_colors(|p: Color| {
+        Color { r: tint_byte(p.r,p.a), g: tint_byte(p.g,p.a), b: tint_byte(p.b,p.a), a: p.a }
+    })
+}
+pub fn GetImageAlphaBorder(img: Image, threshold: f32) -> Rectangle {
+    let cutoff = unit(threshold)
+    let left = img.w
+    let top = img.h
+    let right: i32 = -1
+    let bottom: i32 = -1
+    for y in 0..img.h {
+        for x in 0..img.w {
+            if img.get_pixel(x,y).a > cutoff {
+                left = std.num.min(x,left)
+                right = std.num.max(x,right)
+                top = std.num.min(y,top)
+                bottom = y
+            }
+        }
+    }
+    if right < 0 { return Rectangle { x: 0.0, y: 0.0, width: 0.0, height: 0.0 } }
+    Rectangle { x: left.to_f32(), y: top.to_f32(), width: (right-left+1).to_f32(), height: (bottom-top+1).to_f32() }
+}
+pub fn ImageAlphaCrop(mut img: Image, threshold: f32) {
+    let bounds = GetImageAlphaBorder(img,threshold)
+    ImageCrop(mut img,bounds)
+}
+pub fn GenImageChecked(w: i32, h: i32, cw: i32, ch: i32, a: Color, b: Color) -> Image {
+    assert cw > 0 && ch > 0
+    let out = GenImageColor(w,h,a)
+    for y in 0..h {
+        for x in 0..w {
+            if (x/cw)%2 != (y/ch)%2 { out.set_pixel(x,y,b) }
+        }
+    }
+    out
+}

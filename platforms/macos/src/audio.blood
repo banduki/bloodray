@@ -1,0 +1,59 @@
+namespace mac
+
+// AudioStreamBasicDescription for packed, signed, mono PCM.
+@repr(C) @derive(Copy)
+struct Format {
+    rate: f64 = 48000.0
+    format: u32 = 0x6c70636d
+    flags: u32 = 12
+    packet_bytes: u32 = 2
+    packet_frames: u32 = 1
+    frame_bytes: u32 = 2
+    channels: u32 = 1
+    bits: u32 = 16
+    reserved: u32 = 0
+}
+
+extern service Audio {
+    @c_symbol("bloodray_buffer_done") fn callback() -> std.ffi.CFn<fn(u64,u64,u64) -> ()>
+    fn create(fmt: Format, done: std.ffi.CFn<fn(u64,u64,u64) -> ()>, context: u64, run_loop: u64, mode: u64, flags: u32, mut queue: u64) -> i32 = "AudioQueueNewOutput"
+    fn allocate(q: u64, bytes: u32, mut buf: u64) -> i32 = "AudioQueueAllocateBuffer"
+    fn enqueue(q: u64, buf: u64, packets: u32, descriptions: u64) -> i32 = "AudioQueueEnqueueBuffer"
+    fn start(q: u64, time: u64) -> i32 = "AudioQueueStart"
+    fn dispose(q: u64, immediate: bool) -> i32 = "AudioQueueDispose"
+    fn semaphore(value: i64) -> u64 = "dispatch_semaphore_create"
+    fn signal(token: u64) -> i64 = "dispatch_semaphore_signal"
+    fn deadline(start: u64, nanos: i64) -> u64 = "dispatch_time"
+    fn wait(token: u64, deadline: u64) -> i64 = "dispatch_semaphore_wait"
+    fn release(token: u64) = "dispatch_release"
+}
+
+@c_fn("bloodray_buffer_done")
+fn buffer_done(token: u64, _queue: u64, _buffer: u64) {
+    provide { Audio } { let _signaled = Audio.signal(token) }
+}
+
+priv fn dispose(queue: u64) needs { Audio } { let _result = Audio.dispose(queue, true) }
+
+// The queue owns this buffer until synchronous disposal. The 64-bit
+// AudioQueueBuffer prefix is capacity, padding, data pointer, byte count.
+fn audio_probe() -> u8 needs { Audio, std.Unsafe } {
+    let token = Audio.semaphore(0)
+    if token == 0 { return 20 }
+    defer Audio.release(token)
+    let q: u64 = 0
+    if Audio.create(Format {}, Audio.callback(), token, 0, 0, 0, mut q) != 0 { return 21 }
+    defer dispose(q)
+    let buf: u64 = 0
+    if Audio.allocate(q, 4096, mut buf) != 0 { return 22 }
+    let capacity = std.ffi.MutPtr.from_raw<u32>(buf).read()
+    let data = std.ffi.MutPtr.from_raw<u64>(buf+8).read()
+    if capacity < 4096 || data == 0 { return 23 }
+    let samples = std.ffi.MutPtr.from_raw<i16>(data)
+    for i in 0..2048 { samples.add(i).write(0) }
+    std.ffi.MutPtr.from_raw<u32>(buf+16).write(4096)
+    if Audio.enqueue(q,buf,0,0) != 0 { return 24 }
+    if Audio.start(q,0) != 0 { return 25 }
+    if Audio.wait(token,Audio.deadline(0,2000000000)) != 0 { return 26 }
+    0
+}

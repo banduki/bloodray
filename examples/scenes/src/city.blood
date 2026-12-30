@@ -1,0 +1,82 @@
+namespace scenes
+
+priv fn tower(center: bloodray.Vector3,height: f32, roof: bloodray.Color) needs { bloodray.Drawing, bloodray.RenderState } {
+    let half: f32 = 0.46
+    let a = bloodray.Vector3 { x: center.x-half, y: 0.0, z: center.z-half }
+    let b = bloodray.Vector3 { x: center.x+half, ..a }
+    let c = bloodray.Vector3 { z: center.z+half, ..b }
+    let d = bloodray.Vector3 { x: center.x-half, ..c }
+    let up = bloodray.Vector3 { x: 0.0, y: height, z: 0.0 }
+    bloodray.DrawTriangleStrip3D([d,c,d.add(up),c.add(up)],bloodray.ColorTint(roof,bloodray.GetColor(0xb6a0cfff)))
+    bloodray.DrawTriangleStrip3D([b,c,b.add(up),c.add(up)],bloodray.ColorTint(roof,bloodray.GetColor(0x63568fff)))
+    bloodray.DrawTriangleStrip3D([a.add(up),b.add(up),d.add(up),c.add(up)],roof)
+}
+
+pub fn city() -> bloodray.Image { city_with(bloodray.ComputeShader {}) }
+pub fn city_with(kernel:bloodray.ComputeShader) -> bloodray.Image {
+    let ctx = bloodray.Context.new(bloodray.GenImageColor(800,540,bloodray.BLANK))
+    defer bloodray.Context.close(move ctx)
+    provide { bloodray.Target(ctx), bloodray.Matrices(800,540) } {
+        let _matrix = city_background()
+        for x in -5i32..6 {
+            for z in -5i32..6 {
+                let p = bloodray.Vector3 { x: x.to_f32(), y: 0.0,z: z.to_f32() }
+                let height = kernel.run(p.x,p.z)
+                let roof = bloodray.ColorLerp(bloodray.GetColor(0x4cbfd5ff),bloodray.GetColor(0xffaf79ff),height/4.6)
+                tower(p,height,roof)
+            }
+        }
+        bloodray.EndMode3D()
+    }
+    ctx.snapshot()
+}
+
+pub fn city_background() -> bloodray.Matrix needs { bloodray.Drawing, bloodray.RenderState } {
+    bloodray.DrawRectangleGradientV(0,0,800,540,bloodray.GetColor(0x10162eff),bloodray.GetColor(0x354378ff))
+    let camera = bloodray.Camera3D {
+        position: bloodray.Vector3 { x: 10.0, y: 10.0, z: 13.0 }
+        target: bloodray.Vector3 { x: 0.0,y: 1.3,z: 0.0 }
+        projection: bloodray.CAMERA_ORTHOGRAPHIC
+        fovy: 13.0
+    }
+    // The orthographic city fits inside 40 world units of the eye.
+    bloodray.rlSetClipPlanes(0.05,40.0)
+    bloodray.BeginMode3D(camera)
+    bloodray.MatrixMultiply(bloodray.rlGetMatrixModelview(),bloodray.rlGetMatrixProjection())
+}
+
+pub fn tower_mesh() -> bloodray.Frame {
+    let r = bloodray.Recorder.new(800,540)
+    defer bloodray.Recorder.close(move r)
+    provide { bloodray.Record(r), bloodray.Matrices(800,540) } {
+        tower(bloodray.Vector3 { x:0.0,y:0.0,z:0.0 },1.0,bloodray.WHITE)
+    }
+    r.take()
+}
+
+pub fn indexed_tower() -> bloodray.IndexedMesh {
+    let tower = tower_mesh()
+    assert tower.vertices.len() == 18
+    let v = Vec.new<bloodray.ClipVertex>()
+    let ix = Vec.new<u16>()
+    for face in 0..3 {
+        for k in [0u64,1,2,5] {
+            let point = tower.vertices[face*6+k]
+            v.push(bloodray.ClipVertex { position:bloodray.Vector4 { w:0.0,..point.position },color:point.color })
+        }
+        for k in [0u64,1,2,1,2,3] { ix.push((face*4+k).to_u16()) }
+    }
+    bloodray.IndexedMesh { vertices:move v,indices:move ix }
+}
+
+test "instanced command replay matches independent tower drawing" {
+    let r = bloodray.Recorder.new(800,540)
+    defer bloodray.Recorder.close(move r)
+    provide { bloodray.Record(r),bloodray.Matrices(800,540) } {
+        r.instances(city_background())
+        bloodray.EndMode3D()
+    }
+    let img = r.take().interpret_grid(bloodray.Program {},indexed_tower(),11)
+    let expected = city()
+    for i in 0..img.pixels().len() { assert img.pixels()[i] == expected.pixels()[i] }
+}

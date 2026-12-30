@@ -1,0 +1,310 @@
+namespace mac
+
+@repr(C) @derive(Copy)
+struct Clear { r:f64,g:f64,b:f64,a:f64 }
+@repr(C) @derive(Copy)
+struct Grid { x:u64,y:u64=1,z:u64=1 }
+
+@repr(C) @derive(Copy)
+struct Viewport { x:f64,y:f64,width:f64,height:f64,near:f64=0.0,far:f64=1.0 }
+@repr(C) @derive(Copy)
+struct Scissor { x:u64,y:u64,width:u64,height:u64 }
+extern service Metal {
+    @objc("setViewport:") fn viewport(enc:Obj,move v:Viewport)
+    @objc("setScissorRect:") fn scissor(enc:Obj,move s:Scissor)
+    @objc("setFragmentTexture:atIndex:") fn sample(enc:Obj,texture:Obj,index:u64)
+    @objc("hasUnifiedMemory") fn unified(gpu:Obj) -> bool
+    @objc("supportsTextureSampleCount:") fn samples(gpu:Obj,n:u64) -> bool
+    @objc("contents") fn mapped(buffer:Obj) -> std.ffi.MutPtr<f32>
+    @objc("contents") fn contents(buffer:Obj) -> std.ffi.Ptr<f32>
+    @objc("retain") fn keep(obj:Obj) -> Obj
+    @objc_class("CAMetalLayer") fn layer_class() -> Obj
+    @objc("setDevice:") fn device(layer:Obj,gpu:Obj)
+    @objc("setLayer:") fn attach(v:Obj,layer:Obj)
+    @objc("setWantsLayer:") fn backed(v:Obj,on:bool)
+    @objc("setDrawableSize:") fn size(layer:Obj,move size:Point)
+    @objc("bounds") fn bounds(v:Obj) -> Rect
+    @objc("backingScaleFactor") fn scale(win:Obj) -> f64
+    @objc("nextDrawable") fn next(layer:Obj) -> Option<Obj>
+    @objc("texture") fn target(drawable:Obj) -> Obj
+    @objc("newCommandQueue") fn queue(gpu:Obj) -> Option<Obj>
+    @objc("commandBuffer") fn command(queue:Obj) -> Option<Obj>
+    @objc("newFunctionWithName:") fn function(lib:Obj,name:Obj) -> Option<Obj>
+    @objc_class("MTLRenderPipelineDescriptor") fn pipeline_class() -> Obj
+    @objc_class("MTLRenderPassDescriptor") fn pass_class() -> Obj
+    @objc_class("MTLDepthStencilDescriptor") fn depth_class() -> Obj
+    @objc("setDepthCompareFunction:") fn compare(desc:Obj,value:u64)
+    @objc("setDepthWriteEnabled:") fn write_depth(desc:Obj,on:bool)
+    @objc("newDepthStencilStateWithDescriptor:") fn depth_state(gpu:Obj,desc:Obj) -> Option<Obj>
+    @objc("setDepthStencilState:") fn depth(enc:Obj,state:Obj)
+    @objc("setDepthAttachmentPixelFormat:") fn depth_format(desc:Obj,fmt:u64)
+    @objc("depthAttachment") fn depth_attachment(desc:Obj) -> Obj
+    @objc("setVertexFunction:") fn vertex(desc:Obj,fnc:Obj)
+    @objc("setFragmentFunction:") fn fragment(desc:Obj,fnc:Obj)
+    @objc("colorAttachments") fn colors(desc:Obj) -> Obj
+    @objc("objectAtIndexedSubscript:") fn at(array:Obj,i:u64) -> Obj
+    @objc("setPixelFormat:") fn format(desc:Obj,fmt:u64)
+    @objc("setBlendingEnabled:") fn blend(desc:Obj,on:bool)
+    @objc("setSourceRGBBlendFactor:") fn src(desc:Obj,factor:u64)
+    @objc("setDestinationRGBBlendFactor:") fn dst(desc:Obj,factor:u64)
+    @objc("setDestinationAlphaBlendFactor:") fn dst_alpha(desc:Obj,factor:u64)
+    @objc("newRenderPipelineStateWithDescriptor:error:") fn pipeline(gpu:Obj,desc:Obj,error:u64) -> Option<Obj>
+    @objc("setTexture:") fn bind(desc:Obj,tex:Obj)
+    @objc("setLoadAction:") fn load(desc:Obj,action:u64)
+    @objc("setStoreAction:") fn store(desc:Obj,action:u64)
+    @objc("setClearColor:") fn clear(desc:Obj,move value:Clear)
+    @objc("setUsage:") fn usage(desc:Obj,value:u64)
+    @objc("renderCommandEncoderWithDescriptor:") fn encoder(cmd:Obj,desc:Obj) -> Option<Obj>
+    @objc("setRenderPipelineState:") fn use(enc:Obj,pso:Obj)
+    @objc("newBufferWithBytes:length:options:") fn buffer(gpu:Obj,@ptr data:[bloodray.ClipVertex],bytes:u64,options:u64) -> Option<Obj>
+    @objc("newBufferWithBytes:length:options:") fn indices(gpu:Obj,@ptr data:[u16],bytes:u64,options:u64) -> Option<Obj>
+    @objc("newBufferWithLength:options:") fn allocate(gpu:Obj,bytes:u64,options:u64) -> Option<Obj>
+    @objc("setVertexBuffer:offset:atIndex:") fn vertices(enc:Obj,buf:Obj,offset:u64,slot:u64)
+    @objc("setVertexBytes:length:atIndex:") fn matrix(enc:Obj,@ptr data:[f32],bytes:u64,slot:u64)
+    @objc("drawPrimitives:vertexStart:vertexCount:") fn draw(enc:Obj,mode:u64,start:u64,count:u64)
+    @objc("drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferOffset:instanceCount:") fn instances(enc:Obj,mode:u64,count:u64,kind:u64,buf:Obj,offset:u64,n:u64)
+    @objc("newComputePipelineStateWithFunction:error:") fn compute(gpu:Obj,fnc:Obj,error:u64) -> Option<Obj>
+    @objc("computeCommandEncoder") fn kernel(cmd:Obj) -> Option<Obj>
+    @objc("setComputePipelineState:") fn select_kernel(enc:Obj,pso:Obj)
+    @objc("setBuffer:offset:atIndex:") fn output(enc:Obj,buf:Obj,offset:u64,slot:u64)
+    @objc("dispatchThreadgroups:threadsPerThreadgroup:") fn dispatch(enc:Obj,move groups:Grid,move threads:Grid)
+    @objc("endEncoding") fn end(enc:Obj)
+    @objc("presentDrawable:") fn present(cmd:Obj,drawable:Obj)
+    @objc("commit") fn commit(cmd:Obj)
+    @objc("waitUntilCompleted") fn wait(cmd:Obj)
+    @objc("status") fn status(cmd:Obj) -> u64
+    @objc("GPUStartTime") fn start(cmd:Obj) -> f64
+    @objc("GPUEndTime") fn finish(cmd:Obj) -> f64
+}
+
+priv fn scalar_code(mut code:str,ops:[bloodray.ScalarOp],name:str) {
+    let i:u64 = 0
+    for op in ops {
+        code.push("// ${name} instruction ${i}\n")
+        let rhs = match op {
+            .Add { value } => "${name}+float(${value})",
+            .Multiply { value } => "${name}*float(${value})",
+            .Cos => "cos(${name})",
+            .Saturate => "saturate(${name})",
+            .SelectLess { threshold,low,high } => "${name}<float(${threshold})?float(${low}):float(${high})"
+        }
+        code.push("${name}=${rhs};\n")
+        i += 1
+    }
+}
+priv fn emit_tint(mut code:str,t:bloodray.Color) {
+    code.push("c=float4(uint4(round(c*255))*uint4(${t.r},${t.g},${t.b},${t.a})/255u)/255.0f;\n")
+}
+priv fn source(p:bloodray.Program,side:u64) -> str {
+    let count = side*side
+    let center = (side.to_f32()-1.0)*0.5
+    let tint = p.fragment.tint
+    let s = p.compute
+    let v = p.vertex
+    let code = "#include <metal_stdlib>\nusing namespace metal;\n"
+    code.push("struct V { packed_float4 pos; uchar4 color; }; struct Out { float4 pos [[position]]; float4 color; };\n")
+    code.push("kernel void heights(device float4 *out [[buffer(0)]], uint i [[thread_position_in_grid]]) { if(i>=${count}) return; float2 xz=float2(i/${side},i%${side})-float(${center});")
+    code.push("float h=float(${s.base})+float(${s.amplitude})*(cos(dot(xz,float2(0.84f,0.44f)))+1.0f)+float(${s.peak})*saturate(1.0f-length(xz)/5.5f);\n")
+    scalar_code(mut code,s.ops,"h")
+    code.push("out[i]=float4(xz,h,1); }\n")
+    code.push("vertex Out vs(uint i [[vertex_id]],uint j [[instance_id]],device const V *in [[buffer(0)]],constant float4x4 &m [[buffer(1)]],device const float4 *inst [[buffer(2)]]) { float4 a=in[i].pos; float4 c=float4(in[i].color)/255.0f;")
+    code.push("if(inst[j].w!=0){ float4 t=inst[j]; a.xz+=t.xy; a.y*=t.z; a.w=1; c.rgb=floor(c.rgb*floor(mix(float3(76,191,213),float3(255,175,121),saturate(t.z/4.6f))))/255.0f; }")
+    code.push("a.y=a.y*float(${v.scale})+float(${v.lift});\n")
+    scalar_code(mut code,v.ops,"a.y")
+    code.push("float4 q=m*a; q.z=(q.z+q.w)*0.5f; return Out{q,c}; }\n")
+    code.push("fragment float4 fs(Out o [[stage_in]]")
+    if p.fragment.pattern is .Some(_) { code.push(",texture2d<float> tex [[texture(0)]]") }
+    code.push(") { float4 c=o.color;\n")
+    if tint != bloodray.WHITE { emit_tint(mut code,tint) }
+    for op in p.fragment.ops {
+        match op {
+            .Tint { color } => emit_tint(mut code,color),
+            .Invert => code.push("c.rgb=1.0f-c.rgb;\n"),
+            .SwapRedBlue => code.push("c=c.bgra;\n")
+        }
+    }
+    if p.fragment.pattern is .Some(_) {
+        code.push("constexpr sampler point(coord::normalized,address::repeat,filter::nearest); float4 t=tex.sample(point,o.pos.xy/float2(tex.get_width(),tex.get_height())); c=float4(uint4(round(c*255))*uint4(round(t*255))/255u)/255.0f;\n")
+    }
+    code.push("return c; }\n")
+    code
+}
+
+@derive(Copy)
+priv struct Gpu {
+    pattern:Option<Obj> = .None, index_count:u64, count:u64, precomputed:bool = false,
+    device:Obj, queue:Obj, pipeline:Obj, flat:Obj, depth:Obj, compute:Obj,
+    mesh:Obj, indices:Obj, slots:[Obj;3]
+}
+
+// Borrowed bindings never leave this package. The linear owner holds all
+// retained references. Metal command buffers retain encoded resources.
+pub linear struct Renderer { priv bindings:Gpu }
+@derive(Copy)
+pub enum Feature { UnifiedMemory, SampleCount { count:u64 } }
+pub fn Renderer.supports(owner:view Renderer,feature:Feature) -> bool needs { Metal } {
+    match feature {
+        .UnifiedMemory => Metal.unified(owner.bindings.device),
+        .SampleCount { count } => (count == 1 || count == 2 || count == 4 || count == 8) &&
+            Metal.samples(owner.bindings.device,count)
+    }
+}
+pub fn Renderer.close(move owner:Renderer) needs { AppKit } {
+    let Renderer { bindings } = move owner
+    destroy(bindings)
+}
+pub fn Renderer.open(program:bloodray.Program,mesh:bloodray.IndexedMesh,side:u64) -> Option<Renderer> needs { AppKit,Device,Metal } {
+    let .Some(device) = Device.default_gpu() else { return .None }
+    defer AppKit.release(device)
+    let .Some(bindings) = build(device,program,side,mesh) else { return .None }
+    .Some(Renderer { bindings })
+}
+
+priv fn build(gpu:Obj,p:bloodray.Program,side:u64,geometry:bloodray.IndexedMesh) -> Option<Gpu> needs { Device,Metal,AppKit } {
+    if !p.valid() || side == 0 || side > 100 { return .None }
+    let text = AppKit.utf8(AppKit.allocate(AppKit.string_class()),std.bytes.of_str(source(p,side)),4)
+    defer AppKit.release(text)
+    let .Some(lib) = Device.compile(gpu,text,.None,0) else { return .None }
+    defer AppKit.release(lib)
+    let .Some(vs) = Metal.function(lib,AppKit.string(AppKit.string_class(),c"vs")) else { return .None }
+    defer AppKit.release(vs)
+    let .Some(fs) = Metal.function(lib,AppKit.string(AppKit.string_class(),c"fs")) else { return .None }
+    defer AppKit.release(fs)
+    let .Some(cs) = Metal.function(lib,AppKit.string(AppKit.string_class(),c"heights")) else { return .None }
+    defer AppKit.release(cs)
+    let desc = AppKit.create(Metal.pipeline_class())
+    defer AppKit.release(desc)
+    Metal.vertex(desc,vs)
+    Metal.fragment(desc,fs)
+    let color = Metal.at(Metal.colors(desc),0)
+    Metal.format(color,80)
+    Metal.blend(color,true)
+    Metal.src(color,4)
+    Metal.dst(color,5)
+    Metal.dst_alpha(color,5)
+    Metal.depth_format(desc,252)
+    let dd = AppKit.create(Metal.depth_class())
+    defer AppKit.release(dd)
+    Metal.compare(dd,7)
+    Metal.write_depth(dd,false)
+    let .Some(flat) = Metal.depth_state(gpu,dd) else { return .None }
+    defer AppKit.release(flat)
+    Metal.compare(dd,3)
+    Metal.write_depth(dd,true)
+    let .Some(depth) = Metal.depth_state(gpu,dd) else { return .None }
+    defer AppKit.release(depth)
+    let .Some(pipeline) = Metal.pipeline(gpu,desc,0) else { return .None }
+    defer AppKit.release(pipeline)
+    let .Some(compute) = Metal.compute(gpu,cs,0) else { return .None }
+    defer AppKit.release(compute)
+    let .Some(queue) = Metal.queue(gpu) else { return .None }
+    defer AppKit.release(queue)
+    if !geometry.valid() { return .None }
+    let v = geometry.vertices
+    let ix = geometry.indices
+    let .Some(mesh) = Metal.buffer(gpu,v,v.len()*20,0) else { return .None }
+    defer AppKit.release(mesh)
+    let .Some(indices) = Metal.indices(gpu,ix,ix.len()*2,0) else { return .None }
+    defer AppKit.release(indices)
+    let .Some(a) = Metal.allocate(gpu,side*side*16,0) else { return .None }
+    defer AppKit.release(a)
+    let .Some(b) = Metal.allocate(gpu,side*side*16,0) else { return .None }
+    defer AppKit.release(b)
+    let .Some(c) = Metal.allocate(gpu,side*side*16,0) else { return .None }
+    defer AppKit.release(c)
+    let pattern:Option<Obj> = .None
+    if p.fragment.pattern is .Some(img) {
+        let w = img.width().to_u64()
+        let h = img.height().to_u64()
+        let td = Device.descriptor(Device.texture_class(),70,w,h,false)
+        Device.storage(td,0)
+        Metal.usage(td,1)
+        let .Some(tex) = Device.texture(gpu,td) else { return .None }
+        let bytes = Vec.new<u8>()
+        for pixel in img.pixels() {
+            bytes.push(pixel.r)
+            bytes.push(pixel.g)
+            bytes.push(pixel.b)
+            bytes.push(pixel.a)
+        }
+        Device.upload(tex,Region { w,h },0,bytes,w*4)
+        pattern = .Some(tex)
+    }
+    .Some(Gpu { pattern,index_count:ix.len(),count:side*side,device:Metal.keep(gpu),queue:Metal.keep(queue),pipeline:Metal.keep(pipeline),
+        flat:Metal.keep(flat),depth:Metal.keep(depth),compute:Metal.keep(compute),mesh:Metal.keep(mesh),indices:Metal.keep(indices),
+        slots:[Metal.keep(a),Metal.keep(b),Metal.keep(c)] })
+}
+priv fn destroy(g:Gpu) needs { AppKit } {
+    if g.pattern is .Some(tex) { AppKit.release(tex) }
+    for slot in g.slots { AppKit.release(slot) }
+    AppKit.release(g.mesh)
+    AppKit.release(g.indices)
+    AppKit.release(g.flat)
+    AppKit.release(g.depth)
+    AppKit.release(g.pipeline)
+    AppKit.release(g.compute)
+    AppKit.release(g.queue)
+    AppKit.release(g.device)
+}
+priv fn attachment(g:Gpu,w:u64,h:u64,depth:bool) -> Option<Obj> needs { Device,Metal } {
+    let desc = Device.descriptor(Device.texture_class(),if depth { 252 } else { 80 },w,h,false)
+    Device.storage(desc,if depth { 2 } else { 0 })
+    Metal.usage(desc,4)
+    Device.texture(g.device,desc)
+}
+priv fn encode(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf:Option<Obj>) -> Option<Obj> needs { AppKit,Metal } {
+    let .Some(cmd) = Metal.command(g.queue) else { return .None }
+    if !encode_pass(g,frame,slot,target,depth,buf,cmd,.None) { return .None }
+    .Some(cmd)
+}
+priv fn encode_pass(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf:Option<Obj>,cmd:Obj,
+    pass_options:Option<bloodray.Pass>) -> bool needs { AppKit,Metal } {
+    if !g.precomputed && frame.instances is .Some(_) {
+        let .Some(kernel) = Metal.kernel(cmd) else { return false }
+        Metal.select_kernel(kernel,g.compute)
+        Metal.output(kernel,g.slots[slot],0,0)
+        Metal.dispatch(kernel,Grid { x:(g.count+31)/32 },Grid { x:32 })
+        Metal.end(kernel)
+    }
+    let pass = AppKit.create(Metal.pass_class())
+    defer AppKit.release(pass)
+    let color = Metal.at(Metal.colors(pass),0)
+    Metal.bind(color,target)
+    let action:u64 = 2
+    if pass_options is .Some(opts) { if opts.load { action = 1 } }
+    Metal.load(color,action)
+    Metal.store(color,1)
+    let c = bloodray.ColorNormalize(frame.background)
+    Metal.clear(color,Clear { r:c.x.to_f64(),g:c.y.to_f64(),b:c.z.to_f64(),a:c.w.to_f64() })
+    let z = Metal.depth_attachment(pass)
+    Metal.bind(z,depth)
+    Metal.load(z,2)
+    Metal.store(z,0)
+    let .Some(enc) = Metal.encoder(cmd,pass) else { return false }
+    if pass_options is .Some(opts) {
+        let v = opts.viewport
+        let s = opts.scissor
+        Metal.viewport(enc,Viewport { x:v.x.to_f64(),y:v.y.to_f64(),width:v.width.to_f64(),height:v.height.to_f64() })
+        Metal.scissor(enc,Scissor { x:s.x.to_u64(),y:s.y.to_u64(),width:s.width.to_u64(),height:s.height.to_u64() })
+    }
+    Metal.use(enc,g.pipeline)
+    if g.pattern is .Some(tex) { Metal.sample(enc,tex,0) }
+    Metal.matrix(enc,[0.0,0.0,0.0,0.0],16,2)
+    if buf is .Some(vertices) {
+        Metal.vertices(enc,vertices,0,0)
+        for b in frame.batches {
+            Metal.depth(enc,if b.depth { g.depth } else { g.flat })
+            Metal.matrix(enc,bloodray.MatrixToFloatV(b.matrix),64,1)
+            Metal.draw(enc,if b.lines { 1 } else { 3 },b.first,b.count)
+        }
+    }
+    if frame.instances is .Some(matrix) {
+        Metal.depth(enc,g.depth)
+        Metal.vertices(enc,g.mesh,0,0)
+        Metal.vertices(enc,g.slots[slot],0,2)
+        Metal.matrix(enc,bloodray.MatrixToFloatV(matrix),64,1)
+        Metal.instances(enc,3,g.index_count,0,g.indices,0,g.count)
+    }
+    Metal.end(enc)
+    true
+}

@@ -1,0 +1,192 @@
+namespace bloodray
+
+priv fn point(x: i32, y: i32) -> Vector2 { Vector2 { x: x.to_f32(), y: y.to_f32() } }
+priv fn rect(x: i32, y: i32, w: i32, h: i32) -> Rectangle {
+    Rectangle { x: x.to_f32(), y: y.to_f32(), width: w.to_f32(), height: h.to_f32() }
+}
+pub fn DrawPixelV(p: Vector2, c: Color) needs { Drawing } { DrawPixel(p.x.to_i32(),p.y.to_i32(),c) }
+pub fn DrawLineV(a: Vector2, b: Vector2, c: Color) needs { Drawing } {
+    DrawLine(a.x.to_i32(),a.y.to_i32(),b.x.to_i32(),b.y.to_i32(),c)
+}
+pub fn DrawLineStrip(points: [Vector2], c: Color) needs { Drawing } {
+    if points.len() < 2 { return }
+    for i in 1..points.len() { DrawLineV(points[i-1],points[i],c) }
+}
+pub fn DrawTriangle(a: Vector2, b: Vector2, c: Vector2, color: Color) needs { Drawing } {
+    Drawing.triangle(a,b,c,color,color,color)
+}
+pub fn DrawTriangleGradient(a: Vector2,b: Vector2,c: Vector2,x: Color,y: Color,z: Color) needs { Drawing } {
+    Drawing.triangle(a,b,c,x,y,z)
+}
+pub fn DrawTriangleFan(points: [Vector2], c: Color) needs { Drawing } {
+    if points.len() < 3 { return }
+    for i in 2..points.len() { DrawTriangle(points[0],points[i-1],points[i],c) }
+}
+pub fn DrawTriangleStrip(points: [Vector2], c: Color) needs { Drawing } {
+    if points.len() < 3 { return }
+    for i in 2..points.len() { DrawTriangle(points[i-2],points[i-1],points[i],c) }
+}
+pub fn DrawLineEx(a: Vector2,b: Vector2,thick: f32,c: Color) needs { Drawing } {
+    if thick <= 0.0 { return }
+    if thick == 1.0 { DrawLineV(a,b,c); return }
+    let dir = b.sub(a).normalize().scale(thick*0.5)
+    let n = Vector2 { x: -dir.y, y: dir.x }
+    DrawTriangleStrip([a.sub(n),a.add(n),b.sub(n),b.add(n)],c)
+}
+pub fn DrawLineDashed(a: Vector2,b: Vector2,dash: i32,gap: i32,c: Color) needs { Drawing } {
+    if dash <= 0 || gap < 0 { return }
+    let length = a.distance(b)
+    let dir = b.sub(a).normalize()
+    let step = dash.to_f32()+gap.to_f32()
+    let count = (length/step).ceil().to_u64()
+    for i in 0..count {
+        let start = i.to_f32()*step
+        let end = std.num.min(start+dash.to_f32(),length)
+        DrawLineV(a.add(dir.scale(start)),a.add(dir.scale(end)),c)
+    }
+}
+pub fn DrawTriangleLines(a: Vector2,b: Vector2,c: Vector2,color: Color) needs { Drawing } {
+    DrawLineStrip([a,b,c,a],color)
+}
+pub fn DrawTriangleLinesEx(a: Vector2,b: Vector2,c: Vector2,thick: f32,color: Color) needs { Drawing } {
+    DrawLineEx(a,b,thick,color)
+    DrawLineEx(b,c,thick,color)
+    DrawLineEx(c,a,thick,color)
+}
+pub fn DrawRectangleV(p: Vector2,size: Vector2,c: Color) needs { Drawing } {
+    DrawRectangle(p.x.to_i32(),p.y.to_i32(),size.x.to_i32(),size.y.to_i32(),c)
+}
+pub fn DrawRectangleRec(r: Rectangle,c: Color) needs { Drawing } {
+    DrawRectangle(r.x.to_i32(),r.y.to_i32(),r.width.to_i32(),r.height.to_i32(),c)
+}
+pub fn DrawRectanglePro(r: Rectangle,origin: Vector2,angle: f32,c: Color) needs { Drawing } {
+    DrawTriangleFan(corners(r,origin,angle),c)
+}
+pub fn DrawRectangleGradientEx(r: Rectangle,a: Color,b: Color,c: Color,d: Color) needs { Drawing } {
+    let p = corners(r,Vector2Zero(),0.0)
+    DrawTriangleGradient(p[0],p[1],p[2],a,b,c)
+    DrawTriangleGradient(p[0],p[2],p[3],a,c,d)
+}
+pub fn DrawRectangleGradientH(x: i32,y: i32,w: i32,h: i32,left: Color,right: Color) needs { Drawing } {
+    DrawRectangleGradientEx(rect(x,y,w,h),left,left,right,right)
+}
+pub fn DrawRectangleGradientV(x: i32,y: i32,w: i32,h: i32,top: Color,bottom: Color) needs { Drawing } {
+    DrawRectangleGradientEx(rect(x,y,w,h),top,bottom,bottom,top)
+}
+pub fn DrawRectangleLinesEx(r: Rectangle,thick: f32,c: Color) needs { Drawing } {
+    let t = std.num.min(thick,0.5*std.num.min(r.width,r.height))
+    if t <= 0.0 { return }
+    DrawRectangleRec(Rectangle { height: t, ..r },c)
+    DrawRectangleRec(Rectangle { y: r.y+r.height-t,height: t,..r },c)
+    let side = Rectangle { x: r.x,y: r.y+t,width: t,height: r.height-2.0*t }
+    DrawRectangleRec(side,c)
+    DrawRectangleRec(Rectangle { x: r.x+r.width-t,..side },c)
+}
+pub fn DrawRectangleLines(x: i32,y: i32,w: i32,h: i32,c: Color) needs { Drawing } {
+    DrawRectangleLinesEx(rect(x,y,w,h),1.0,c)
+}
+pub fn DrawCircleV(center: Vector2,r: f32,c: Color) needs { Drawing } {
+    DrawCircle(center.x.to_i32(),center.y.to_i32(),r,c)
+}
+
+// A single arc tessellator supplies sectors, rings, ellipses and polygons.
+priv fn arc(p: Vector2,rx: f32,ry: f32,start: f32,end: f32,segments: i32) -> Vec<Vector2> {
+    let count = if segments < 1 { std.num.max(1,((end-start).abs()/5.0).ceil().to_i32()) } else { segments }
+    let out = Vec.with_capacity<Vector2>(count.to_u64()+1)
+    for i in 0..count.to_u64()+1 {
+        let angle = Lerp(start,end,i.to_f32()/count.to_f32())*0.017453293
+        out.push(Vector2 { x: p.x+rx*angle.cos(), y: p.y+ry*angle.sin() })
+    }
+    out
+}
+priv fn fan(center: Vector2,edge: [Vector2],inner: Color,outer: Color) needs { Drawing } {
+    for i in 1..edge.len() { DrawTriangleGradient(center,edge[i-1],edge[i],inner,outer,outer) }
+}
+priv fn outline(edge: [Vector2],w: f32,c: Color) needs { Drawing } {
+    for i in 1..edge.len() { DrawLineEx(edge[i-1],edge[i],w,c) }
+}
+pub fn DrawPoly(p: Vector2,n: i32,r: f32,angle: f32,c: Color) needs { Drawing } {
+    fan(p,arc(p,r,r,angle,angle+360.0,std.num.max(n,3)),c,c)
+}
+pub fn DrawPolyLinesEx(p: Vector2,n: i32,r: f32,angle: f32,w: f32,c: Color) needs { Drawing } {
+    outline(arc(p,r,r,angle,angle+360.0,std.num.max(n,3)),w,c)
+}
+pub fn DrawPolyLines(p: Vector2,n: i32,r: f32,angle: f32,c: Color) needs { Drawing } {
+    DrawPolyLinesEx(p,n,r,angle,1.0,c)
+}
+pub fn DrawCircleGradient(p: Vector2,r: f32,a: Color,b: Color) needs { Drawing } {
+    fan(p,arc(p,r,r,0.0,360.0,72),a,b)
+}
+pub fn DrawCircleSector(p: Vector2,r: f32,a: f32,b: f32,n: i32,c: Color) needs { Drawing } {
+    fan(p,arc(p,r,r,a,b,n),c,c)
+}
+pub fn DrawCircleSectorLinesEx(p: Vector2,r: f32,a: f32,b: f32,n: i32,w: f32,c: Color) needs { Drawing } {
+    let edge = arc(p,r,r,a,b,n)
+    outline(edge,w,c)
+    if (b-a).abs() < 360.0 {
+        DrawLineEx(p,edge[0],w,c)
+        DrawLineEx(p,edge[edge.len()-1],w,c)
+    }
+}
+pub fn DrawCircleSectorLines(p: Vector2,r: f32,a: f32,b: f32,n: i32,c: Color) needs { Drawing } {
+    DrawCircleSectorLinesEx(p,r,a,b,n,1.0,c)
+}
+pub fn DrawCircleLinesEx(p: Vector2,r: f32,w: f32,c: Color) needs { Drawing } {
+    DrawCircleSectorLinesEx(p,r,0.0,360.0,72,w,c)
+}
+pub fn DrawCircleLinesV(p: Vector2,r: f32,c: Color) needs { Drawing } { DrawCircleLinesEx(p,r,1.0,c) }
+pub fn DrawCircleLines(x: i32,y: i32,r: f32,c: Color) needs { Drawing } { DrawCircleLinesV(point(x,y),r,c) }
+pub fn DrawEllipseV(p: Vector2,rx: f32,ry: f32,c: Color) needs { Drawing } {
+    fan(p,arc(p,rx,ry,0.0,360.0,72),c,c)
+}
+pub fn DrawEllipse(x: i32,y: i32,rx: f32,ry: f32,c: Color) needs { Drawing } { DrawEllipseV(point(x,y),rx,ry,c) }
+pub fn DrawEllipseLinesEx(p: Vector2,rx: f32,ry: f32,w: f32,c: Color) needs { Drawing } {
+    outline(arc(p,rx,ry,0.0,360.0,72),w,c)
+}
+pub fn DrawEllipseLinesV(p: Vector2,rx: f32,ry: f32,c: Color) needs { Drawing } { DrawEllipseLinesEx(p,rx,ry,1.0,c) }
+pub fn DrawEllipseLines(x: i32,y: i32,rx: f32,ry: f32,c: Color) needs { Drawing } {
+    DrawEllipseLinesV(point(x,y),rx,ry,c)
+}
+pub fn DrawRing(p: Vector2,inner: f32,outer: f32,a: f32,b: f32,n: i32,c: Color) needs { Drawing } {
+    let lo = arc(p,inner,inner,a,b,n)
+    let hi = arc(p,outer,outer,a,b,n)
+    for i in 1..lo.len() { DrawTriangleStrip([lo[i-1],hi[i-1],lo[i],hi[i]],c) }
+}
+pub fn DrawRingLinesEx(p: Vector2,inner: f32,outer: f32,a: f32,b: f32,n: i32,w: f32,c: Color) needs { Drawing } {
+    let lo = arc(p,inner,inner,a,b,n)
+    let hi = arc(p,outer,outer,a,b,n)
+    outline(lo,w,c)
+    outline(hi,w,c)
+    if (b-a).abs() < 360.0 {
+        DrawLineEx(lo[0],hi[0],w,c)
+        DrawLineEx(lo[lo.len()-1],hi[hi.len()-1],w,c)
+    }
+}
+pub fn DrawRingLines(p: Vector2,inner: f32,outer: f32,a: f32,b: f32,n: i32,c: Color) needs { Drawing } {
+    DrawRingLinesEx(p,inner,outer,a,b,n,1.0,c)
+}
+
+priv fn rounded_edge(r: Rectangle,roundness: f32,segments: i32) -> Vec<Vector2> {
+    let radius = std.num.min(r.width,r.height)*0.5*Clamp(roundness,0.0,1.0)
+    let centers = corners(Rectangle {
+        x: r.x+radius, y: r.y+radius, width: r.width-2.0*radius, height: r.height-2.0*radius
+    },Vector2Zero(),0.0)
+    let points = Vec.new<Vector2>()
+    for i in 0..4 {
+        let start = 270.0-i.to_f32()*90.0
+        for p in arc(centers[i],radius,radius,start,start-90.0,segments) { points.push(p) }
+    }
+    let first = points[0]
+    points.push(first)
+    points
+}
+pub fn DrawRectangleRounded(r: Rectangle,roundness: f32,segments: i32,c: Color) needs { Drawing } {
+    let center = Vector2 { x: r.x+r.width*0.5, y: r.y+r.height*0.5 }
+    fan(center,rounded_edge(r,roundness,segments),c,c)
+}
+pub fn DrawRectangleRoundedLinesEx(r: Rectangle,roundness: f32,segments: i32,w: f32,c: Color) needs { Drawing } {
+    outline(rounded_edge(r,roundness,segments),w,c)
+}
+pub fn DrawRectangleRoundedLines(r: Rectangle,roundness: f32,segments: i32,c: Color) needs { Drawing } {
+    DrawRectangleRoundedLinesEx(r,roundness,segments,1.0,c)
+}

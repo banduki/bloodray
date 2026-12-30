@@ -1,0 +1,112 @@
+namespace mac
+
+// A retained queue is an identity token. Its address cannot be recycled
+// while the prepared draw exists, even if its renderer closes first.
+pub linear struct PreparedFrame {
+    priv queue:Obj
+    priv vertices:Option<Obj>
+    priv frame:bloodray.Frame
+}
+pub fn Renderer.prepare(owner:view Renderer,move f:bloodray.Frame) -> Option<PreparedFrame> needs { Metal } {
+    if f.reuse || !f.valid() { return .None }
+    let g = owner.bindings
+    let vertices:Option<Obj> = .None
+    if !f.vertices.is_empty() {
+        let .Some(buffer) = Metal.buffer(g.device,f.vertices,f.vertices.len()*20,0) else { return .None }
+        vertices = .Some(buffer)
+    }
+    f.vertices = []
+    .Some(PreparedFrame { queue:Metal.keep(g.queue),vertices,frame:move f })
+}
+pub fn PreparedFrame.close(move prepared:PreparedFrame) needs { AppKit } {
+    let PreparedFrame { queue,vertices,.. } = move prepared
+    if vertices is .Some(buffer) { AppKit.release(buffer) }
+    AppKit.release(queue)
+}
+
+// Recorded and submitted work have different operations. Only a recording
+// can be discarded before commit. Only a submission may be waited on.
+pub linear struct Recording {
+    priv queue:Obj
+    priv slot:u64
+    priv cmd:Obj
+    priv target:Obj
+    priv width:u64
+    priv height:u64
+}
+pub linear struct Submission {
+    priv cmd:Obj
+    priv target:Obj
+    priv width:u64
+    priv height:u64
+}
+pub fn Renderer.offscreen(owner:view Renderer,prepared:view PreparedFrame,slot:u64) -> Option<Recording> needs { AppKit,Device,Metal } {
+    let g = owner.bindings
+    if slot >= 3 || g.queue.raw != prepared.queue.raw { return .None }
+    let w = prepared.frame.width.to_u64()
+    let h = prepared.frame.height.to_u64()
+    let .Some(target) = attachment(g,w,h,false) else { return .None }
+    defer AppKit.release(target)
+    let .Some(depth) = attachment(g,w,h,true) else { return .None }
+    defer AppKit.release(depth)
+    let .Some(cmd) = encode(g,prepared.frame,slot,target,depth,prepared.vertices) else { return .None }
+    .Some(Recording { queue:Metal.keep(g.queue),slot,cmd:Metal.keep(cmd),target:Metal.keep(target),width:w,height:h })
+}
+pub fn Recording.cancel(move recording:Recording) needs { AppKit } {
+    let Recording { queue,cmd,target,.. } = move recording
+    AppKit.release(queue)
+    AppKit.release(cmd)
+    AppKit.release(target)
+}
+pub fn Recording.submit(move recording:Recording) -> Submission needs { Metal,AppKit } {
+    let Recording { queue,cmd,target,width,height,.. } = move recording
+    defer AppKit.release(queue)
+    Metal.commit(cmd)
+    Submission { cmd,target,width,height }
+}
+pub fn Submission.complete(work:view Submission) -> bool needs { Metal } {
+    Metal.status(work.cmd) >= 4
+}
+pub fn Submission.wait(move work:Submission) -> bool needs { AppKit,Metal } {
+    let Submission { cmd,target,.. } = move work
+    defer AppKit.release(target)
+    defer AppKit.release(cmd)
+    Metal.wait(cmd)
+    Metal.status(cmd) == 4
+}
+pub fn Submission.read(move work:Submission) -> Option<bloodray.Image> needs { AppKit,Metal,Device } {
+    let Submission { cmd,target,width,height } = move work
+    defer AppKit.release(target)
+    defer AppKit.release(cmd)
+    Metal.wait(cmd)
+    if Metal.status(cmd) != 4 { return .None }
+    let bytes = Vec.filled<u8>(width*height*4,0)
+    Device.readback(target,mut bytes,width*4,Region { w:width,h:height },0)
+    let actual = bloodray.GenImageColor(width.to_i32(),height.to_i32(),bloodray.BLANK)
+    for i in 0..width*height {
+        actual.set_pixel((i%width).to_i32(),(i/width).to_i32(),bloodray.Color {
+            r:bytes[4*i+2],g:bytes[4*i+1],b:bytes[4*i],a:bytes[4*i+3] })
+    }
+    .Some(move actual)
+}
+
+// Failure consumes the partial recording, so a caller cannot submit a
+// command buffer with a missing pass or half-encoded compute dependency.
+pub fn Recording.append(move work:Recording,owner:view Renderer,prepared:view PreparedFrame,
+    pass:bloodray.Pass) -> Option<Recording> needs { AppKit,Device,Metal } {
+    if work.queue.raw != owner.bindings.queue.raw || work.queue.raw != prepared.queue.raw ||
+        !pass.valid(work.width.to_i32(),work.height.to_i32()) {
+        Recording.cancel(move work)
+        return .None
+    }
+    let .Some(z) = attachment(owner.bindings,work.width,work.height,true) else {
+        Recording.cancel(move work)
+        return .None
+    }
+    defer AppKit.release(z)
+    if !encode_pass(owner.bindings,prepared.frame,work.slot,work.target,z,prepared.vertices,work.cmd,.Some(pass)) {
+        Recording.cancel(move work)
+        return .None
+    }
+    .Some(move work)
+}

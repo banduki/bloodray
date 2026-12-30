@@ -1,0 +1,196 @@
+namespace bloodray
+
+// The field order follows raylib. Flattened values are column-major.
+@repr(C) @derive(Copy, Eq)
+pub struct Matrix {
+    m0: f32 = 0.0
+    m4: f32 = 0.0
+    m8: f32 = 0.0
+    m12: f32 = 0.0
+    m1: f32 = 0.0
+    m5: f32 = 0.0
+    m9: f32 = 0.0
+    m13: f32 = 0.0
+    m2: f32 = 0.0
+    m6: f32 = 0.0
+    m10: f32 = 0.0
+    m14: f32 = 0.0
+    m3: f32 = 0.0
+    m7: f32 = 0.0
+    m11: f32 = 0.0
+    m15: f32 = 0.0
+}
+
+pub fn MatrixToFloatV(a: Matrix) -> [f32; 16] {
+    [a.m0, a.m1, a.m2, a.m3, a.m4, a.m5, a.m6, a.m7, a.m8, a.m9, a.m10, a.m11, a.m12, a.m13, a.m14, a.m15]
+}
+
+priv fn from_array(a: [f32; 16]) -> Matrix {
+    Matrix {
+        m0: a[0]
+        m4: a[4]
+        m8: a[8]
+        m12: a[12]
+        m1: a[1]
+        m5: a[5]
+        m9: a[9]
+        m13: a[13]
+        m2: a[2]
+        m6: a[6]
+        m10: a[10]
+        m14: a[14]
+        m3: a[3]
+        m7: a[7]
+        m11: a[11]
+        m15: a[15]
+    }
+}
+
+pub fn MatrixIdentity() -> Matrix { Matrix { m0: 1.0, m5: 1.0, m10: 1.0, m15: 1.0 } }
+pub fn MatrixTrace(a: Matrix) -> f32 { a.m0 + a.m5 + a.m10 + a.m15 }
+pub fn MatrixTranslate(x: f32, y: f32, z: f32) -> Matrix {
+    Matrix { m12: x, m13: y, m14: z, ..MatrixIdentity() }
+}
+pub fn MatrixScale(x: f32, y: f32, z: f32) -> Matrix {
+    Matrix { m0: x, m5: y, m10: z, m15: 1.0 }
+}
+pub fn MatrixTranspose(a: Matrix) -> Matrix {
+    from_array([a.m0, a.m4, a.m8, a.m12, a.m1, a.m5, a.m9, a.m13, a.m2, a.m6, a.m10, a.m14, a.m3, a.m7, a.m11, a.m15])
+}
+
+pub fn MatrixAdd(a: Matrix, b: Matrix) -> Matrix {
+    let x = MatrixToFloatV(a)
+    let y = MatrixToFloatV(b)
+    for i in 0..16 { x[i] = x[i] + y[i] }
+    from_array(x)
+}
+
+pub fn MatrixSubtract(a: Matrix, b: Matrix) -> Matrix {
+    let x = MatrixToFloatV(a)
+    let y = MatrixToFloatV(b)
+    for i in 0..16 { x[i] = x[i] - y[i] }
+    from_array(x)
+}
+
+pub fn MatrixMultiplyValue(a: Matrix, b: f32) -> Matrix {
+    let x = MatrixToFloatV(a)
+    for i in 0..16 { x[i] = x[i] * b }
+    from_array(x)
+}
+
+// MatrixMultiply(a, b) applies a first, then b.
+pub fn MatrixMultiply(a: Matrix, b: Matrix) -> Matrix {
+    let x = MatrixToFloatV(a)
+    let y = MatrixToFloatV(b)
+    let out = MatrixToFloatV(Matrix {})
+    for col in 0..4 {
+        for row in 0..4 {
+            let sum: f32 = 0.0
+            for k in 0..4 { sum += y[k*4 + row]*x[col*4 + k] }
+            out[col*4 + row] = sum
+        }
+    }
+    from_array(out)
+}
+
+priv fn cofactor(m: [f32; 16], row: u64, col: u64) -> f32 {
+    let t: [f32; 9] = [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0]
+    let j: u64 = 0
+    for i in 0..16 {
+        if i%4 != row && i/4 != col {
+            t[j] = m[i]
+            j += 1
+        }
+    }
+    let d = t[0]*(t[4]*t[8]-t[7]*t[5]) - t[3]*(t[1]*t[8]-t[7]*t[2]) + t[6]*(t[1]*t[5]-t[4]*t[2])
+    if (row+col)%2 == 0 { d } else { -d }
+}
+
+pub fn MatrixDeterminant(m: Matrix) -> f32 {
+    let a = MatrixToFloatV(m)
+    let d: f32 = 0.0
+    for i in 0..4 { d += a[i]*cofactor(a, i, 0) }
+    d
+}
+
+pub fn MatrixInvert(m: Matrix) -> Matrix {
+    let a = MatrixToFloatV(m)
+    let b = MatrixToFloatV(m)
+    let inv = 1.0/MatrixDeterminant(m)
+    for i in 0..16 { b[i] = cofactor(a, i/4, i%4)*inv }
+    from_array(b)
+}
+
+pub fn MatrixRotate(axis: Vector3, angle: f32) -> Matrix {
+    let n = axis.normalize()
+    let c = angle.cos()
+    let s = angle.sin()
+    let k = 1.0-c
+    Matrix {
+        m0: c+k*n.x*n.x, m4: k*n.x*n.y-s*n.z, m8: k*n.x*n.z+s*n.y
+        m1: k*n.y*n.x+s*n.z, m5: c+k*n.y*n.y, m9: k*n.y*n.z-s*n.x
+        m2: k*n.z*n.x-s*n.y, m6: k*n.z*n.y+s*n.x, m10: c+k*n.z*n.z
+        m15: 1.0
+    }
+}
+pub fn MatrixRotateX(a: f32) -> Matrix {
+    Matrix { m5: a.cos(), m6: a.sin(), m9: -a.sin(), m10: a.cos(), ..MatrixIdentity() }
+}
+pub fn MatrixRotateY(a: f32) -> Matrix {
+    Matrix { m0: a.cos(), m2: -a.sin(), m8: a.sin(), m10: a.cos(), ..MatrixIdentity() }
+}
+pub fn MatrixRotateZ(a: f32) -> Matrix {
+    Matrix { m0: a.cos(), m1: a.sin(), m4: -a.sin(), m5: a.cos(), ..MatrixIdentity() }
+}
+pub fn MatrixRotateXYZ(a: Vector3) -> Matrix {
+    MatrixMultiply(MatrixMultiply(MatrixRotateZ(a.z), MatrixRotateY(a.y)), MatrixRotateX(a.x))
+}
+pub fn MatrixRotateZYX(a: Vector3) -> Matrix {
+    MatrixMultiply(MatrixMultiply(MatrixRotateX(a.x), MatrixRotateY(a.y)), MatrixRotateZ(a.z))
+}
+
+pub fn MatrixLookAt(eye: Vector3, target: Vector3, up: Vector3) -> Matrix {
+    let z = eye.sub(target).normalize()
+    let x = up.cross_product(z).normalize()
+    let y = z.cross_product(x)
+    Matrix {
+        m0: x.x, m4: x.y, m8: x.z, m12: -x.dot(eye)
+        m1: y.x, m5: y.y, m9: y.z, m13: -y.dot(eye)
+        m2: z.x, m6: z.y, m10: z.z, m14: -z.dot(eye)
+        m15: 1.0
+    }
+}
+
+pub fn MatrixFrustum(l: f64, r: f64, b: f64, t: f64, n: f64, f: f64) -> Matrix {
+    Matrix {
+        m0: (2.0*n/(r-l)).to_f32(), m5: (2.0*n/(t-b)).to_f32()
+        m8: ((r+l)/(r-l)).to_f32(), m9: ((t+b)/(t-b)).to_f32()
+        m10: ((f+n)/(n-f)).to_f32(), m11: -1.0, m14: (2.0*f*n/(n-f)).to_f32()
+    }
+}
+pub fn MatrixPerspective(fov: f64, aspect: f64, n: f64, f: f64) -> Matrix {
+    let top = n*(fov*0.5).tan()
+    MatrixFrustum(-top*aspect, top*aspect, -top, top, n, f)
+}
+pub fn MatrixOrtho(l: f64, r: f64, b: f64, t: f64, n: f64, f: f64) -> Matrix {
+    Matrix {
+        m0: (2.0/(r-l)).to_f32(), m5: (2.0/(t-b)).to_f32(), m10: (2.0/(n-f)).to_f32()
+        m12: ((l+r)/(l-r)).to_f32(), m13: ((t+b)/(b-t)).to_f32()
+        m14: ((f+n)/(n-f)).to_f32(), m15: 1.0
+    }
+}
+
+pub fn Vector2Transform(v: Vector2, m: Matrix) -> Vector2 {
+    Vector2 { x: m.m0*v.x+m.m4*v.y+m.m12, y: m.m1*v.x+m.m5*v.y+m.m13 }
+}
+pub fn Vector3Transform(v: Vector3, m: Matrix) -> Vector3 {
+    Vector3 {
+        x: m.m0*v.x+m.m4*v.y+m.m8*v.z+m.m12
+        y: m.m1*v.x+m.m5*v.y+m.m9*v.z+m.m13
+        z: m.m2*v.x+m.m6*v.y+m.m10*v.z+m.m14
+    }
+}
+pub fn Vector3Unproject(v: Vector3, projection: Matrix, camera: Matrix) -> Vector3 {
+    let m = MatrixInvert(MatrixMultiply(camera, projection))
+    Vector3Transform(v, m).scale(1.0/(m.m3*v.x+m.m7*v.y+m.m11*v.z+m.m15))
+}

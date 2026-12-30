@@ -1,0 +1,305 @@
+namespace reference
+
+@repr(C) @derive(Copy)
+struct Vector2 { x: f32, y: f32 }
+@repr(C) @derive(Copy)
+struct Vector3 { x: f32, y: f32, z: f32 }
+@repr(C) @derive(Copy)
+struct Vector4 { x: f32, y: f32, z: f32, w: f32 }
+@repr(C) @derive(Copy)
+struct Rectangle { x: f32, y: f32, width: f32, height: f32 }
+
+extern service Ref {
+    fn op_Clamp(v: f32, low: f32, high: f32) -> f32 = "Clamp"
+    fn op_Lerp(a: f32, b: f32, t: f32) -> f32 = "Lerp"
+    fn op_Normalize(v: f32, low: f32, high: f32) -> f32 = "Normalize"
+    fn op_Remap(v: f32, low: f32, high: f32, a: f32, b: f32) -> f32 = "Remap"
+    fn op_Wrap(v: f32, low: f32, high: f32) -> f32 = "Wrap"
+    fn op_FloatEquals(a: f32, b: f32) -> i32 = "FloatEquals"
+    fn op_Vector2Zero() -> Vector2 = "Vector2Zero"
+    fn op_Vector2One() -> Vector2 = "Vector2One"
+    fn op_Vector2Add(move a: Vector2, move b: Vector2) -> Vector2 = "Vector2Add"
+    fn op_Vector2AddValue(move a: Vector2, k: f32) -> Vector2 = "Vector2AddValue"
+    fn op_Vector2Subtract(move a: Vector2, move b: Vector2) -> Vector2 = "Vector2Subtract"
+    fn op_Vector2SubtractValue(move a: Vector2, k: f32) -> Vector2 = "Vector2SubtractValue"
+    fn op_Vector2Multiply(move a: Vector2, move b: Vector2) -> Vector2 = "Vector2Multiply"
+    fn op_Vector2Divide(move a: Vector2, move b: Vector2) -> Vector2 = "Vector2Divide"
+    fn op_Vector2Scale(move a: Vector2, k: f32) -> Vector2 = "Vector2Scale"
+    fn op_Vector2Negate(move a: Vector2) -> Vector2 = "Vector2Negate"
+    fn op_Vector2Invert(move a: Vector2) -> Vector2 = "Vector2Invert"
+    fn op_Vector2DotProduct(move a: Vector2, move b: Vector2) -> f32 = "Vector2DotProduct"
+    fn op_Vector2LengthSqr(move a: Vector2) -> f32 = "Vector2LengthSqr"
+    fn op_Vector2Length(move a: Vector2) -> f32 = "Vector2Length"
+    fn op_Vector2Normalize(move a: Vector2) -> Vector2 = "Vector2Normalize"
+    fn op_Vector2Distance(move a: Vector2, move b: Vector2) -> f32 = "Vector2Distance"
+    fn op_Vector2DistanceSqr(move a: Vector2, move b: Vector2) -> f32 = "Vector2DistanceSqr"
+    fn op_Vector2Lerp(move a: Vector2, move b: Vector2, k: f32) -> Vector2 = "Vector2Lerp"
+    fn op_Vector2MoveTowards(move a: Vector2, move b: Vector2, k: f32) -> Vector2 = "Vector2MoveTowards"
+    fn op_Vector2Min(move a: Vector2, move b: Vector2) -> Vector2 = "Vector2Min"
+    fn op_Vector2Max(move a: Vector2, move b: Vector2) -> Vector2 = "Vector2Max"
+    fn op_Vector2Equals(move a: Vector2, move b: Vector2) -> i32 = "Vector2Equals"
+    fn op_Vector2Clamp(move a: Vector2, move b: Vector2, move hi: Vector2) -> Vector2 = "Vector2Clamp"
+    fn op_Vector2ClampValue(move a: Vector2, low: f32, high: f32) -> Vector2 = "Vector2ClampValue"
+    fn op_Vector2Reflect(move a: Vector2, move b: Vector2) -> Vector2 = "Vector2Reflect"
+    fn op_Vector2Refract(move a: Vector2, move b: Vector2, k: f32) -> Vector2 = "Vector2Refract"
+    fn op_Vector2CrossProduct(move a: Vector2, move b: Vector2) -> f32 = "Vector2CrossProduct"
+    fn op_Vector2Rotate(move a: Vector2, k: f32) -> Vector2 = "Vector2Rotate"
+    fn op_Vector2Angle(move a: Vector2, move b: Vector2) -> f32 = "Vector2Angle"
+    fn op_Vector2LineAngle(move a: Vector2, move b: Vector2) -> f32 = "Vector2LineAngle"
+    fn op_Vector3Zero() -> Vector3 = "Vector3Zero"
+    fn op_Vector3One() -> Vector3 = "Vector3One"
+    fn op_Vector3Add(move a: Vector3, move b: Vector3) -> Vector3 = "Vector3Add"
+    fn op_Vector3AddValue(move a: Vector3, k: f32) -> Vector3 = "Vector3AddValue"
+    fn op_Vector3Subtract(move a: Vector3, move b: Vector3) -> Vector3 = "Vector3Subtract"
+    fn op_Vector3SubtractValue(move a: Vector3, k: f32) -> Vector3 = "Vector3SubtractValue"
+    fn op_Vector3Multiply(move a: Vector3, move b: Vector3) -> Vector3 = "Vector3Multiply"
+    fn op_Vector3Divide(move a: Vector3, move b: Vector3) -> Vector3 = "Vector3Divide"
+    fn op_Vector3Scale(move a: Vector3, k: f32) -> Vector3 = "Vector3Scale"
+    fn op_Vector3Negate(move a: Vector3) -> Vector3 = "Vector3Negate"
+    fn op_Vector3Invert(move a: Vector3) -> Vector3 = "Vector3Invert"
+    fn op_Vector3DotProduct(move a: Vector3, move b: Vector3) -> f32 = "Vector3DotProduct"
+    fn op_Vector3LengthSqr(move a: Vector3) -> f32 = "Vector3LengthSqr"
+    fn op_Vector3Length(move a: Vector3) -> f32 = "Vector3Length"
+    fn op_Vector3Normalize(move a: Vector3) -> Vector3 = "Vector3Normalize"
+    fn op_Vector3Distance(move a: Vector3, move b: Vector3) -> f32 = "Vector3Distance"
+    fn op_Vector3DistanceSqr(move a: Vector3, move b: Vector3) -> f32 = "Vector3DistanceSqr"
+    fn op_Vector3Lerp(move a: Vector3, move b: Vector3, k: f32) -> Vector3 = "Vector3Lerp"
+    fn op_Vector3MoveTowards(move a: Vector3, move b: Vector3, k: f32) -> Vector3 = "Vector3MoveTowards"
+    fn op_Vector3Min(move a: Vector3, move b: Vector3) -> Vector3 = "Vector3Min"
+    fn op_Vector3Max(move a: Vector3, move b: Vector3) -> Vector3 = "Vector3Max"
+    fn op_Vector3Equals(move a: Vector3, move b: Vector3) -> i32 = "Vector3Equals"
+    fn op_Vector3Clamp(move a: Vector3, move b: Vector3, move hi: Vector3) -> Vector3 = "Vector3Clamp"
+    fn op_Vector3ClampValue(move a: Vector3, low: f32, high: f32) -> Vector3 = "Vector3ClampValue"
+    fn op_Vector3Reflect(move a: Vector3, move b: Vector3) -> Vector3 = "Vector3Reflect"
+    fn op_Vector3Refract(move a: Vector3, move b: Vector3, k: f32) -> Vector3 = "Vector3Refract"
+    fn op_Vector3CrossProduct(move a: Vector3, move b: Vector3) -> Vector3 = "Vector3CrossProduct"
+    fn op_Vector3Angle(move a: Vector3, move b: Vector3) -> f32 = "Vector3Angle"
+    fn op_Vector3Project(move a: Vector3, move b: Vector3) -> Vector3 = "Vector3Project"
+    fn op_Vector3Reject(move a: Vector3, move b: Vector3) -> Vector3 = "Vector3Reject"
+    fn op_Vector4Zero() -> Vector4 = "Vector4Zero"
+    fn op_Vector4One() -> Vector4 = "Vector4One"
+    fn op_Vector4Add(move a: Vector4, move b: Vector4) -> Vector4 = "Vector4Add"
+    fn op_Vector4AddValue(move a: Vector4, k: f32) -> Vector4 = "Vector4AddValue"
+    fn op_Vector4Subtract(move a: Vector4, move b: Vector4) -> Vector4 = "Vector4Subtract"
+    fn op_Vector4SubtractValue(move a: Vector4, k: f32) -> Vector4 = "Vector4SubtractValue"
+    fn op_Vector4Multiply(move a: Vector4, move b: Vector4) -> Vector4 = "Vector4Multiply"
+    fn op_Vector4Divide(move a: Vector4, move b: Vector4) -> Vector4 = "Vector4Divide"
+    fn op_Vector4Scale(move a: Vector4, k: f32) -> Vector4 = "Vector4Scale"
+    fn op_Vector4Negate(move a: Vector4) -> Vector4 = "Vector4Negate"
+    fn op_Vector4Invert(move a: Vector4) -> Vector4 = "Vector4Invert"
+    fn op_Vector4DotProduct(move a: Vector4, move b: Vector4) -> f32 = "Vector4DotProduct"
+    fn op_Vector4LengthSqr(move a: Vector4) -> f32 = "Vector4LengthSqr"
+    fn op_Vector4Length(move a: Vector4) -> f32 = "Vector4Length"
+    fn op_Vector4Normalize(move a: Vector4) -> Vector4 = "Vector4Normalize"
+    fn op_Vector4Distance(move a: Vector4, move b: Vector4) -> f32 = "Vector4Distance"
+    fn op_Vector4DistanceSqr(move a: Vector4, move b: Vector4) -> f32 = "Vector4DistanceSqr"
+    fn op_Vector4Lerp(move a: Vector4, move b: Vector4, k: f32) -> Vector4 = "Vector4Lerp"
+    fn op_Vector4MoveTowards(move a: Vector4, move b: Vector4, k: f32) -> Vector4 = "Vector4MoveTowards"
+    fn op_Vector4Min(move a: Vector4, move b: Vector4) -> Vector4 = "Vector4Min"
+    fn op_Vector4Max(move a: Vector4, move b: Vector4) -> Vector4 = "Vector4Max"
+    fn op_Vector4Equals(move a: Vector4, move b: Vector4) -> i32 = "Vector4Equals"
+    fn op_CheckCollisionPointRec(move p: Vector2, move r: Rectangle) -> bool = "CheckCollisionPointRec"
+    fn op_CheckCollisionRecs(move a: Rectangle, move b: Rectangle) -> bool = "CheckCollisionRecs"
+    fn op_CheckCollisionCircles(move a: Vector2, r: f32, move b: Vector2, s: f32) -> bool = "CheckCollisionCircles"
+    fn op_CheckCollisionCircleRec(move p: Vector2, radius: f32, move r: Rectangle) -> bool = "CheckCollisionCircleRec"
+}
+
+priv fn emit(s: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out(s)? }
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host, Ref, Spatial, Pixels, Raster, NativeBench } {
+        if std.os.args().contains("--bench") { native_bench()?; return }
+        if std.os.args().contains("--sunset") { sunset_capture()?; return }
+        emit("namespace bloodray\n\n// Captured with tools/reference. Regenerate from the pinned raylib build.\n")?
+        let result_0 = Ref.op_Clamp(1.5, -2.0, 4.0)
+        emit("test \"raylib 6.2 Clamp\" {\n    let v: f32 = 1.5\n    let low: f32 = -2.0\n    let high: f32 = 4.0\n    let actual = Clamp(v, low, high)\n    assert reference_close(actual, ${result_0})\n}\n\n")?
+        let result_1 = Ref.op_Lerp(1.5, 2.5, 0.5)
+        emit("test \"raylib 6.2 Lerp\" {\n    let a: f32 = 1.5\n    let b: f32 = 2.5\n    let t: f32 = 0.5\n    let actual = Lerp(a, b, t)\n    assert reference_close(actual, ${result_1})\n}\n\n")?
+        let result_2 = Ref.op_Normalize(1.5, -2.0, 4.0)
+        emit("test \"raylib 6.2 Normalize\" {\n    let v: f32 = 1.5\n    let low: f32 = -2.0\n    let high: f32 = 4.0\n    let actual = Normalize(v, low, high)\n    assert reference_close(actual, ${result_2})\n}\n\n")?
+        let result_3 = Ref.op_Remap(1.5, -2.0, 4.0, 0.5, 0.5)
+        emit("test \"raylib 6.2 Remap\" {\n    let v: f32 = 1.5\n    let low: f32 = -2.0\n    let high: f32 = 4.0\n    let a: f32 = 0.5\n    let b: f32 = 0.5\n    let actual = Remap(v, low, high, a, b)\n    assert reference_close(actual, ${result_3})\n}\n\n")?
+        let result_4 = Ref.op_Wrap(1.5, -2.0, 4.0)
+        emit("test \"raylib 6.2 Wrap\" {\n    let v: f32 = 1.5\n    let low: f32 = -2.0\n    let high: f32 = 4.0\n    let actual = Wrap(v, low, high)\n    assert reference_close(actual, ${result_4})\n}\n\n")?
+        let result_5 = Ref.op_FloatEquals(1.5, 2.5) != 0
+        emit("test \"raylib 6.2 FloatEquals\" {\n    let a: f32 = 1.5\n    let b: f32 = 2.5\n    let actual = FloatEquals(a, b)\n    assert actual == ${result_5}\n}\n\n")?
+        let result_6 = Ref.op_Vector2Zero()
+        emit("test \"raylib 6.2 Vector2Zero\" {\n    let actual = Vector2Zero()\n    assert actual == Vector2.zero()\n    assert reference_close(actual.x, ${result_6.x})\n    assert reference_close(actual.y, ${result_6.y})\n}\n\n")?
+        let result_7 = Ref.op_Vector2One()
+        emit("test \"raylib 6.2 Vector2One\" {\n    let actual = Vector2One()\n    assert actual == Vector2.one()\n    assert reference_close(actual.x, ${result_7.x})\n    assert reference_close(actual.y, ${result_7.y})\n}\n\n")?
+        let result_8 = Ref.op_Vector2Add(Vector2 { x: 3.0, y: 4.0 }, Vector2 { x: 1.0, y: -2.0 })
+        emit("test \"raylib 6.2 Vector2Add\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }\n    let actual = Vector2Add(a, b)\n    assert actual == Vector2.add(a, b)\n    assert reference_close(actual.x, ${result_8.x})\n    assert reference_close(actual.y, ${result_8.y})\n}\n\n")?
+        let result_9 = Ref.op_Vector2AddValue(Vector2 { x: 3.0, y: 4.0 }, 2.5)
+        emit("test \"raylib 6.2 Vector2AddValue\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let k: f32 = 2.5\n    let actual = Vector2AddValue(a, k)\n    assert actual == Vector2.add_value(a, k)\n    assert reference_close(actual.x, ${result_9.x})\n    assert reference_close(actual.y, ${result_9.y})\n}\n\n")?
+        let result_10 = Ref.op_Vector2Subtract(Vector2 { x: 3.0, y: 4.0 }, Vector2 { x: 1.0, y: -2.0 })
+        emit("test \"raylib 6.2 Vector2Subtract\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }\n    let actual = Vector2Subtract(a, b)\n    assert actual == Vector2.sub(a, b)\n    assert reference_close(actual.x, ${result_10.x})\n    assert reference_close(actual.y, ${result_10.y})\n}\n\n")?
+        let result_11 = Ref.op_Vector2SubtractValue(Vector2 { x: 3.0, y: 4.0 }, 2.5)
+        emit("test \"raylib 6.2 Vector2SubtractValue\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let k: f32 = 2.5\n    let actual = Vector2SubtractValue(a, k)\n    assert actual == Vector2.sub_value(a, k)\n    assert reference_close(actual.x, ${result_11.x})\n    assert reference_close(actual.y, ${result_11.y})\n}\n\n")?
+        let result_12 = Ref.op_Vector2Multiply(Vector2 { x: 3.0, y: 4.0 }, Vector2 { x: 1.0, y: -2.0 })
+        emit("test \"raylib 6.2 Vector2Multiply\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }\n    let actual = Vector2Multiply(a, b)\n    assert actual == Vector2.multiply(a, b)\n    assert reference_close(actual.x, ${result_12.x})\n    assert reference_close(actual.y, ${result_12.y})\n}\n\n")?
+        let result_13 = Ref.op_Vector2Divide(Vector2 { x: 3.0, y: 4.0 }, Vector2 { x: 1.0, y: -2.0 })
+        emit("test \"raylib 6.2 Vector2Divide\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }\n    let actual = Vector2Divide(a, b)\n    assert actual == Vector2.divide(a, b)\n    assert reference_close(actual.x, ${result_13.x})\n    assert reference_close(actual.y, ${result_13.y})\n}\n\n")?
+        let result_14 = Ref.op_Vector2Scale(Vector2 { x: 3.0, y: 4.0 }, 2.5)
+        emit("test \"raylib 6.2 Vector2Scale\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let k: f32 = 2.5\n    let actual = Vector2Scale(a, k)\n    assert actual == Vector2.scale(a, k)\n    assert reference_close(actual.x, ${result_14.x})\n    assert reference_close(actual.y, ${result_14.y})\n}\n\n")?
+        let result_15 = Ref.op_Vector2Negate(Vector2 { x: 3.0, y: 4.0 })
+        emit("test \"raylib 6.2 Vector2Negate\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let actual = Vector2Negate(a)\n    assert actual == Vector2.negate(a)\n    assert reference_close(actual.x, ${result_15.x})\n    assert reference_close(actual.y, ${result_15.y})\n}\n\n")?
+        let result_16 = Ref.op_Vector2Invert(Vector2 { x: 3.0, y: 4.0 })
+        emit("test \"raylib 6.2 Vector2Invert\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let actual = Vector2Invert(a)\n    assert actual == Vector2.invert(a)\n    assert reference_close(actual.x, ${result_16.x})\n    assert reference_close(actual.y, ${result_16.y})\n}\n\n")?
+        let result_17 = Ref.op_Vector2DotProduct(Vector2 { x: 3.0, y: 4.0 }, Vector2 { x: 1.0, y: -2.0 })
+        emit("test \"raylib 6.2 Vector2DotProduct\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }\n    let actual = Vector2DotProduct(a, b)\n    assert actual == Vector2.dot(a, b)\n    assert reference_close(actual, ${result_17})\n}\n\n")?
+        let result_18 = Ref.op_Vector2LengthSqr(Vector2 { x: 3.0, y: 4.0 })
+        emit("test \"raylib 6.2 Vector2LengthSqr\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let actual = Vector2LengthSqr(a)\n    assert actual == Vector2.length_sqr(a)\n    assert reference_close(actual, ${result_18})\n}\n\n")?
+        let result_19 = Ref.op_Vector2Length(Vector2 { x: 3.0, y: 4.0 })
+        emit("test \"raylib 6.2 Vector2Length\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let actual = Vector2Length(a)\n    assert actual == Vector2.length(a)\n    assert reference_close(actual, ${result_19})\n}\n\n")?
+        let result_20 = Ref.op_Vector2Normalize(Vector2 { x: 3.0, y: 4.0 })
+        emit("test \"raylib 6.2 Vector2Normalize\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let actual = Vector2Normalize(a)\n    assert actual == Vector2.normalize(a)\n    assert reference_close(actual.x, ${result_20.x})\n    assert reference_close(actual.y, ${result_20.y})\n}\n\n")?
+        let result_21 = Ref.op_Vector2Distance(Vector2 { x: 3.0, y: 4.0 }, Vector2 { x: 1.0, y: -2.0 })
+        emit("test \"raylib 6.2 Vector2Distance\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }\n    let actual = Vector2Distance(a, b)\n    assert actual == Vector2.distance(a, b)\n    assert reference_close(actual, ${result_21})\n}\n\n")?
+        let result_22 = Ref.op_Vector2DistanceSqr(Vector2 { x: 3.0, y: 4.0 }, Vector2 { x: 1.0, y: -2.0 })
+        emit("test \"raylib 6.2 Vector2DistanceSqr\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }\n    let actual = Vector2DistanceSqr(a, b)\n    assert actual == Vector2.distance_sqr(a, b)\n    assert reference_close(actual, ${result_22})\n}\n\n")?
+        let result_23 = Ref.op_Vector2Lerp(Vector2 { x: 3.0, y: 4.0 }, Vector2 { x: 1.0, y: -2.0 }, 0.5)
+        emit("test \"raylib 6.2 Vector2Lerp\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }\n    let k: f32 = 0.5\n    let actual = Vector2Lerp(a, b, k)\n    assert actual == Vector2.lerp(a, b, k)\n    assert reference_close(actual.x, ${result_23.x})\n    assert reference_close(actual.y, ${result_23.y})\n}\n\n")?
+        let result_24 = Ref.op_Vector2MoveTowards(Vector2 { x: 3.0, y: 4.0 }, Vector2 { x: 1.0, y: -2.0 }, 0.5)
+        emit("test \"raylib 6.2 Vector2MoveTowards\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }\n    let k: f32 = 0.5\n    let actual = Vector2MoveTowards(a, b, k)\n    assert actual == Vector2.move_towards(a, b, k)\n    assert reference_close(actual.x, ${result_24.x})\n    assert reference_close(actual.y, ${result_24.y})\n}\n\n")?
+        let result_25 = Ref.op_Vector2Min(Vector2 { x: 3.0, y: 4.0 }, Vector2 { x: 1.0, y: -2.0 })
+        emit("test \"raylib 6.2 Vector2Min\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }\n    let actual = Vector2Min(a, b)\n    assert actual == Vector2.min(a, b)\n    assert reference_close(actual.x, ${result_25.x})\n    assert reference_close(actual.y, ${result_25.y})\n}\n\n")?
+        let result_26 = Ref.op_Vector2Max(Vector2 { x: 3.0, y: 4.0 }, Vector2 { x: 1.0, y: -2.0 })
+        emit("test \"raylib 6.2 Vector2Max\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }\n    let actual = Vector2Max(a, b)\n    assert actual == Vector2.max(a, b)\n    assert reference_close(actual.x, ${result_26.x})\n    assert reference_close(actual.y, ${result_26.y})\n}\n\n")?
+        let result_27 = Ref.op_Vector2Equals(Vector2 { x: 3.0, y: 4.0 }, Vector2 { x: 1.0, y: -2.0 }) != 0
+        emit("test \"raylib 6.2 Vector2Equals\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }\n    let actual = Vector2Equals(a, b)\n    assert actual == Vector2.equals(a, b)\n    assert actual == ${result_27}\n}\n\n")?
+        let result_28 = Ref.op_Vector2Clamp(Vector2 { x: 3.0, y: 4.0 }, Vector2 { x: 1.0, y: -2.0 }, Vector2 { x: 6.0, y: 6.0 })
+        emit("test \"raylib 6.2 Vector2Clamp\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }\n    let hi: Vector2 = Vector2 { x: 6.0, y: 6.0 }\n    let actual = Vector2Clamp(a, b, hi)\n    assert actual == Vector2.clamp(a, b, hi)\n    assert reference_close(actual.x, ${result_28.x})\n    assert reference_close(actual.y, ${result_28.y})\n}\n\n")?
+        let result_29 = Ref.op_Vector2ClampValue(Vector2 { x: 3.0, y: 4.0 }, -2.0, 4.0)
+        emit("test \"raylib 6.2 Vector2ClampValue\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let low: f32 = -2.0\n    let high: f32 = 4.0\n    let actual = Vector2ClampValue(a, low, high)\n    assert actual == Vector2.clamp_value(a, low, high)\n    assert reference_close(actual.x, ${result_29.x})\n    assert reference_close(actual.y, ${result_29.y})\n}\n\n")?
+        let result_30 = Ref.op_Vector2Reflect(Vector2 { x: 3.0, y: 4.0 }, Vector2 { x: 1.0, y: -2.0 })
+        emit("test \"raylib 6.2 Vector2Reflect\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }\n    let actual = Vector2Reflect(a, b)\n    assert actual == Vector2.reflect(a, b)\n    assert reference_close(actual.x, ${result_30.x})\n    assert reference_close(actual.y, ${result_30.y})\n}\n\n")?
+        let result_31 = Ref.op_Vector2Refract(Vector2 { x: 3.0, y: 4.0 }, Vector2 { x: 1.0, y: -2.0 }, 0.5)
+        emit("test \"raylib 6.2 Vector2Refract\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }\n    let k: f32 = 0.5\n    let actual = Vector2Refract(a, b, k)\n    assert actual == Vector2.refract(a, b, k)\n    assert reference_close(actual.x, ${result_31.x})\n    assert reference_close(actual.y, ${result_31.y})\n}\n\n")?
+        let result_32 = Ref.op_Vector2CrossProduct(Vector2 { x: 3.0, y: 4.0 }, Vector2 { x: 1.0, y: -2.0 })
+        emit("test \"raylib 6.2 Vector2CrossProduct\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }\n    let actual = Vector2CrossProduct(a, b)\n    assert actual == Vector2.cross_product(a, b)\n    assert reference_close(actual, ${result_32})\n}\n\n")?
+        let result_33 = Ref.op_Vector2Rotate(Vector2 { x: 3.0, y: 4.0 }, 2.5)
+        emit("test \"raylib 6.2 Vector2Rotate\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let k: f32 = 2.5\n    let actual = Vector2Rotate(a, k)\n    assert actual == Vector2.rotate(a, k)\n    assert reference_close(actual.x, ${result_33.x})\n    assert reference_close(actual.y, ${result_33.y})\n}\n\n")?
+        let result_34 = Ref.op_Vector2Angle(Vector2 { x: 3.0, y: 4.0 }, Vector2 { x: 1.0, y: -2.0 })
+        emit("test \"raylib 6.2 Vector2Angle\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }\n    let actual = Vector2Angle(a, b)\n    assert actual == Vector2.angle(a, b)\n    assert reference_close(actual, ${result_34})\n}\n\n")?
+        let result_35 = Ref.op_Vector2LineAngle(Vector2 { x: 3.0, y: 4.0 }, Vector2 { x: 1.0, y: -2.0 })
+        emit("test \"raylib 6.2 Vector2LineAngle\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }\n    let actual = Vector2LineAngle(a, b)\n    assert actual == Vector2.line_angle(a, b)\n    assert reference_close(actual, ${result_35})\n}\n\n")?
+        let result_36 = Ref.op_Vector3Zero()
+        emit("test \"raylib 6.2 Vector3Zero\" {\n    let actual = Vector3Zero()\n    assert actual == Vector3.zero()\n    assert reference_close(actual.x, ${result_36.x})\n    assert reference_close(actual.y, ${result_36.y})\n    assert reference_close(actual.z, ${result_36.z})\n}\n\n")?
+        let result_37 = Ref.op_Vector3One()
+        emit("test \"raylib 6.2 Vector3One\" {\n    let actual = Vector3One()\n    assert actual == Vector3.one()\n    assert reference_close(actual.x, ${result_37.x})\n    assert reference_close(actual.y, ${result_37.y})\n    assert reference_close(actual.z, ${result_37.z})\n}\n\n")?
+        let result_38 = Ref.op_Vector3Add(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, Vector3 { x: 1.0, y: -2.0, z: 4.0 })
+        emit("test \"raylib 6.2 Vector3Add\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }\n    let actual = Vector3Add(a, b)\n    assert actual == Vector3.add(a, b)\n    assert reference_close(actual.x, ${result_38.x})\n    assert reference_close(actual.y, ${result_38.y})\n    assert reference_close(actual.z, ${result_38.z})\n}\n\n")?
+        let result_39 = Ref.op_Vector3AddValue(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, 2.5)
+        emit("test \"raylib 6.2 Vector3AddValue\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let k: f32 = 2.5\n    let actual = Vector3AddValue(a, k)\n    assert actual == Vector3.add_value(a, k)\n    assert reference_close(actual.x, ${result_39.x})\n    assert reference_close(actual.y, ${result_39.y})\n    assert reference_close(actual.z, ${result_39.z})\n}\n\n")?
+        let result_40 = Ref.op_Vector3Subtract(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, Vector3 { x: 1.0, y: -2.0, z: 4.0 })
+        emit("test \"raylib 6.2 Vector3Subtract\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }\n    let actual = Vector3Subtract(a, b)\n    assert actual == Vector3.sub(a, b)\n    assert reference_close(actual.x, ${result_40.x})\n    assert reference_close(actual.y, ${result_40.y})\n    assert reference_close(actual.z, ${result_40.z})\n}\n\n")?
+        let result_41 = Ref.op_Vector3SubtractValue(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, 2.5)
+        emit("test \"raylib 6.2 Vector3SubtractValue\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let k: f32 = 2.5\n    let actual = Vector3SubtractValue(a, k)\n    assert actual == Vector3.sub_value(a, k)\n    assert reference_close(actual.x, ${result_41.x})\n    assert reference_close(actual.y, ${result_41.y})\n    assert reference_close(actual.z, ${result_41.z})\n}\n\n")?
+        let result_42 = Ref.op_Vector3Multiply(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, Vector3 { x: 1.0, y: -2.0, z: 4.0 })
+        emit("test \"raylib 6.2 Vector3Multiply\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }\n    let actual = Vector3Multiply(a, b)\n    assert actual == Vector3.multiply(a, b)\n    assert reference_close(actual.x, ${result_42.x})\n    assert reference_close(actual.y, ${result_42.y})\n    assert reference_close(actual.z, ${result_42.z})\n}\n\n")?
+        let result_43 = Ref.op_Vector3Divide(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, Vector3 { x: 1.0, y: -2.0, z: 4.0 })
+        emit("test \"raylib 6.2 Vector3Divide\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }\n    let actual = Vector3Divide(a, b)\n    assert actual == Vector3.divide(a, b)\n    assert reference_close(actual.x, ${result_43.x})\n    assert reference_close(actual.y, ${result_43.y})\n    assert reference_close(actual.z, ${result_43.z})\n}\n\n")?
+        let result_44 = Ref.op_Vector3Scale(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, 2.5)
+        emit("test \"raylib 6.2 Vector3Scale\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let k: f32 = 2.5\n    let actual = Vector3Scale(a, k)\n    assert actual == Vector3.scale(a, k)\n    assert reference_close(actual.x, ${result_44.x})\n    assert reference_close(actual.y, ${result_44.y})\n    assert reference_close(actual.z, ${result_44.z})\n}\n\n")?
+        let result_45 = Ref.op_Vector3Negate(Vector3 { x: 3.0, y: 4.0, z: -2.0 })
+        emit("test \"raylib 6.2 Vector3Negate\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let actual = Vector3Negate(a)\n    assert actual == Vector3.negate(a)\n    assert reference_close(actual.x, ${result_45.x})\n    assert reference_close(actual.y, ${result_45.y})\n    assert reference_close(actual.z, ${result_45.z})\n}\n\n")?
+        let result_46 = Ref.op_Vector3Invert(Vector3 { x: 3.0, y: 4.0, z: -2.0 })
+        emit("test \"raylib 6.2 Vector3Invert\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let actual = Vector3Invert(a)\n    assert actual == Vector3.invert(a)\n    assert reference_close(actual.x, ${result_46.x})\n    assert reference_close(actual.y, ${result_46.y})\n    assert reference_close(actual.z, ${result_46.z})\n}\n\n")?
+        let result_47 = Ref.op_Vector3DotProduct(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, Vector3 { x: 1.0, y: -2.0, z: 4.0 })
+        emit("test \"raylib 6.2 Vector3DotProduct\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }\n    let actual = Vector3DotProduct(a, b)\n    assert actual == Vector3.dot(a, b)\n    assert reference_close(actual, ${result_47})\n}\n\n")?
+        let result_48 = Ref.op_Vector3LengthSqr(Vector3 { x: 3.0, y: 4.0, z: -2.0 })
+        emit("test \"raylib 6.2 Vector3LengthSqr\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let actual = Vector3LengthSqr(a)\n    assert actual == Vector3.length_sqr(a)\n    assert reference_close(actual, ${result_48})\n}\n\n")?
+        let result_49 = Ref.op_Vector3Length(Vector3 { x: 3.0, y: 4.0, z: -2.0 })
+        emit("test \"raylib 6.2 Vector3Length\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let actual = Vector3Length(a)\n    assert actual == Vector3.length(a)\n    assert reference_close(actual, ${result_49})\n}\n\n")?
+        let result_50 = Ref.op_Vector3Normalize(Vector3 { x: 3.0, y: 4.0, z: -2.0 })
+        emit("test \"raylib 6.2 Vector3Normalize\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let actual = Vector3Normalize(a)\n    assert actual == Vector3.normalize(a)\n    assert reference_close(actual.x, ${result_50.x})\n    assert reference_close(actual.y, ${result_50.y})\n    assert reference_close(actual.z, ${result_50.z})\n}\n\n")?
+        let result_51 = Ref.op_Vector3Distance(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, Vector3 { x: 1.0, y: -2.0, z: 4.0 })
+        emit("test \"raylib 6.2 Vector3Distance\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }\n    let actual = Vector3Distance(a, b)\n    assert actual == Vector3.distance(a, b)\n    assert reference_close(actual, ${result_51})\n}\n\n")?
+        let result_52 = Ref.op_Vector3DistanceSqr(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, Vector3 { x: 1.0, y: -2.0, z: 4.0 })
+        emit("test \"raylib 6.2 Vector3DistanceSqr\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }\n    let actual = Vector3DistanceSqr(a, b)\n    assert actual == Vector3.distance_sqr(a, b)\n    assert reference_close(actual, ${result_52})\n}\n\n")?
+        let result_53 = Ref.op_Vector3Lerp(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, Vector3 { x: 1.0, y: -2.0, z: 4.0 }, 0.5)
+        emit("test \"raylib 6.2 Vector3Lerp\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }\n    let k: f32 = 0.5\n    let actual = Vector3Lerp(a, b, k)\n    assert actual == Vector3.lerp(a, b, k)\n    assert reference_close(actual.x, ${result_53.x})\n    assert reference_close(actual.y, ${result_53.y})\n    assert reference_close(actual.z, ${result_53.z})\n}\n\n")?
+        let result_54 = Ref.op_Vector3MoveTowards(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, Vector3 { x: 1.0, y: -2.0, z: 4.0 }, 0.5)
+        emit("test \"raylib 6.2 Vector3MoveTowards\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }\n    let k: f32 = 0.5\n    let actual = Vector3MoveTowards(a, b, k)\n    assert actual == Vector3.move_towards(a, b, k)\n    assert reference_close(actual.x, ${result_54.x})\n    assert reference_close(actual.y, ${result_54.y})\n    assert reference_close(actual.z, ${result_54.z})\n}\n\n")?
+        let result_55 = Ref.op_Vector3Min(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, Vector3 { x: 1.0, y: -2.0, z: 4.0 })
+        emit("test \"raylib 6.2 Vector3Min\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }\n    let actual = Vector3Min(a, b)\n    assert actual == Vector3.min(a, b)\n    assert reference_close(actual.x, ${result_55.x})\n    assert reference_close(actual.y, ${result_55.y})\n    assert reference_close(actual.z, ${result_55.z})\n}\n\n")?
+        let result_56 = Ref.op_Vector3Max(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, Vector3 { x: 1.0, y: -2.0, z: 4.0 })
+        emit("test \"raylib 6.2 Vector3Max\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }\n    let actual = Vector3Max(a, b)\n    assert actual == Vector3.max(a, b)\n    assert reference_close(actual.x, ${result_56.x})\n    assert reference_close(actual.y, ${result_56.y})\n    assert reference_close(actual.z, ${result_56.z})\n}\n\n")?
+        let result_57 = Ref.op_Vector3Equals(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, Vector3 { x: 1.0, y: -2.0, z: 4.0 }) != 0
+        emit("test \"raylib 6.2 Vector3Equals\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }\n    let actual = Vector3Equals(a, b)\n    assert actual == Vector3.equals(a, b)\n    assert actual == ${result_57}\n}\n\n")?
+        let result_58 = Ref.op_Vector3Clamp(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, Vector3 { x: 1.0, y: -2.0, z: 4.0 }, Vector3 { x: 6.0, y: 6.0, z: 6.0 })
+        emit("test \"raylib 6.2 Vector3Clamp\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }\n    let hi: Vector3 = Vector3 { x: 6.0, y: 6.0, z: 6.0 }\n    let actual = Vector3Clamp(a, b, hi)\n    assert actual == Vector3.clamp(a, b, hi)\n    assert reference_close(actual.x, ${result_58.x})\n    assert reference_close(actual.y, ${result_58.y})\n    assert reference_close(actual.z, ${result_58.z})\n}\n\n")?
+        let result_59 = Ref.op_Vector3ClampValue(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, -2.0, 4.0)
+        emit("test \"raylib 6.2 Vector3ClampValue\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let low: f32 = -2.0\n    let high: f32 = 4.0\n    let actual = Vector3ClampValue(a, low, high)\n    assert actual == Vector3.clamp_value(a, low, high)\n    assert reference_close(actual.x, ${result_59.x})\n    assert reference_close(actual.y, ${result_59.y})\n    assert reference_close(actual.z, ${result_59.z})\n}\n\n")?
+        let result_60 = Ref.op_Vector3Reflect(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, Vector3 { x: 1.0, y: -2.0, z: 4.0 })
+        emit("test \"raylib 6.2 Vector3Reflect\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }\n    let actual = Vector3Reflect(a, b)\n    assert actual == Vector3.reflect(a, b)\n    assert reference_close(actual.x, ${result_60.x})\n    assert reference_close(actual.y, ${result_60.y})\n    assert reference_close(actual.z, ${result_60.z})\n}\n\n")?
+        let result_61 = Ref.op_Vector3Refract(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, Vector3 { x: 1.0, y: -2.0, z: 4.0 }, 0.5)
+        emit("test \"raylib 6.2 Vector3Refract\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }\n    let k: f32 = 0.5\n    let actual = Vector3Refract(a, b, k)\n    assert actual == Vector3.refract(a, b, k)\n    assert reference_close(actual.x, ${result_61.x})\n    assert reference_close(actual.y, ${result_61.y})\n    assert reference_close(actual.z, ${result_61.z})\n}\n\n")?
+        let result_62 = Ref.op_Vector3CrossProduct(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, Vector3 { x: 1.0, y: -2.0, z: 4.0 })
+        emit("test \"raylib 6.2 Vector3CrossProduct\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }\n    let actual = Vector3CrossProduct(a, b)\n    assert actual == Vector3.cross_product(a, b)\n    assert reference_close(actual.x, ${result_62.x})\n    assert reference_close(actual.y, ${result_62.y})\n    assert reference_close(actual.z, ${result_62.z})\n}\n\n")?
+        let result_63 = Ref.op_Vector3Angle(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, Vector3 { x: 1.0, y: -2.0, z: 4.0 })
+        emit("test \"raylib 6.2 Vector3Angle\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }\n    let actual = Vector3Angle(a, b)\n    assert actual == Vector3.angle(a, b)\n    assert reference_close(actual, ${result_63})\n}\n\n")?
+        let result_64 = Ref.op_Vector3Project(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, Vector3 { x: 1.0, y: -2.0, z: 4.0 })
+        emit("test \"raylib 6.2 Vector3Project\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }\n    let actual = Vector3Project(a, b)\n    assert actual == Vector3.project(a, b)\n    assert reference_close(actual.x, ${result_64.x})\n    assert reference_close(actual.y, ${result_64.y})\n    assert reference_close(actual.z, ${result_64.z})\n}\n\n")?
+        let result_65 = Ref.op_Vector3Reject(Vector3 { x: 3.0, y: 4.0, z: -2.0 }, Vector3 { x: 1.0, y: -2.0, z: 4.0 })
+        emit("test \"raylib 6.2 Vector3Reject\" {\n    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }\n    let actual = Vector3Reject(a, b)\n    assert actual == Vector3.reject(a, b)\n    assert reference_close(actual.x, ${result_65.x})\n    assert reference_close(actual.y, ${result_65.y})\n    assert reference_close(actual.z, ${result_65.z})\n}\n\n")?
+        let result_66 = Ref.op_Vector4Zero()
+        emit("test \"raylib 6.2 Vector4Zero\" {\n    let actual = Vector4Zero()\n    assert actual == Vector4.zero()\n    assert reference_close(actual.x, ${result_66.x})\n    assert reference_close(actual.y, ${result_66.y})\n    assert reference_close(actual.z, ${result_66.z})\n    assert reference_close(actual.w, ${result_66.w})\n}\n\n")?
+        let result_67 = Ref.op_Vector4One()
+        emit("test \"raylib 6.2 Vector4One\" {\n    let actual = Vector4One()\n    assert actual == Vector4.one()\n    assert reference_close(actual.x, ${result_67.x})\n    assert reference_close(actual.y, ${result_67.y})\n    assert reference_close(actual.z, ${result_67.z})\n    assert reference_close(actual.w, ${result_67.w})\n}\n\n")?
+        let result_68 = Ref.op_Vector4Add(Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }, Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 })
+        emit("test \"raylib 6.2 Vector4Add\" {\n    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }\n    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }\n    let actual = Vector4Add(a, b)\n    assert actual == Vector4.add(a, b)\n    assert reference_close(actual.x, ${result_68.x})\n    assert reference_close(actual.y, ${result_68.y})\n    assert reference_close(actual.z, ${result_68.z})\n    assert reference_close(actual.w, ${result_68.w})\n}\n\n")?
+        let result_69 = Ref.op_Vector4AddValue(Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }, 2.5)
+        emit("test \"raylib 6.2 Vector4AddValue\" {\n    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }\n    let k: f32 = 2.5\n    let actual = Vector4AddValue(a, k)\n    assert actual == Vector4.add_value(a, k)\n    assert reference_close(actual.x, ${result_69.x})\n    assert reference_close(actual.y, ${result_69.y})\n    assert reference_close(actual.z, ${result_69.z})\n    assert reference_close(actual.w, ${result_69.w})\n}\n\n")?
+        let result_70 = Ref.op_Vector4Subtract(Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }, Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 })
+        emit("test \"raylib 6.2 Vector4Subtract\" {\n    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }\n    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }\n    let actual = Vector4Subtract(a, b)\n    assert actual == Vector4.sub(a, b)\n    assert reference_close(actual.x, ${result_70.x})\n    assert reference_close(actual.y, ${result_70.y})\n    assert reference_close(actual.z, ${result_70.z})\n    assert reference_close(actual.w, ${result_70.w})\n}\n\n")?
+        let result_71 = Ref.op_Vector4SubtractValue(Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }, 2.5)
+        emit("test \"raylib 6.2 Vector4SubtractValue\" {\n    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }\n    let k: f32 = 2.5\n    let actual = Vector4SubtractValue(a, k)\n    assert actual == Vector4.sub_value(a, k)\n    assert reference_close(actual.x, ${result_71.x})\n    assert reference_close(actual.y, ${result_71.y})\n    assert reference_close(actual.z, ${result_71.z})\n    assert reference_close(actual.w, ${result_71.w})\n}\n\n")?
+        let result_72 = Ref.op_Vector4Multiply(Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }, Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 })
+        emit("test \"raylib 6.2 Vector4Multiply\" {\n    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }\n    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }\n    let actual = Vector4Multiply(a, b)\n    assert actual == Vector4.multiply(a, b)\n    assert reference_close(actual.x, ${result_72.x})\n    assert reference_close(actual.y, ${result_72.y})\n    assert reference_close(actual.z, ${result_72.z})\n    assert reference_close(actual.w, ${result_72.w})\n}\n\n")?
+        let result_73 = Ref.op_Vector4Divide(Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }, Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 })
+        emit("test \"raylib 6.2 Vector4Divide\" {\n    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }\n    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }\n    let actual = Vector4Divide(a, b)\n    assert actual == Vector4.divide(a, b)\n    assert reference_close(actual.x, ${result_73.x})\n    assert reference_close(actual.y, ${result_73.y})\n    assert reference_close(actual.z, ${result_73.z})\n    assert reference_close(actual.w, ${result_73.w})\n}\n\n")?
+        let result_74 = Ref.op_Vector4Scale(Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }, 2.5)
+        emit("test \"raylib 6.2 Vector4Scale\" {\n    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }\n    let k: f32 = 2.5\n    let actual = Vector4Scale(a, k)\n    assert actual == Vector4.scale(a, k)\n    assert reference_close(actual.x, ${result_74.x})\n    assert reference_close(actual.y, ${result_74.y})\n    assert reference_close(actual.z, ${result_74.z})\n    assert reference_close(actual.w, ${result_74.w})\n}\n\n")?
+        let result_75 = Ref.op_Vector4Negate(Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 })
+        emit("test \"raylib 6.2 Vector4Negate\" {\n    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }\n    let actual = Vector4Negate(a)\n    assert actual == Vector4.negate(a)\n    assert reference_close(actual.x, ${result_75.x})\n    assert reference_close(actual.y, ${result_75.y})\n    assert reference_close(actual.z, ${result_75.z})\n    assert reference_close(actual.w, ${result_75.w})\n}\n\n")?
+        let result_76 = Ref.op_Vector4Invert(Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 })
+        emit("test \"raylib 6.2 Vector4Invert\" {\n    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }\n    let actual = Vector4Invert(a)\n    assert actual == Vector4.invert(a)\n    assert reference_close(actual.x, ${result_76.x})\n    assert reference_close(actual.y, ${result_76.y})\n    assert reference_close(actual.z, ${result_76.z})\n    assert reference_close(actual.w, ${result_76.w})\n}\n\n")?
+        let result_77 = Ref.op_Vector4DotProduct(Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }, Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 })
+        emit("test \"raylib 6.2 Vector4DotProduct\" {\n    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }\n    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }\n    let actual = Vector4DotProduct(a, b)\n    assert actual == Vector4.dot(a, b)\n    assert reference_close(actual, ${result_77})\n}\n\n")?
+        let result_78 = Ref.op_Vector4LengthSqr(Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 })
+        emit("test \"raylib 6.2 Vector4LengthSqr\" {\n    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }\n    let actual = Vector4LengthSqr(a)\n    assert actual == Vector4.length_sqr(a)\n    assert reference_close(actual, ${result_78})\n}\n\n")?
+        let result_79 = Ref.op_Vector4Length(Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 })
+        emit("test \"raylib 6.2 Vector4Length\" {\n    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }\n    let actual = Vector4Length(a)\n    assert actual == Vector4.length(a)\n    assert reference_close(actual, ${result_79})\n}\n\n")?
+        let result_80 = Ref.op_Vector4Normalize(Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 })
+        emit("test \"raylib 6.2 Vector4Normalize\" {\n    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }\n    let actual = Vector4Normalize(a)\n    assert actual == Vector4.normalize(a)\n    assert reference_close(actual.x, ${result_80.x})\n    assert reference_close(actual.y, ${result_80.y})\n    assert reference_close(actual.z, ${result_80.z})\n    assert reference_close(actual.w, ${result_80.w})\n}\n\n")?
+        let result_81 = Ref.op_Vector4Distance(Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }, Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 })
+        emit("test \"raylib 6.2 Vector4Distance\" {\n    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }\n    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }\n    let actual = Vector4Distance(a, b)\n    assert actual == Vector4.distance(a, b)\n    assert reference_close(actual, ${result_81})\n}\n\n")?
+        let result_82 = Ref.op_Vector4DistanceSqr(Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }, Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 })
+        emit("test \"raylib 6.2 Vector4DistanceSqr\" {\n    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }\n    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }\n    let actual = Vector4DistanceSqr(a, b)\n    assert actual == Vector4.distance_sqr(a, b)\n    assert reference_close(actual, ${result_82})\n}\n\n")?
+        let result_83 = Ref.op_Vector4Lerp(Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }, Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }, 0.5)
+        emit("test \"raylib 6.2 Vector4Lerp\" {\n    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }\n    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }\n    let k: f32 = 0.5\n    let actual = Vector4Lerp(a, b, k)\n    assert actual == Vector4.lerp(a, b, k)\n    assert reference_close(actual.x, ${result_83.x})\n    assert reference_close(actual.y, ${result_83.y})\n    assert reference_close(actual.z, ${result_83.z})\n    assert reference_close(actual.w, ${result_83.w})\n}\n\n")?
+        let result_84 = Ref.op_Vector4MoveTowards(Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }, Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }, 0.5)
+        emit("test \"raylib 6.2 Vector4MoveTowards\" {\n    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }\n    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }\n    let k: f32 = 0.5\n    let actual = Vector4MoveTowards(a, b, k)\n    assert actual == Vector4.move_towards(a, b, k)\n    assert reference_close(actual.x, ${result_84.x})\n    assert reference_close(actual.y, ${result_84.y})\n    assert reference_close(actual.z, ${result_84.z})\n    assert reference_close(actual.w, ${result_84.w})\n}\n\n")?
+        let result_85 = Ref.op_Vector4Min(Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }, Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 })
+        emit("test \"raylib 6.2 Vector4Min\" {\n    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }\n    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }\n    let actual = Vector4Min(a, b)\n    assert actual == Vector4.min(a, b)\n    assert reference_close(actual.x, ${result_85.x})\n    assert reference_close(actual.y, ${result_85.y})\n    assert reference_close(actual.z, ${result_85.z})\n    assert reference_close(actual.w, ${result_85.w})\n}\n\n")?
+        let result_86 = Ref.op_Vector4Max(Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }, Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 })
+        emit("test \"raylib 6.2 Vector4Max\" {\n    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }\n    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }\n    let actual = Vector4Max(a, b)\n    assert actual == Vector4.max(a, b)\n    assert reference_close(actual.x, ${result_86.x})\n    assert reference_close(actual.y, ${result_86.y})\n    assert reference_close(actual.z, ${result_86.z})\n    assert reference_close(actual.w, ${result_86.w})\n}\n\n")?
+        let result_87 = Ref.op_Vector4Equals(Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }, Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }) != 0
+        emit("test \"raylib 6.2 Vector4Equals\" {\n    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }\n    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }\n    let actual = Vector4Equals(a, b)\n    assert actual == Vector4.equals(a, b)\n    assert actual == ${result_87}\n}\n\n")?
+        let result_88 = Ref.op_CheckCollisionPointRec(Vector2 { x: 3.0, y: 4.0 }, Rectangle { x: 0.0, y: 0.0, width: 5.0, height: 6.0 })
+        emit("test \"raylib 6.2 CheckCollisionPointRec\" {\n    let p: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let r: Rectangle = Rectangle { x: 0.0, y: 0.0, width: 5.0, height: 6.0 }\n    let actual = CheckCollisionPointRec(p, r)\n    assert actual == ${result_88}\n}\n\n")?
+        let result_89 = Ref.op_CheckCollisionRecs(Rectangle { x: 0.0, y: 0.0, width: 5.0, height: 6.0 }, Rectangle { x: 0.0, y: 0.0, width: 5.0, height: 6.0 })
+        emit("test \"raylib 6.2 CheckCollisionRecs\" {\n    let a: Rectangle = Rectangle { x: 0.0, y: 0.0, width: 5.0, height: 6.0 }\n    let b: Rectangle = Rectangle { x: 0.0, y: 0.0, width: 5.0, height: 6.0 }\n    let actual = CheckCollisionRecs(a, b)\n    assert actual == ${result_89}\n}\n\n")?
+        let result_90 = Ref.op_CheckCollisionCircles(Vector2 { x: 3.0, y: 4.0 }, 2.5, Vector2 { x: 1.0, y: -2.0 }, 0.5)
+        emit("test \"raylib 6.2 CheckCollisionCircles\" {\n    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let r: f32 = 2.5\n    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }\n    let s: f32 = 0.5\n    let actual = CheckCollisionCircles(a, r, b, s)\n    assert actual == ${result_90}\n}\n\n")?
+        let result_91 = Ref.op_CheckCollisionCircleRec(Vector2 { x: 3.0, y: 4.0 }, 2.5, Rectangle { x: 0.0, y: 0.0, width: 5.0, height: 6.0 })
+        emit("test \"raylib 6.2 CheckCollisionCircleRec\" {\n    let p: Vector2 = Vector2 { x: 3.0, y: 4.0 }\n    let radius: f32 = 2.5\n    let r: Rectangle = Rectangle { x: 0.0, y: 0.0, width: 5.0, height: 6.0 }\n    let actual = CheckCollisionCircleRec(p, radius, r)\n    assert actual == ${result_91}\n}\n\n")?
+        spatial_cases()?
+        pixel_cases()?
+        image_cases()?
+        emit("test \"reference circle radii 0 through 24\" {\n")?
+        spans()?
+        emit("}\n")?
+    }
+}

@@ -1,0 +1,65 @@
+namespace bloodray
+
+pub struct Context {
+    priv surface: std.sync.Shared<std.sync.Mutex<Image>>
+}
+
+pub fn Context.new(move img: Image) -> Context {
+    Context { surface: std.sync.Shared.new_mutex<Image>(move img) }
+}
+
+pub fn Context.snapshot(ctx: view Context) -> Image {
+    std.sync.Shared.with_mutex<Image, Image>(ctx.surface, |mut img: Image| { img.clone() })
+}
+
+pub fn Context.draw(ctx: view Context, f: |mut Image| -> () from { f }) {
+    std.sync.Shared.with_mutex<Image, ()>(ctx.surface, f)
+}
+
+pub service Drawing {
+    fn geometry(vertices: [ClipVertex], matrix: Matrix, width: i32, height: i32)
+    fn triangle(a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color)
+    fn clear(c: Color)
+    fn pixel(x: i32, y: i32, c: Color)
+    fn line(x: i32, y: i32, x2: i32, y2: i32, c: Color)
+    fn rectangle(x: i32, y: i32, w: i32, h: i32, c: Color)
+    fn circle(x: i32, y: i32, radius: f32, c: Color)
+}
+
+pub layer Target(ctx: view Context): Drawing {
+    fn geometry(vertices: [ClipVertex], matrix: Matrix, width: i32, height: i32) {
+        let clip = Vec.new<ClipVertex>()
+        for v in vertices { clip.push(ClipVertex { position: QuaternionTransform(v.position,matrix), color: v.color }) }
+        ctx.draw(|mut img: Image| { draw_clipped(mut img,clip,width,height,FragmentShader {}) })
+    }
+    fn triangle(a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color) {
+        ctx.draw(|mut img: Image| { raster_triangle(mut img,a,b,c,ca,cb,cc,true) })
+    }
+    fn clear(c: Color) { ctx.draw(|mut img: Image| { img.clear_background(c) }) }
+    fn pixel(x: i32, y: i32, c: Color) { ctx.draw(|mut img: Image| { img.draw_pixel(x, y, c) }) }
+    fn line(x: i32, y: i32, x2: i32, y2: i32, c: Color) {
+        ctx.draw(|mut img: Image| { img.draw_line(x, y, x2, y2, c) })
+    }
+    fn rectangle(x: i32, y: i32, w: i32, h: i32, c: Color) {
+        ctx.draw(|mut img: Image| { img.draw_rectangle(x, y, w, h, c) })
+    }
+    fn circle(x: i32, y: i32, radius: f32, c: Color) {
+        ctx.draw(|mut img: Image| { img.draw_circle(x, y, radius.to_i32(), c) })
+    }
+}
+
+pub fn ClearBackground(c: Color) needs { Drawing } { Drawing.clear(c) }
+pub fn DrawPixel(x: i32, y: i32, c: Color) needs { Drawing } { Drawing.pixel(x, y, c) }
+pub fn DrawLine(x: i32, y: i32, x2: i32, y2: i32, c: Color) needs { Drawing } {
+    Drawing.line(x, y, x2, y2, c)
+}
+pub fn DrawRectangle(x: i32, y: i32, w: i32, h: i32, c: Color) needs { Drawing } {
+    Drawing.rectangle(x, y, w, h, c)
+}
+pub fn DrawCircle(x: i32, y: i32, radius: f32, c: Color) needs { Drawing } {
+    Drawing.circle(x, y, radius, c)
+}
+
+pub fn Context.close(move ctx: Context) {
+    std.sync.Shared.release_mutex(move ctx.surface)
+}

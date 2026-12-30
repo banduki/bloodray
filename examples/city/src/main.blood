@@ -1,0 +1,6 @@
+namespace city
+
+pub fn main() fails { std.sys.IoError } {
+    let image = scenes.city()
+    provide { std.sys.Host } { std.sys.Fs.write("city.tga", image.to_tga())? }
+}

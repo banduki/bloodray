@@ -1,0 +1,10 @@
+namespace mobile
+
+// Link probe for a mobile host. Returns packed RGBA for one scene pixel.
+@export("bloodray_sample")
+pub fn sample(x: i32, y: i32) -> u32 {
+    let img = scenes.sunset()
+    bloodray.GetImageColor(img,x,y).rgba()
+}
+
+test "mobile probe reads the sun" { assert sample(320,178) == bloodray.GOLD.rgba() }

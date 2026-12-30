@@ -1,0 +1,102 @@
+namespace glprobe
+
+pub fn rlEnableColorBlend() needs { GL } { GL.enable(0xbe2) }
+pub fn rlDisableColorBlend() needs { GL } { GL.disable(0xbe2) }
+pub fn rlEnableDepthTest() needs { GL } { GL.enable(0xb71) }
+pub fn rlDisableDepthTest() needs { GL } { GL.disable(0xb71) }
+pub fn rlEnableBackfaceCulling() needs { GL } { GL.enable(0xb44) }
+pub fn rlDisableBackfaceCulling() needs { GL } { GL.disable(0xb44) }
+pub fn rlEnableScissorTest() needs { GL } { GL.enable(0xc11) }
+pub fn rlDisableScissorTest() needs { GL } { GL.disable(0xc11) }
+pub fn rlEnableSmoothLines() needs { GL } { GL.enable(0xb20) }
+pub fn rlDisableSmoothLines() needs { GL } { GL.disable(0xb20) }
+pub fn rlViewport(x: i32,y: i32,w: i32,h: i32) needs { GL } { GL.viewport(x,y,w,h) }
+pub fn rlScissor(x: i32,y: i32,w: i32,h: i32) needs { GL } { GL.scissor(x,y,w,h) }
+pub fn rlColorMask(r: bool,g: bool,b: bool,a: bool) needs { GL } { GL.mask(r,g,b,a) }
+pub fn rlEnableDepthMask() needs { GL } { GL.depth(true) }
+pub fn rlDisableDepthMask() needs { GL } { GL.depth(false) }
+pub fn rlSetCullFace(mode: i32) needs { GL } { GL.cull(if mode == 0 { 0x405 } else { 0x404 }) }
+pub fn rlEnablePointMode() needs { GL } { GL.polygon(0x408,0x1b00) }
+pub fn rlDisablePointMode() needs { GL } { GL.polygon(0x408,0x1b02) }
+pub fn rlEnableWireMode() needs { GL } { GL.polygon(0x408,0x1b01) }
+pub fn rlDisableWireMode() needs { GL } { GL.polygon(0x408,0x1b02) }
+pub fn rlSetPointSize(size: f32) needs { GL } { GL.point(size) }
+pub fn rlSetLineWidth(size: f32) needs { GL } { GL.line(size) }
+priv fn measure(which: u32) -> f32 needs { GL } {
+    let value: f32 = 0.0
+    GL.float_state(which,mut value)
+    value
+}
+pub fn rlGetPointSize() -> f32 needs { GL } { measure(0xb11) }
+pub fn rlGetLineWidth() -> f32 needs { GL } { measure(0xb21) }
+pub fn rlClearColor(r: u8,g: u8,b: u8,a: u8) needs { GL } {
+    GL.background(r.to_f32()/255.0,g.to_f32()/255.0,b.to_f32()/255.0,a.to_f32()/255.0)
+}
+pub fn rlClearScreenBuffers() needs { GL } { GL.clear(0x4100) }
+pub fn rlActiveTextureSlot(index: i32) needs { GL } { GL.active(0x84c0+index.to_u32()) }
+pub fn rlEnableTexture(id: u32) needs { GL } { GL.bind_texture(0x0de1,id) }
+pub fn rlDisableTexture() needs { GL } { GL.bind_texture(0x0de1,0) }
+pub fn rlEnableTextureCubemap(id: u32) needs { GL } { GL.bind_texture(0x8513,id) }
+pub fn rlDisableTextureCubemap() needs { GL } { GL.bind_texture(0x8513,0) }
+pub fn rlUnloadTexture(id: u32) needs { GL } { GL.delete_texture(1,[id]) }
+pub fn rlLoadFramebuffer() -> u32 needs { GL } {
+    let id: u32 = 0
+    GL.gen_frame(1,mut id)
+    id
+}
+pub fn rlBindFramebuffer(target: u32, id: u32) needs { GL } { GL.bind_frame(target,id) }
+pub fn rlEnableFramebuffer(id: u32) needs { GL } { GL.bind_frame(0x8d40,id) }
+pub fn rlDisableFramebuffer() needs { GL } { rlEnableFramebuffer(0) }
+pub fn rlGetActiveFramebuffer() -> u32 needs { GL } {
+    let id: i32 = 0
+    GL.int_state(0x8ca6,mut id)
+    id.to_u32()
+}
+pub fn rlFramebufferComplete(id: u32) -> bool needs { GL } {
+    let old = rlGetActiveFramebuffer()
+    rlEnableFramebuffer(id)
+    defer rlEnableFramebuffer(old)
+    GL.complete(0x8d40) == 0x8cd5
+}
+pub fn rlUnloadFramebuffer(id: u32) needs { GL } { GL.delete_frame(1,[id]) }
+pub fn rlLoadVertexArray() -> u32 needs { GL } {
+    let id: u32 = 0
+    GL.gen_array(1,mut id)
+    id
+}
+pub fn rlEnableVertexArray(id: u32) -> bool needs { GL } { GL.bind_array(id); true }
+pub fn rlDisableVertexArray() needs { GL } { GL.bind_array(0) }
+pub fn rlUnloadVertexArray(id: u32) needs { GL } { GL.delete_array(1,[id]) }
+pub fn rlEnableVertexBuffer(id: u32) needs { GL } { GL.bind_buffer(0x8892,id) }
+pub fn rlDisableVertexBuffer() needs { GL } { GL.bind_buffer(0x8892,0) }
+pub fn rlEnableVertexBufferElement(id: u32) needs { GL } { GL.bind_buffer(0x8893,id) }
+pub fn rlDisableVertexBufferElement() needs { GL } { GL.bind_buffer(0x8893,0) }
+priv fn buffer(target: u32,data: [u8],dynamic: bool) -> u32 needs { GL } {
+    let id: u32 = 0
+    GL.gen_buffer(1,mut id)
+    GL.bind_buffer(target,id)
+    GL.buffer_data(target,data.len().to_i64(),data,if dynamic { 0x88e8 } else { 0x88e4 })
+    id
+}
+pub fn rlLoadVertexBuffer(data: [u8],dynamic: bool) -> u32 needs { GL } { buffer(0x8892,data,dynamic) }
+pub fn rlLoadVertexBufferElement(data: [u8],dynamic: bool) -> u32 needs { GL } { buffer(0x8893,data,dynamic) }
+pub fn rlUpdateVertexBuffer(id: u32,data: [u8],offset: i32) needs { GL } {
+    rlEnableVertexBuffer(id)
+    GL.sub_data(0x8892,offset.to_i64(),data.len().to_i64(),data)
+}
+pub fn rlUpdateVertexBufferElements(id: u32,data: [u8],offset: i32) needs { GL } {
+    rlEnableVertexBufferElement(id)
+    GL.sub_data(0x8893,offset.to_i64(),data.len().to_i64(),data)
+}
+pub fn rlUnloadVertexBuffer(id: u32) needs { GL } { GL.delete_buffer(1,[id]) }
+pub fn rlEnableVertexAttribute(index: u32) needs { GL } { GL.enable_attribute(index) }
+pub fn rlDisableVertexAttribute(index: u32) needs { GL } { GL.disable_attribute(index) }
+pub fn rlSetVertexAttribute(index: u32,n: i32,kind: u32,normalized: bool,stride: i32,offset: i32) needs { GL } {
+    GL.attribute_pointer(index,n,kind,normalized,stride,offset.to_u64())
+}
+pub fn rlSetVertexAttributeDivisor(index: u32,divisor: i32) needs { GL } { GL.divisor(index,divisor.to_u32()) }
+pub fn rlDrawVertexArray(offset: i32,count: i32) needs { GL } { GL.draw(4,offset,count) }
+pub fn rlDrawVertexArrayInstanced(offset: i32,count: i32,instances: i32) needs { GL } { GL.instances(4,offset,count,instances) }
+pub fn rlSetUniformMatrix(loc: i32,matrix: bloodray.Matrix) needs { GL } {
+    GL.uniform_matrix(loc,1,false,bloodray.MatrixToFloatV(matrix))
+}

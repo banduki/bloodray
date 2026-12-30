@@ -1,0 +1,16 @@
+namespace bloodray
+
+pub fn Clamp(v: f32, low: f32, high: f32) -> f32 {
+    std.num.min(std.num.max(v, low), high)
+}
+pub fn Lerp(a: f32, b: f32, t: f32) -> f32 { a + t*(b - a) }
+pub fn Normalize(v: f32, low: f32, high: f32) -> f32 { (v-low)/(high-low) }
+pub fn Remap(v: f32, low: f32, high: f32, a: f32, b: f32) -> f32 {
+    a + (v-low)*(b-a)/(high-low)
+}
+pub fn Wrap(v: f32, low: f32, high: f32) -> f32 {
+    v - (high-low)*Normalize(v, low, high).floor()
+}
+pub fn FloatEquals(a: f32, b: f32) -> bool {
+    (a-b).abs() <= 0.000001*std.num.max(1.0, std.num.max(a.abs(), b.abs()))
+}

@@ -1,0 +1,97 @@
+namespace bloodray
+
+priv fn bound(x: i64, limit: i32) -> i32 {
+    std.num.min(std.num.max(x, 0), limit.to_i64()).to_i32()
+}
+
+priv fn paint_rectangle(mut img: Image, x: i32, y: i32, w: i32, h: i32, c: Color, blend: bool) {
+    let right = bound(x.to_i64() + w.to_i64(), img.width())
+    let bottom = bound(y.to_i64() + h.to_i64(), img.height())
+    let left = std.num.max(0, x)
+    let top = std.num.max(0, y)
+    if left >= right || top >= bottom { return }
+    for row in top..bottom {
+        for col in left..right { plot(mut img, col, row, c, blend) }
+    }
+}
+
+// Choose the major axis first so even a very long offscreen segment
+// needs at most one iteration per visible row or column.
+priv fn paint_line(mut img: Image, x0: i32, y0: i32, x1: i32, y1: i32, c: Color, blend: bool) {
+    let dx = x1.to_i64() - x0.to_i64()
+    let dy = y1.to_i64() - y0.to_i64()
+    if dx == 0 && dy == 0 { plot(mut img, x0, y0, c, blend); return }
+    let steep = dy.abs() > dx.abs()
+    let a = if steep { y0 } else { x0 }
+    let b = if steep { y1 } else { x1 }
+    let base = if steep { x0 } else { y0 }
+    let slope = if steep { dx.to_f64()/dy.to_f64() } else { dy.to_f64()/dx.to_f64() }
+    let limit = if steep { img.height() } else { img.width() }
+    let first = std.num.max(0, std.num.min(a, b))
+    let last = std.num.min(limit - 1, std.num.max(a, b))
+    if first > last { return }
+    for i in first..last + 1 {
+        let v = (base.to_f64() + (i.to_f64() - a.to_f64()) * slope).round().to_i32()
+        if steep { plot(mut img, v, i, c, blend) } else { plot(mut img, i, v, c, blend) }
+    }
+}
+
+pub fn Image.draw_circle(mut img: Image, x: i32, y: i32, radius: i32, c: Color) {
+    if radius < 0 { return }
+    let r = radius.to_i64()
+    let top = bound(y.to_i64() - r, img.height())
+    let bottom = bound(y.to_i64() + r + 1, img.height())
+    for row in top..bottom {
+        let dy = row.to_i64() - y.to_i64()
+        let span = (r*r - dy*dy).to_f64().sqrt().to_i64()
+        let left = bound(x.to_i64() - span, img.width())
+        let right = bound(x.to_i64() + span + 1, img.width())
+        img.draw_rectangle(left, row, right - left, 1, c)
+    }
+}
+
+priv fn plot(mut img: Image, x: i32, y: i32, c: Color, blend: bool) {
+    if blend { img.draw_pixel(x,y,c) } else { img.set_pixel(x,y,c) }
+}
+pub fn Image.draw_rectangle(mut img: Image, x: i32, y: i32, w: i32, h: i32, c: Color) {
+    paint_rectangle(mut img,x,y,w,h,c,true)
+}
+pub fn Image.fill_rectangle(mut img: Image, x: i32, y: i32, w: i32, h: i32, c: Color) {
+    paint_rectangle(mut img,x,y,w,h,c,false)
+}
+pub fn Image.draw_line(mut img: Image, x: i32, y: i32, x2: i32, y2: i32, c: Color) {
+    paint_line(mut img,x,y,x2,y2,c,true)
+}
+pub fn Image.stroke_line(mut img: Image, x: i32, y: i32, x2: i32, y2: i32, c: Color) {
+    paint_line(mut img,x,y,x2,y2,c,false)
+}
+
+priv fn span(mut img: Image, cx: i64, row: i64, half: i64, c: Color) {
+    if row < 0 || row >= img.height().to_i64() { return }
+    let left = bound(cx-half,img.width())
+    let right = bound(cx+half+1,img.width())
+    img.fill_rectangle(left,row.to_i32(),right-left,1,c)
+}
+
+// Integer midpoint rasterization for raylib image writes. The decision
+// variable uses the new octant coordinates after each step.
+pub fn Image.fill_circle(mut img: Image, x: i32, y: i32, radius: i32, c: Color) {
+    let cx = x.to_i64()
+    let cy = y.to_i64()
+    let r = radius.to_i64()
+    if r < 0 || cx+r < 0 || cy+r < 0 || cx-r >= img.width().to_i64() || cy-r >= img.height().to_i64() { return }
+    let u: i64 = 0
+    let v = r
+    let error = 3-2*r
+    while u <= v {
+        span(mut img,cx,cy+u,v,c)
+        span(mut img,cx,cy-u,v,c)
+        span(mut img,cx,cy+v,u,c)
+        span(mut img,cx,cy-v,u,c)
+        u += 1
+        if error > 0 {
+            v -= 1
+            error += 4*(u-v)+10
+        } else { error += 4*u+6 }
+    }
+}

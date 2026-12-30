@@ -1,0 +1,2144 @@
+namespace bloodray
+
+// Captured with tools/reference. Regenerate from the pinned raylib build.
+test "raylib 6.2 Clamp" {
+    let v: f32 = 1.5
+    let low: f32 = -2.0
+    let high: f32 = 4.0
+    let actual = Clamp(v, low, high)
+    assert reference_close(actual, 1.5)
+}
+
+test "raylib 6.2 Lerp" {
+    let a: f32 = 1.5
+    let b: f32 = 2.5
+    let t: f32 = 0.5
+    let actual = Lerp(a, b, t)
+    assert reference_close(actual, 2.0)
+}
+
+test "raylib 6.2 Normalize" {
+    let v: f32 = 1.5
+    let low: f32 = -2.0
+    let high: f32 = 4.0
+    let actual = Normalize(v, low, high)
+    assert reference_close(actual, 0.5833333)
+}
+
+test "raylib 6.2 Remap" {
+    let v: f32 = 1.5
+    let low: f32 = -2.0
+    let high: f32 = 4.0
+    let a: f32 = 0.5
+    let b: f32 = 0.5
+    let actual = Remap(v, low, high, a, b)
+    assert reference_close(actual, 0.5)
+}
+
+test "raylib 6.2 Wrap" {
+    let v: f32 = 1.5
+    let low: f32 = -2.0
+    let high: f32 = 4.0
+    let actual = Wrap(v, low, high)
+    assert reference_close(actual, 1.5)
+}
+
+test "raylib 6.2 FloatEquals" {
+    let a: f32 = 1.5
+    let b: f32 = 2.5
+    let actual = FloatEquals(a, b)
+    assert actual == false
+}
+
+test "raylib 6.2 Vector2Zero" {
+    let actual = Vector2Zero()
+    assert actual == Vector2.zero()
+    assert reference_close(actual.x, 0.0)
+    assert reference_close(actual.y, 0.0)
+}
+
+test "raylib 6.2 Vector2One" {
+    let actual = Vector2One()
+    assert actual == Vector2.one()
+    assert reference_close(actual.x, 1.0)
+    assert reference_close(actual.y, 1.0)
+}
+
+test "raylib 6.2 Vector2Add" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }
+    let actual = Vector2Add(a, b)
+    assert actual == Vector2.add(a, b)
+    assert reference_close(actual.x, 4.0)
+    assert reference_close(actual.y, 2.0)
+}
+
+test "raylib 6.2 Vector2AddValue" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let k: f32 = 2.5
+    let actual = Vector2AddValue(a, k)
+    assert actual == Vector2.add_value(a, k)
+    assert reference_close(actual.x, 5.5)
+    assert reference_close(actual.y, 6.5)
+}
+
+test "raylib 6.2 Vector2Subtract" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }
+    let actual = Vector2Subtract(a, b)
+    assert actual == Vector2.sub(a, b)
+    assert reference_close(actual.x, 2.0)
+    assert reference_close(actual.y, 6.0)
+}
+
+test "raylib 6.2 Vector2SubtractValue" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let k: f32 = 2.5
+    let actual = Vector2SubtractValue(a, k)
+    assert actual == Vector2.sub_value(a, k)
+    assert reference_close(actual.x, 0.5)
+    assert reference_close(actual.y, 1.5)
+}
+
+test "raylib 6.2 Vector2Multiply" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }
+    let actual = Vector2Multiply(a, b)
+    assert actual == Vector2.multiply(a, b)
+    assert reference_close(actual.x, 3.0)
+    assert reference_close(actual.y, -8.0)
+}
+
+test "raylib 6.2 Vector2Divide" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }
+    let actual = Vector2Divide(a, b)
+    assert actual == Vector2.divide(a, b)
+    assert reference_close(actual.x, 3.0)
+    assert reference_close(actual.y, -2.0)
+}
+
+test "raylib 6.2 Vector2Scale" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let k: f32 = 2.5
+    let actual = Vector2Scale(a, k)
+    assert actual == Vector2.scale(a, k)
+    assert reference_close(actual.x, 7.5)
+    assert reference_close(actual.y, 10.0)
+}
+
+test "raylib 6.2 Vector2Negate" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let actual = Vector2Negate(a)
+    assert actual == Vector2.negate(a)
+    assert reference_close(actual.x, -3.0)
+    assert reference_close(actual.y, -4.0)
+}
+
+test "raylib 6.2 Vector2Invert" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let actual = Vector2Invert(a)
+    assert actual == Vector2.invert(a)
+    assert reference_close(actual.x, 0.33333334)
+    assert reference_close(actual.y, 0.25)
+}
+
+test "raylib 6.2 Vector2DotProduct" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }
+    let actual = Vector2DotProduct(a, b)
+    assert actual == Vector2.dot(a, b)
+    assert reference_close(actual, -5.0)
+}
+
+test "raylib 6.2 Vector2LengthSqr" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let actual = Vector2LengthSqr(a)
+    assert actual == Vector2.length_sqr(a)
+    assert reference_close(actual, 25.0)
+}
+
+test "raylib 6.2 Vector2Length" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let actual = Vector2Length(a)
+    assert actual == Vector2.length(a)
+    assert reference_close(actual, 5.0)
+}
+
+test "raylib 6.2 Vector2Normalize" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let actual = Vector2Normalize(a)
+    assert actual == Vector2.normalize(a)
+    assert reference_close(actual.x, 0.6)
+    assert reference_close(actual.y, 0.8)
+}
+
+test "raylib 6.2 Vector2Distance" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }
+    let actual = Vector2Distance(a, b)
+    assert actual == Vector2.distance(a, b)
+    assert reference_close(actual, 6.3245554)
+}
+
+test "raylib 6.2 Vector2DistanceSqr" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }
+    let actual = Vector2DistanceSqr(a, b)
+    assert actual == Vector2.distance_sqr(a, b)
+    assert reference_close(actual, 40.0)
+}
+
+test "raylib 6.2 Vector2Lerp" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }
+    let k: f32 = 0.5
+    let actual = Vector2Lerp(a, b, k)
+    assert actual == Vector2.lerp(a, b, k)
+    assert reference_close(actual.x, 2.0)
+    assert reference_close(actual.y, 1.0)
+}
+
+test "raylib 6.2 Vector2MoveTowards" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }
+    let k: f32 = 0.5
+    let actual = Vector2MoveTowards(a, b, k)
+    assert actual == Vector2.move_towards(a, b, k)
+    assert reference_close(actual.x, 2.841886)
+    assert reference_close(actual.y, 3.5256584)
+}
+
+test "raylib 6.2 Vector2Min" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }
+    let actual = Vector2Min(a, b)
+    assert actual == Vector2.min(a, b)
+    assert reference_close(actual.x, 1.0)
+    assert reference_close(actual.y, -2.0)
+}
+
+test "raylib 6.2 Vector2Max" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }
+    let actual = Vector2Max(a, b)
+    assert actual == Vector2.max(a, b)
+    assert reference_close(actual.x, 3.0)
+    assert reference_close(actual.y, 4.0)
+}
+
+test "raylib 6.2 Vector2Equals" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }
+    let actual = Vector2Equals(a, b)
+    assert actual == Vector2.equals(a, b)
+    assert actual == false
+}
+
+test "raylib 6.2 Vector2Clamp" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }
+    let hi: Vector2 = Vector2 { x: 6.0, y: 6.0 }
+    let actual = Vector2Clamp(a, b, hi)
+    assert actual == Vector2.clamp(a, b, hi)
+    assert reference_close(actual.x, 3.0)
+    assert reference_close(actual.y, 4.0)
+}
+
+test "raylib 6.2 Vector2ClampValue" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let low: f32 = -2.0
+    let high: f32 = 4.0
+    let actual = Vector2ClampValue(a, low, high)
+    assert actual == Vector2.clamp_value(a, low, high)
+    assert reference_close(actual.x, 2.4)
+    assert reference_close(actual.y, 3.2)
+}
+
+test "raylib 6.2 Vector2Reflect" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }
+    let actual = Vector2Reflect(a, b)
+    assert actual == Vector2.reflect(a, b)
+    assert reference_close(actual.x, 13.0)
+    assert reference_close(actual.y, -16.0)
+}
+
+test "raylib 6.2 Vector2Refract" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }
+    let k: f32 = 0.5
+    let actual = Vector2Refract(a, b, k)
+    assert actual == Vector2.refract(a, b, k)
+    assert reference_close(actual.x, 1.3542488)
+    assert reference_close(actual.y, 2.2915025)
+}
+
+test "raylib 6.2 Vector2CrossProduct" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }
+    let actual = Vector2CrossProduct(a, b)
+    assert actual == Vector2.cross_product(a, b)
+    assert reference_close(actual, -10.0)
+}
+
+test "raylib 6.2 Vector2Rotate" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let k: f32 = 2.5
+    let actual = Vector2Rotate(a, k)
+    assert actual == Vector2.rotate(a, k)
+    assert reference_close(actual.x, -4.7973194)
+    assert reference_close(actual.y, -1.409158)
+}
+
+test "raylib 6.2 Vector2Angle" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }
+    let actual = Vector2Angle(a, b)
+    assert actual == Vector2.angle(a, b)
+    assert reference_close(actual, -2.0344439)
+}
+
+test "raylib 6.2 Vector2LineAngle" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }
+    let actual = Vector2LineAngle(a, b)
+    assert actual == Vector2.line_angle(a, b)
+    assert reference_close(actual, 1.8925469)
+}
+
+test "raylib 6.2 Vector3Zero" {
+    let actual = Vector3Zero()
+    assert actual == Vector3.zero()
+    assert reference_close(actual.x, 0.0)
+    assert reference_close(actual.y, 0.0)
+    assert reference_close(actual.z, 0.0)
+}
+
+test "raylib 6.2 Vector3One" {
+    let actual = Vector3One()
+    assert actual == Vector3.one()
+    assert reference_close(actual.x, 1.0)
+    assert reference_close(actual.y, 1.0)
+    assert reference_close(actual.z, 1.0)
+}
+
+test "raylib 6.2 Vector3Add" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }
+    let actual = Vector3Add(a, b)
+    assert actual == Vector3.add(a, b)
+    assert reference_close(actual.x, 4.0)
+    assert reference_close(actual.y, 2.0)
+    assert reference_close(actual.z, 2.0)
+}
+
+test "raylib 6.2 Vector3AddValue" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let k: f32 = 2.5
+    let actual = Vector3AddValue(a, k)
+    assert actual == Vector3.add_value(a, k)
+    assert reference_close(actual.x, 5.5)
+    assert reference_close(actual.y, 6.5)
+    assert reference_close(actual.z, 0.5)
+}
+
+test "raylib 6.2 Vector3Subtract" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }
+    let actual = Vector3Subtract(a, b)
+    assert actual == Vector3.sub(a, b)
+    assert reference_close(actual.x, 2.0)
+    assert reference_close(actual.y, 6.0)
+    assert reference_close(actual.z, -6.0)
+}
+
+test "raylib 6.2 Vector3SubtractValue" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let k: f32 = 2.5
+    let actual = Vector3SubtractValue(a, k)
+    assert actual == Vector3.sub_value(a, k)
+    assert reference_close(actual.x, 0.5)
+    assert reference_close(actual.y, 1.5)
+    assert reference_close(actual.z, -4.5)
+}
+
+test "raylib 6.2 Vector3Multiply" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }
+    let actual = Vector3Multiply(a, b)
+    assert actual == Vector3.multiply(a, b)
+    assert reference_close(actual.x, 3.0)
+    assert reference_close(actual.y, -8.0)
+    assert reference_close(actual.z, -8.0)
+}
+
+test "raylib 6.2 Vector3Divide" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }
+    let actual = Vector3Divide(a, b)
+    assert actual == Vector3.divide(a, b)
+    assert reference_close(actual.x, 3.0)
+    assert reference_close(actual.y, -2.0)
+    assert reference_close(actual.z, -0.5)
+}
+
+test "raylib 6.2 Vector3Scale" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let k: f32 = 2.5
+    let actual = Vector3Scale(a, k)
+    assert actual == Vector3.scale(a, k)
+    assert reference_close(actual.x, 7.5)
+    assert reference_close(actual.y, 10.0)
+    assert reference_close(actual.z, -5.0)
+}
+
+test "raylib 6.2 Vector3Negate" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let actual = Vector3Negate(a)
+    assert actual == Vector3.negate(a)
+    assert reference_close(actual.x, -3.0)
+    assert reference_close(actual.y, -4.0)
+    assert reference_close(actual.z, 2.0)
+}
+
+test "raylib 6.2 Vector3Invert" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let actual = Vector3Invert(a)
+    assert actual == Vector3.invert(a)
+    assert reference_close(actual.x, 0.33333334)
+    assert reference_close(actual.y, 0.25)
+    assert reference_close(actual.z, -0.5)
+}
+
+test "raylib 6.2 Vector3DotProduct" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }
+    let actual = Vector3DotProduct(a, b)
+    assert actual == Vector3.dot(a, b)
+    assert reference_close(actual, -13.0)
+}
+
+test "raylib 6.2 Vector3LengthSqr" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let actual = Vector3LengthSqr(a)
+    assert actual == Vector3.length_sqr(a)
+    assert reference_close(actual, 29.0)
+}
+
+test "raylib 6.2 Vector3Length" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let actual = Vector3Length(a)
+    assert actual == Vector3.length(a)
+    assert reference_close(actual, 5.3851647)
+}
+
+test "raylib 6.2 Vector3Normalize" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let actual = Vector3Normalize(a)
+    assert actual == Vector3.normalize(a)
+    assert reference_close(actual.x, 0.557086)
+    assert reference_close(actual.y, 0.74278134)
+    assert reference_close(actual.z, -0.37139067)
+}
+
+test "raylib 6.2 Vector3Distance" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }
+    let actual = Vector3Distance(a, b)
+    assert actual == Vector3.distance(a, b)
+    assert reference_close(actual, 8.717798)
+}
+
+test "raylib 6.2 Vector3DistanceSqr" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }
+    let actual = Vector3DistanceSqr(a, b)
+    assert actual == Vector3.distance_sqr(a, b)
+    assert reference_close(actual, 76.0)
+}
+
+test "raylib 6.2 Vector3Lerp" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }
+    let k: f32 = 0.5
+    let actual = Vector3Lerp(a, b, k)
+    assert actual == Vector3.lerp(a, b, k)
+    assert reference_close(actual.x, 2.0)
+    assert reference_close(actual.y, 1.0)
+    assert reference_close(actual.z, 1.0)
+}
+
+test "raylib 6.2 Vector3MoveTowards" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }
+    let k: f32 = 0.5
+    let actual = Vector3MoveTowards(a, b, k)
+    assert actual == Vector3.move_towards(a, b, k)
+    assert reference_close(actual.x, 2.885292)
+    assert reference_close(actual.y, 3.6558764)
+    assert reference_close(actual.z, -1.6558764)
+}
+
+test "raylib 6.2 Vector3Min" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }
+    let actual = Vector3Min(a, b)
+    assert actual == Vector3.min(a, b)
+    assert reference_close(actual.x, 1.0)
+    assert reference_close(actual.y, -2.0)
+    assert reference_close(actual.z, -2.0)
+}
+
+test "raylib 6.2 Vector3Max" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }
+    let actual = Vector3Max(a, b)
+    assert actual == Vector3.max(a, b)
+    assert reference_close(actual.x, 3.0)
+    assert reference_close(actual.y, 4.0)
+    assert reference_close(actual.z, 4.0)
+}
+
+test "raylib 6.2 Vector3Equals" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }
+    let actual = Vector3Equals(a, b)
+    assert actual == Vector3.equals(a, b)
+    assert actual == false
+}
+
+test "raylib 6.2 Vector3Clamp" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }
+    let hi: Vector3 = Vector3 { x: 6.0, y: 6.0, z: 6.0 }
+    let actual = Vector3Clamp(a, b, hi)
+    assert actual == Vector3.clamp(a, b, hi)
+    assert reference_close(actual.x, 3.0)
+    assert reference_close(actual.y, 4.0)
+    assert reference_close(actual.z, 4.0)
+}
+
+test "raylib 6.2 Vector3ClampValue" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let low: f32 = -2.0
+    let high: f32 = 4.0
+    let actual = Vector3ClampValue(a, low, high)
+    assert actual == Vector3.clamp_value(a, low, high)
+    assert reference_close(actual.x, 2.228344)
+    assert reference_close(actual.y, 2.9711254)
+    assert reference_close(actual.z, -1.4855627)
+}
+
+test "raylib 6.2 Vector3Reflect" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }
+    let actual = Vector3Reflect(a, b)
+    assert actual == Vector3.reflect(a, b)
+    assert reference_close(actual.x, 29.0)
+    assert reference_close(actual.y, -48.0)
+    assert reference_close(actual.z, 102.0)
+}
+
+test "raylib 6.2 Vector3Refract" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }
+    let k: f32 = 0.5
+    let actual = Vector3Refract(a, b, k)
+    assert actual == Vector3.refract(a, b, k)
+    assert reference_close(actual.x, 1.4425616)
+    assert reference_close(actual.y, 2.1148767)
+    assert reference_close(actual.z, -1.2297535)
+}
+
+test "raylib 6.2 Vector3CrossProduct" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }
+    let actual = Vector3CrossProduct(a, b)
+    assert actual == Vector3.cross_product(a, b)
+    assert reference_close(actual.x, 12.0)
+    assert reference_close(actual.y, -14.0)
+    assert reference_close(actual.z, -10.0)
+}
+
+test "raylib 6.2 Vector3Angle" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }
+    let actual = Vector3Angle(a, b)
+    assert actual == Vector3.angle(a, b)
+    assert reference_close(actual, 2.125612)
+}
+
+test "raylib 6.2 Vector3Project" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }
+    let actual = Vector3Project(a, b)
+    assert actual == Vector3.project(a, b)
+    assert reference_close(actual.x, -0.61904764)
+    assert reference_close(actual.y, 1.2380953)
+    assert reference_close(actual.z, -2.4761906)
+}
+
+test "raylib 6.2 Vector3Reject" {
+    let a: Vector3 = Vector3 { x: 3.0, y: 4.0, z: -2.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: -2.0, z: 4.0 }
+    let actual = Vector3Reject(a, b)
+    assert actual == Vector3.reject(a, b)
+    assert reference_close(actual.x, 3.6190476)
+    assert reference_close(actual.y, 2.7619047)
+    assert reference_close(actual.z, 0.47619057)
+}
+
+test "raylib 6.2 Vector4Zero" {
+    let actual = Vector4Zero()
+    assert actual == Vector4.zero()
+    assert reference_close(actual.x, 0.0)
+    assert reference_close(actual.y, 0.0)
+    assert reference_close(actual.z, 0.0)
+    assert reference_close(actual.w, 0.0)
+}
+
+test "raylib 6.2 Vector4One" {
+    let actual = Vector4One()
+    assert actual == Vector4.one()
+    assert reference_close(actual.x, 1.0)
+    assert reference_close(actual.y, 1.0)
+    assert reference_close(actual.z, 1.0)
+    assert reference_close(actual.w, 1.0)
+}
+
+test "raylib 6.2 Vector4Add" {
+    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }
+    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }
+    let actual = Vector4Add(a, b)
+    assert actual == Vector4.add(a, b)
+    assert reference_close(actual.x, 4.0)
+    assert reference_close(actual.y, 2.0)
+    assert reference_close(actual.z, 2.0)
+    assert reference_close(actual.w, 3.0)
+}
+
+test "raylib 6.2 Vector4AddValue" {
+    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }
+    let k: f32 = 2.5
+    let actual = Vector4AddValue(a, k)
+    assert actual == Vector4.add_value(a, k)
+    assert reference_close(actual.x, 5.5)
+    assert reference_close(actual.y, 6.5)
+    assert reference_close(actual.z, 0.5)
+    assert reference_close(actual.w, 3.5)
+}
+
+test "raylib 6.2 Vector4Subtract" {
+    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }
+    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }
+    let actual = Vector4Subtract(a, b)
+    assert actual == Vector4.sub(a, b)
+    assert reference_close(actual.x, 2.0)
+    assert reference_close(actual.y, 6.0)
+    assert reference_close(actual.z, -6.0)
+    assert reference_close(actual.w, -1.0)
+}
+
+test "raylib 6.2 Vector4SubtractValue" {
+    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }
+    let k: f32 = 2.5
+    let actual = Vector4SubtractValue(a, k)
+    assert actual == Vector4.sub_value(a, k)
+    assert reference_close(actual.x, 0.5)
+    assert reference_close(actual.y, 1.5)
+    assert reference_close(actual.z, -4.5)
+    assert reference_close(actual.w, -1.5)
+}
+
+test "raylib 6.2 Vector4Multiply" {
+    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }
+    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }
+    let actual = Vector4Multiply(a, b)
+    assert actual == Vector4.multiply(a, b)
+    assert reference_close(actual.x, 3.0)
+    assert reference_close(actual.y, -8.0)
+    assert reference_close(actual.z, -8.0)
+    assert reference_close(actual.w, 2.0)
+}
+
+test "raylib 6.2 Vector4Divide" {
+    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }
+    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }
+    let actual = Vector4Divide(a, b)
+    assert actual == Vector4.divide(a, b)
+    assert reference_close(actual.x, 3.0)
+    assert reference_close(actual.y, -2.0)
+    assert reference_close(actual.z, -0.5)
+    assert reference_close(actual.w, 0.5)
+}
+
+test "raylib 6.2 Vector4Scale" {
+    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }
+    let k: f32 = 2.5
+    let actual = Vector4Scale(a, k)
+    assert actual == Vector4.scale(a, k)
+    assert reference_close(actual.x, 7.5)
+    assert reference_close(actual.y, 10.0)
+    assert reference_close(actual.z, -5.0)
+    assert reference_close(actual.w, 2.5)
+}
+
+test "raylib 6.2 Vector4Negate" {
+    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }
+    let actual = Vector4Negate(a)
+    assert actual == Vector4.negate(a)
+    assert reference_close(actual.x, -3.0)
+    assert reference_close(actual.y, -4.0)
+    assert reference_close(actual.z, 2.0)
+    assert reference_close(actual.w, -1.0)
+}
+
+test "raylib 6.2 Vector4Invert" {
+    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }
+    let actual = Vector4Invert(a)
+    assert actual == Vector4.invert(a)
+    assert reference_close(actual.x, 0.33333334)
+    assert reference_close(actual.y, 0.25)
+    assert reference_close(actual.z, -0.5)
+    assert reference_close(actual.w, 1.0)
+}
+
+test "raylib 6.2 Vector4DotProduct" {
+    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }
+    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }
+    let actual = Vector4DotProduct(a, b)
+    assert actual == Vector4.dot(a, b)
+    assert reference_close(actual, -11.0)
+}
+
+test "raylib 6.2 Vector4LengthSqr" {
+    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }
+    let actual = Vector4LengthSqr(a)
+    assert actual == Vector4.length_sqr(a)
+    assert reference_close(actual, 30.0)
+}
+
+test "raylib 6.2 Vector4Length" {
+    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }
+    let actual = Vector4Length(a)
+    assert actual == Vector4.length(a)
+    assert reference_close(actual, 5.477226)
+}
+
+test "raylib 6.2 Vector4Normalize" {
+    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }
+    let actual = Vector4Normalize(a)
+    assert actual == Vector4.normalize(a)
+    assert reference_close(actual.x, 0.5477226)
+    assert reference_close(actual.y, 0.73029673)
+    assert reference_close(actual.z, -0.36514837)
+    assert reference_close(actual.w, 0.18257418)
+}
+
+test "raylib 6.2 Vector4Distance" {
+    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }
+    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }
+    let actual = Vector4Distance(a, b)
+    assert actual == Vector4.distance(a, b)
+    assert reference_close(actual, 8.774964)
+}
+
+test "raylib 6.2 Vector4DistanceSqr" {
+    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }
+    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }
+    let actual = Vector4DistanceSqr(a, b)
+    assert actual == Vector4.distance_sqr(a, b)
+    assert reference_close(actual, 77.0)
+}
+
+test "raylib 6.2 Vector4Lerp" {
+    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }
+    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }
+    let k: f32 = 0.5
+    let actual = Vector4Lerp(a, b, k)
+    assert actual == Vector4.lerp(a, b, k)
+    assert reference_close(actual.x, 2.0)
+    assert reference_close(actual.y, 1.0)
+    assert reference_close(actual.z, 1.0)
+    assert reference_close(actual.w, 1.5)
+}
+
+test "raylib 6.2 Vector4MoveTowards" {
+    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }
+    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }
+    let k: f32 = 0.5
+    let actual = Vector4MoveTowards(a, b, k)
+    assert actual == Vector4.move_towards(a, b, k)
+    assert reference_close(actual.x, 2.8860395)
+    assert reference_close(actual.y, 3.6581182)
+    assert reference_close(actual.z, -1.6581182)
+    assert reference_close(actual.w, 1.0569803)
+}
+
+test "raylib 6.2 Vector4Min" {
+    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }
+    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }
+    let actual = Vector4Min(a, b)
+    assert actual == Vector4.min(a, b)
+    assert reference_close(actual.x, 1.0)
+    assert reference_close(actual.y, -2.0)
+    assert reference_close(actual.z, -2.0)
+    assert reference_close(actual.w, 1.0)
+}
+
+test "raylib 6.2 Vector4Max" {
+    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }
+    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }
+    let actual = Vector4Max(a, b)
+    assert actual == Vector4.max(a, b)
+    assert reference_close(actual.x, 3.0)
+    assert reference_close(actual.y, 4.0)
+    assert reference_close(actual.z, 4.0)
+    assert reference_close(actual.w, 2.0)
+}
+
+test "raylib 6.2 Vector4Equals" {
+    let a: Vector4 = Vector4 { x: 3.0, y: 4.0, z: -2.0, w: 1.0 }
+    let b: Vector4 = Vector4 { x: 1.0, y: -2.0, z: 4.0, w: 2.0 }
+    let actual = Vector4Equals(a, b)
+    assert actual == Vector4.equals(a, b)
+    assert actual == false
+}
+
+test "raylib 6.2 CheckCollisionPointRec" {
+    let p: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let r: Rectangle = Rectangle { x: 0.0, y: 0.0, width: 5.0, height: 6.0 }
+    let actual = CheckCollisionPointRec(p, r)
+    assert actual == true
+}
+
+test "raylib 6.2 CheckCollisionRecs" {
+    let a: Rectangle = Rectangle { x: 0.0, y: 0.0, width: 5.0, height: 6.0 }
+    let b: Rectangle = Rectangle { x: 0.0, y: 0.0, width: 5.0, height: 6.0 }
+    let actual = CheckCollisionRecs(a, b)
+    assert actual == true
+}
+
+test "raylib 6.2 CheckCollisionCircles" {
+    let a: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let r: f32 = 2.5
+    let b: Vector2 = Vector2 { x: 1.0, y: -2.0 }
+    let s: f32 = 0.5
+    let actual = CheckCollisionCircles(a, r, b, s)
+    assert actual == false
+}
+
+test "raylib 6.2 CheckCollisionCircleRec" {
+    let p: Vector2 = Vector2 { x: 3.0, y: 4.0 }
+    let radius: f32 = 2.5
+    let r: Rectangle = Rectangle { x: 0.0, y: 0.0, width: 5.0, height: 6.0 }
+    let actual = CheckCollisionCircleRec(p, radius, r)
+    assert actual == true
+}
+
+test "raylib 6.2 Vector3ToFloatV" {
+    let v: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+    let actual = Vector3ToFloatV(v)
+    assert reference_close(actual[0], 2.0)
+    assert reference_close(actual[1], 1.0)
+    assert reference_close(actual[2], -3.0)
+}
+
+test "raylib 6.2 Vector3Perpendicular" {
+    let v: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+    let actual = Vector3Perpendicular(v)
+    assert reference_close(actual.x, 3.0)
+    assert reference_close(actual.y, -0.0)
+    assert reference_close(actual.z, 2.0)
+}
+
+test "raylib 6.2 Vector3OrthoNormalize" {
+    let a: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }
+    Vector3OrthoNormalize(mut a, mut b)
+    assert reference_close(a.x, 0.5345225)
+    assert reference_close(a.y, 0.26726124)
+    assert reference_close(a.z, -0.8017837)
+    assert reference_close(b.x, 0.5286805)
+    assert reference_close(b.y, 0.6344165)
+    assert reference_close(b.z, 0.5639259)
+}
+
+test "raylib 6.2 Vector3RotateByAxisAngle" {
+    let v: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+    let axis: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }
+    let angle: f32 = 0.4
+    let actual = Vector3RotateByAxisAngle(v, axis, angle)
+    assert reference_close(actual.x, 0.96226954)
+    assert reference_close(actual.y, 1.7956754)
+    assert reference_close(actual.z, -3.138405)
+}
+
+test "raylib 6.2 Vector3RotateByQuaternion" {
+    let v: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+    let q: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+    let actual = Vector3RotateByQuaternion(v, q)
+    assert reference_close(actual.x, -3.0)
+    assert reference_close(actual.y, 2.0)
+    assert reference_close(actual.z, 1.0)
+}
+
+test "raylib 6.2 Vector3Barycenter" {
+    let p: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+    let a: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }
+    let b: Vector3 = Vector3 { x: -1.0, y: 3.0, z: 2.0 }
+    let c: Vector3 = Vector3 { x: 1.0, y: 1.0, z: 1.0 }
+    let actual = Vector3Barycenter(p, a, b, c)
+    assert reference_close(actual.x, -1.2)
+    assert reference_close(actual.y, 0.0)
+    assert reference_close(actual.z, 2.2)
+}
+
+test "raylib 6.2 Vector3CubicHermite" {
+    let a: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+    let ta: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }
+    let b: Vector3 = Vector3 { x: -1.0, y: 3.0, z: 2.0 }
+    let tb: Vector3 = Vector3 { x: 1.0, y: 1.0, z: 1.0 }
+    let t: f32 = 0.4
+    let actual = Vector3CubicHermite(a, ta, b, tb, t)
+    assert reference_close(actual.x, 0.99200004)
+    assert reference_close(actual.y, 1.896)
+    assert reference_close(actual.z, -0.76000005)
+}
+
+test "raylib 6.2 QuaternionIdentity" {
+    let actual = QuaternionIdentity()
+    assert reference_close(actual.x, 0.0)
+    assert reference_close(actual.y, 0.0)
+    assert reference_close(actual.z, 0.0)
+    assert reference_close(actual.w, 1.0)
+}
+
+test "raylib 6.2 QuaternionAdd" {
+    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+    let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+    let actual = QuaternionAdd(a, b)
+    assert reference_close(actual.x, 1.1)
+    assert reference_close(actual.y, 0.5)
+    assert reference_close(actual.z, 0.5)
+    assert reference_close(actual.w, 1.3)
+}
+
+test "raylib 6.2 QuaternionAddValue" {
+    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+    let b: f32 = 0.4
+    let actual = QuaternionAddValue(a, b)
+    assert reference_close(actual.x, 1.0)
+    assert reference_close(actual.y, 0.4)
+    assert reference_close(actual.z, 0.4)
+    assert reference_close(actual.w, 1.2)
+}
+
+test "raylib 6.2 QuaternionSubtract" {
+    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+    let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+    let actual = QuaternionSubtract(a, b)
+    assert reference_close(actual.x, 0.100000024)
+    assert reference_close(actual.y, -0.5)
+    assert reference_close(actual.z, -0.5)
+    assert reference_close(actual.w, 0.3)
+}
+
+test "raylib 6.2 QuaternionSubtractValue" {
+    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+    let b: f32 = 0.4
+    let actual = QuaternionSubtractValue(a, b)
+    assert reference_close(actual.x, 0.20000002)
+    assert reference_close(actual.y, -0.4)
+    assert reference_close(actual.z, -0.4)
+    assert reference_close(actual.w, 0.4)
+}
+
+test "raylib 6.2 QuaternionScale" {
+    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+    let b: f32 = 0.4
+    let actual = QuaternionScale(a, b)
+    assert reference_close(actual.x, 0.24000001)
+    assert reference_close(actual.y, 0.0)
+    assert reference_close(actual.z, 0.0)
+    assert reference_close(actual.w, 0.32000002)
+}
+
+test "raylib 6.2 QuaternionLength" {
+    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+    let actual = QuaternionLength(a)
+    assert reference_close(actual, 1.0)
+}
+
+test "raylib 6.2 QuaternionNormalize" {
+    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+    let actual = QuaternionNormalize(a)
+    assert reference_close(actual.x, 0.6)
+    assert reference_close(actual.y, 0.0)
+    assert reference_close(actual.z, 0.0)
+    assert reference_close(actual.w, 0.8)
+}
+
+test "raylib 6.2 QuaternionDivide" {
+    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+    let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+    let actual = QuaternionDivide(a, b)
+    assert reference_close(actual.x, 1.2)
+    assert reference_close(actual.y, 0.0)
+    assert reference_close(actual.z, 0.0)
+    assert reference_close(actual.w, 1.6)
+}
+
+test "raylib 6.2 QuaternionInvert" {
+    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+    let actual = QuaternionInvert(a)
+    assert reference_close(actual.x, -0.6)
+    assert reference_close(actual.y, -0.0)
+    assert reference_close(actual.z, -0.0)
+    assert reference_close(actual.w, 0.8)
+}
+
+test "raylib 6.2 QuaternionMultiply" {
+    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+    let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+    let actual = QuaternionMultiply(a, b)
+    assert reference_close(actual.x, 0.70000005)
+    assert reference_close(actual.y, 0.099999994)
+    assert reference_close(actual.z, 0.70000005)
+    assert reference_close(actual.w, 0.099999994)
+}
+
+test "raylib 6.2 QuaternionLerp" {
+    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+    let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+    let t: f32 = 0.4
+    let actual = QuaternionLerp(a, b, t)
+    assert reference_close(actual.x, 0.56)
+    assert reference_close(actual.y, 0.2)
+    assert reference_close(actual.z, 0.2)
+    assert reference_close(actual.w, 0.68)
+}
+
+test "raylib 6.2 QuaternionNlerp" {
+    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+    let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+    let t: f32 = 0.4
+    let actual = QuaternionNlerp(a, b, t)
+    assert reference_close(actual.x, 0.6052728)
+    assert reference_close(actual.y, 0.21616887)
+    assert reference_close(actual.z, 0.21616887)
+    assert reference_close(actual.w, 0.73497415)
+}
+
+test "raylib 6.2 QuaternionSlerp" {
+    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+    let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+    let t: f32 = 0.4
+    let actual = QuaternionSlerp(a, b, t)
+    assert reference_close(actual.x, 0.6049304)
+    assert reference_close(actual.y, 0.2190171)
+    assert reference_close(actual.z, 0.2190171)
+    assert reference_close(actual.w, 0.7335682)
+}
+
+test "raylib 6.2 QuaternionCubicHermiteSpline" {
+    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+    let ta: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+    let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+    let tb: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+    let t: f32 = 0.4
+    let actual = QuaternionCubicHermiteSpline(a, ta, b, tb, t)
+    assert reference_close(actual.x, 0.6064035)
+    assert reference_close(actual.y, 0.20597944)
+    assert reference_close(actual.z, 0.20597944)
+    assert reference_close(actual.w, 0.7398782)
+}
+
+test "raylib 6.2 QuaternionFromVector3ToVector3" {
+    let a: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+    let b: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }
+    let actual = QuaternionFromVector3ToVector3(a, b)
+    assert reference_close(actual.x, 0.564641)
+    assert reference_close(actual.y, -0.6211051)
+    assert reference_close(actual.z, 0.16939229)
+    assert reference_close(actual.w, 0.51644486)
+}
+
+test "raylib 6.2 QuaternionFromAxisAngle" {
+    let axis: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+    let angle: f32 = 0.4
+    let actual = QuaternionFromAxisAngle(axis, angle)
+    assert reference_close(actual.x, 0.10619322)
+    assert reference_close(actual.y, 0.05309661)
+    assert reference_close(actual.z, -0.15928982)
+    assert reference_close(actual.w, 0.9800666)
+}
+
+test "raylib 6.2 QuaternionToAxisAngle" {
+    let q: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+    let axis: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }
+    let angle: f32 = 0.4
+    QuaternionToAxisAngle(q, mut axis, mut angle)
+    assert reference_close(axis.x, 1.0000001)
+    assert reference_close(axis.y, 0.0)
+    assert reference_close(axis.z, 0.0)
+    assert reference_close(angle, 1.2870022)
+}
+
+test "raylib 6.2 QuaternionFromEuler" {
+    let pitch: f32 = 0.4
+    let yaw: f32 = 0.4
+    let roll: f32 = 0.4
+    let actual = QuaternionFromEuler(pitch, yaw, roll)
+    assert reference_close(actual.x, 0.1521452)
+    assert reference_close(actual.y, 0.2295107)
+    assert reference_close(actual.z, 0.1521452)
+    assert reference_close(actual.w, 0.94922525)
+}
+
+test "raylib 6.2 QuaternionToEuler" {
+    let q: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+    let actual = QuaternionToEuler(q)
+    assert reference_close(actual.x, 1.2870022)
+    assert reference_close(actual.y, 0.0)
+    assert reference_close(actual.z, 0.0)
+}
+
+test "raylib 6.2 QuaternionTransform" {
+    let q: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+    let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+    let actual = QuaternionTransform(q, m)
+    assert reference_close(actual.x, 3.6000001)
+    assert reference_close(actual.y, -0.8)
+    assert reference_close(actual.z, 1.6)
+    assert reference_close(actual.w, 0.8)
+}
+
+test "raylib 6.2 QuaternionEquals" {
+    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+    let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+    let actual = QuaternionEquals(a, b)
+    assert actual == false
+}
+
+test "raylib 6.2 QuaternionToMatrix" {
+    let q: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+    let actual = QuaternionToMatrix(q)
+    assert reference_close(actual.m0, 1.0)
+    assert reference_close(actual.m4, 0.0)
+    assert reference_close(actual.m8, 0.0)
+    assert reference_close(actual.m12, 0.0)
+    assert reference_close(actual.m1, 0.0)
+    assert reference_close(actual.m5, 0.27999997)
+    assert reference_close(actual.m9, -0.96000004)
+    assert reference_close(actual.m13, 0.0)
+    assert reference_close(actual.m2, 0.0)
+    assert reference_close(actual.m6, 0.96000004)
+    assert reference_close(actual.m10, 0.27999997)
+    assert reference_close(actual.m14, 0.0)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, 0.0)
+    assert reference_close(actual.m15, 1.0)
+}
+
+test "raylib 6.2 QuaternionFromMatrix" {
+    let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+    let actual = QuaternionFromMatrix(m)
+    assert reference_close(actual.x, 0.0)
+    assert reference_close(actual.y, 0.0)
+    assert reference_close(actual.z, 0.0)
+    assert reference_close(actual.w, 1.5811388)
+}
+
+test "raylib 6.2 MatrixCompose" {
+    let translation: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+    let rotation: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+    let scale: Vector3 = Vector3 { x: -1.0, y: 3.0, z: 2.0 }
+    let actual = MatrixCompose(translation, rotation, scale)
+    assert reference_close(actual.m0, -0.0)
+    assert reference_close(actual.m4, 0.0)
+    assert reference_close(actual.m8, 2.0)
+    assert reference_close(actual.m12, 2.0)
+    assert reference_close(actual.m1, -1.0)
+    assert reference_close(actual.m5, 0.0)
+    assert reference_close(actual.m9, 0.0)
+    assert reference_close(actual.m13, 1.0)
+    assert reference_close(actual.m2, -0.0)
+    assert reference_close(actual.m6, 3.0)
+    assert reference_close(actual.m10, 0.0)
+    assert reference_close(actual.m14, -3.0)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, 0.0)
+    assert reference_close(actual.m15, 1.0)
+}
+
+test "raylib 6.2 MatrixDecompose" {
+    let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+    let translation: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }
+    let rotation: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+    let scale: Vector3 = Vector3 { x: 1.0, y: 1.0, z: 1.0 }
+    MatrixDecompose(m, mut translation, mut rotation, mut scale)
+    assert reference_close(translation.x, 3.0)
+    assert reference_close(translation.y, -1.0)
+    assert reference_close(translation.z, 2.0)
+    assert reference_close(rotation.x, 0.0)
+    assert reference_close(rotation.y, 0.0)
+    assert reference_close(rotation.z, 0.0)
+    assert reference_close(rotation.w, 1.0)
+    assert reference_close(scale.x, 2.0)
+    assert reference_close(scale.y, 3.0)
+    assert reference_close(scale.z, 4.0)
+}
+
+test "raylib 6.2 MatrixToFloatV" {
+    let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+    let actual = MatrixToFloatV(a)
+    assert reference_close(actual[0], 2.0)
+    assert reference_close(actual[1], 0.0)
+    assert reference_close(actual[2], 0.0)
+    assert reference_close(actual[3], 0.0)
+    assert reference_close(actual[4], 0.0)
+    assert reference_close(actual[5], 3.0)
+    assert reference_close(actual[6], 0.0)
+    assert reference_close(actual[7], 0.0)
+    assert reference_close(actual[8], 0.0)
+    assert reference_close(actual[9], 0.0)
+    assert reference_close(actual[10], 4.0)
+    assert reference_close(actual[11], 0.0)
+    assert reference_close(actual[12], 3.0)
+    assert reference_close(actual[13], -1.0)
+    assert reference_close(actual[14], 2.0)
+    assert reference_close(actual[15], 1.0)
+}
+
+test "raylib 6.2 MatrixIdentity" {
+    let actual = MatrixIdentity()
+    assert reference_close(actual.m0, 1.0)
+    assert reference_close(actual.m4, 0.0)
+    assert reference_close(actual.m8, 0.0)
+    assert reference_close(actual.m12, 0.0)
+    assert reference_close(actual.m1, 0.0)
+    assert reference_close(actual.m5, 1.0)
+    assert reference_close(actual.m9, 0.0)
+    assert reference_close(actual.m13, 0.0)
+    assert reference_close(actual.m2, 0.0)
+    assert reference_close(actual.m6, 0.0)
+    assert reference_close(actual.m10, 1.0)
+    assert reference_close(actual.m14, 0.0)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, 0.0)
+    assert reference_close(actual.m15, 1.0)
+}
+
+test "raylib 6.2 MatrixTrace" {
+    let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+    let actual = MatrixTrace(a)
+    assert reference_close(actual, 10.0)
+}
+
+test "raylib 6.2 MatrixTranslate" {
+    let x: f32 = 0.4
+    let y: f32 = 0.4
+    let z: f32 = 0.4
+    let actual = MatrixTranslate(x, y, z)
+    assert reference_close(actual.m0, 1.0)
+    assert reference_close(actual.m4, 0.0)
+    assert reference_close(actual.m8, 0.0)
+    assert reference_close(actual.m12, 0.4)
+    assert reference_close(actual.m1, 0.0)
+    assert reference_close(actual.m5, 1.0)
+    assert reference_close(actual.m9, 0.0)
+    assert reference_close(actual.m13, 0.4)
+    assert reference_close(actual.m2, 0.0)
+    assert reference_close(actual.m6, 0.0)
+    assert reference_close(actual.m10, 1.0)
+    assert reference_close(actual.m14, 0.4)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, 0.0)
+    assert reference_close(actual.m15, 1.0)
+}
+
+test "raylib 6.2 MatrixScale" {
+    let x: f32 = 0.4
+    let y: f32 = 0.4
+    let z: f32 = 0.4
+    let actual = MatrixScale(x, y, z)
+    assert reference_close(actual.m0, 0.4)
+    assert reference_close(actual.m4, 0.0)
+    assert reference_close(actual.m8, 0.0)
+    assert reference_close(actual.m12, 0.0)
+    assert reference_close(actual.m1, 0.0)
+    assert reference_close(actual.m5, 0.4)
+    assert reference_close(actual.m9, 0.0)
+    assert reference_close(actual.m13, 0.0)
+    assert reference_close(actual.m2, 0.0)
+    assert reference_close(actual.m6, 0.0)
+    assert reference_close(actual.m10, 0.4)
+    assert reference_close(actual.m14, 0.0)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, 0.0)
+    assert reference_close(actual.m15, 1.0)
+}
+
+test "raylib 6.2 MatrixTranspose" {
+    let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+    let actual = MatrixTranspose(a)
+    assert reference_close(actual.m0, 2.0)
+    assert reference_close(actual.m4, 0.0)
+    assert reference_close(actual.m8, 0.0)
+    assert reference_close(actual.m12, 0.0)
+    assert reference_close(actual.m1, 0.0)
+    assert reference_close(actual.m5, 3.0)
+    assert reference_close(actual.m9, 0.0)
+    assert reference_close(actual.m13, 0.0)
+    assert reference_close(actual.m2, 0.0)
+    assert reference_close(actual.m6, 0.0)
+    assert reference_close(actual.m10, 4.0)
+    assert reference_close(actual.m14, 0.0)
+    assert reference_close(actual.m3, 3.0)
+    assert reference_close(actual.m7, -1.0)
+    assert reference_close(actual.m11, 2.0)
+    assert reference_close(actual.m15, 1.0)
+}
+
+test "raylib 6.2 MatrixAdd" {
+    let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+    let b: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+    let actual = MatrixAdd(a, b)
+    assert reference_close(actual.m0, 4.0)
+    assert reference_close(actual.m4, 0.0)
+    assert reference_close(actual.m8, 0.0)
+    assert reference_close(actual.m12, 6.0)
+    assert reference_close(actual.m1, 0.0)
+    assert reference_close(actual.m5, 6.0)
+    assert reference_close(actual.m9, 0.0)
+    assert reference_close(actual.m13, -2.0)
+    assert reference_close(actual.m2, 0.0)
+    assert reference_close(actual.m6, 0.0)
+    assert reference_close(actual.m10, 8.0)
+    assert reference_close(actual.m14, 4.0)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, 0.0)
+    assert reference_close(actual.m15, 2.0)
+}
+
+test "raylib 6.2 MatrixSubtract" {
+    let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+    let b: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+    let actual = MatrixSubtract(a, b)
+    assert reference_close(actual.m0, 0.0)
+    assert reference_close(actual.m4, 0.0)
+    assert reference_close(actual.m8, 0.0)
+    assert reference_close(actual.m12, 0.0)
+    assert reference_close(actual.m1, 0.0)
+    assert reference_close(actual.m5, 0.0)
+    assert reference_close(actual.m9, 0.0)
+    assert reference_close(actual.m13, 0.0)
+    assert reference_close(actual.m2, 0.0)
+    assert reference_close(actual.m6, 0.0)
+    assert reference_close(actual.m10, 0.0)
+    assert reference_close(actual.m14, 0.0)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, 0.0)
+    assert reference_close(actual.m15, 0.0)
+}
+
+test "raylib 6.2 MatrixMultiplyValue" {
+    let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+    let b: f32 = 0.4
+    let actual = MatrixMultiplyValue(a, b)
+    assert reference_close(actual.m0, 0.8)
+    assert reference_close(actual.m4, 0.0)
+    assert reference_close(actual.m8, 0.0)
+    assert reference_close(actual.m12, 1.2)
+    assert reference_close(actual.m1, 0.0)
+    assert reference_close(actual.m5, 1.2)
+    assert reference_close(actual.m9, 0.0)
+    assert reference_close(actual.m13, -0.4)
+    assert reference_close(actual.m2, 0.0)
+    assert reference_close(actual.m6, 0.0)
+    assert reference_close(actual.m10, 1.6)
+    assert reference_close(actual.m14, 0.8)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, 0.0)
+    assert reference_close(actual.m15, 0.4)
+}
+
+test "raylib 6.2 MatrixMultiply" {
+    let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+    let b: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+    let actual = MatrixMultiply(a, b)
+    assert reference_close(actual.m0, 4.0)
+    assert reference_close(actual.m4, 0.0)
+    assert reference_close(actual.m8, 0.0)
+    assert reference_close(actual.m12, 9.0)
+    assert reference_close(actual.m1, 0.0)
+    assert reference_close(actual.m5, 9.0)
+    assert reference_close(actual.m9, 0.0)
+    assert reference_close(actual.m13, -4.0)
+    assert reference_close(actual.m2, 0.0)
+    assert reference_close(actual.m6, 0.0)
+    assert reference_close(actual.m10, 16.0)
+    assert reference_close(actual.m14, 10.0)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, 0.0)
+    assert reference_close(actual.m15, 1.0)
+}
+
+test "raylib 6.2 MatrixDeterminant" {
+    let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+    let actual = MatrixDeterminant(m)
+    assert reference_close(actual, 24.0)
+}
+
+test "raylib 6.2 MatrixInvert" {
+    let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+    let actual = MatrixInvert(m)
+    assert reference_close(actual.m0, 0.5)
+    assert reference_close(actual.m4, 0.0)
+    assert reference_close(actual.m8, 0.0)
+    assert reference_close(actual.m12, -1.5)
+    assert reference_close(actual.m1, 0.0)
+    assert reference_close(actual.m5, 0.33333334)
+    assert reference_close(actual.m9, 0.0)
+    assert reference_close(actual.m13, 0.33333334)
+    assert reference_close(actual.m2, 0.0)
+    assert reference_close(actual.m6, 0.0)
+    assert reference_close(actual.m10, 0.25)
+    assert reference_close(actual.m14, -0.5)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, 0.0)
+    assert reference_close(actual.m15, 1.0)
+}
+
+test "raylib 6.2 MatrixRotate" {
+    let axis: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+    let angle: f32 = 0.4
+    let actual = MatrixRotate(axis, angle)
+    assert reference_close(actual.m0, 0.94361496)
+    assert reference_close(actual.m4, 0.32350627)
+    assert reference_close(actual.m8, 0.070245415)
+    assert reference_close(actual.m12, 0.0)
+    assert reference_close(actual.m1, -0.3009523)
+    assert reference_close(actual.m5, 0.92669946)
+    assert reference_close(actual.m9, -0.22506835)
+    assert reference_close(actual.m13, 0.0)
+    assert reference_close(actual.m2, -0.13790743)
+    assert reference_close(actual.m6, 0.19123735)
+    assert reference_close(actual.m10, 0.9718075)
+    assert reference_close(actual.m14, 0.0)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, 0.0)
+    assert reference_close(actual.m15, 1.0)
+}
+
+test "raylib 6.2 MatrixRotateX" {
+    let a: f32 = 0.4
+    let actual = MatrixRotateX(a)
+    assert reference_close(actual.m0, 1.0)
+    assert reference_close(actual.m4, 0.0)
+    assert reference_close(actual.m8, 0.0)
+    assert reference_close(actual.m12, 0.0)
+    assert reference_close(actual.m1, 0.0)
+    assert reference_close(actual.m5, 0.921061)
+    assert reference_close(actual.m9, -0.38941833)
+    assert reference_close(actual.m13, 0.0)
+    assert reference_close(actual.m2, 0.0)
+    assert reference_close(actual.m6, 0.38941833)
+    assert reference_close(actual.m10, 0.921061)
+    assert reference_close(actual.m14, 0.0)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, 0.0)
+    assert reference_close(actual.m15, 1.0)
+}
+
+test "raylib 6.2 MatrixRotateY" {
+    let a: f32 = 0.4
+    let actual = MatrixRotateY(a)
+    assert reference_close(actual.m0, 0.921061)
+    assert reference_close(actual.m4, 0.0)
+    assert reference_close(actual.m8, 0.38941833)
+    assert reference_close(actual.m12, 0.0)
+    assert reference_close(actual.m1, 0.0)
+    assert reference_close(actual.m5, 1.0)
+    assert reference_close(actual.m9, 0.0)
+    assert reference_close(actual.m13, 0.0)
+    assert reference_close(actual.m2, -0.38941833)
+    assert reference_close(actual.m6, 0.0)
+    assert reference_close(actual.m10, 0.921061)
+    assert reference_close(actual.m14, 0.0)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, 0.0)
+    assert reference_close(actual.m15, 1.0)
+}
+
+test "raylib 6.2 MatrixRotateZ" {
+    let a: f32 = 0.4
+    let actual = MatrixRotateZ(a)
+    assert reference_close(actual.m0, 0.921061)
+    assert reference_close(actual.m4, -0.38941833)
+    assert reference_close(actual.m8, 0.0)
+    assert reference_close(actual.m12, 0.0)
+    assert reference_close(actual.m1, 0.38941833)
+    assert reference_close(actual.m5, 0.921061)
+    assert reference_close(actual.m9, 0.0)
+    assert reference_close(actual.m13, 0.0)
+    assert reference_close(actual.m2, 0.0)
+    assert reference_close(actual.m6, 0.0)
+    assert reference_close(actual.m10, 1.0)
+    assert reference_close(actual.m14, 0.0)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, 0.0)
+    assert reference_close(actual.m15, 1.0)
+}
+
+test "raylib 6.2 MatrixRotateXYZ" {
+    let a: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+    let actual = MatrixRotateXYZ(a)
+    assert reference_close(actual.m0, -0.5348952)
+    assert reference_close(actual.m4, 0.07624746)
+    assert reference_close(actual.m8, 0.84147096)
+    assert reference_close(actual.m12, 0.0)
+    assert reference_close(actual.m1, -0.69876355)
+    assert reference_close(actual.m5, 0.51995987)
+    assert reference_close(actual.m9, -0.49129546)
+    assert reference_close(actual.m13, 0.0)
+    assert reference_close(actual.m2, -0.47499117)
+    assert reference_close(actual.m6, -0.85078084)
+    assert reference_close(actual.m10, -0.22484508)
+    assert reference_close(actual.m14, 0.0)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, 0.0)
+    assert reference_close(actual.m15, 1.0)
+}
+
+test "raylib 6.2 MatrixRotateZYX" {
+    let a: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+    let actual = MatrixRotateZYX(a)
+    assert reference_close(actual.m0, -0.5348952)
+    assert reference_close(actual.m4, -0.8162168)
+    assert reference_close(actual.m8, 0.21835105)
+    assert reference_close(actual.m12, 0.0)
+    assert reference_close(actual.m1, -0.07624746)
+    assert reference_close(actual.m5, 0.30400467)
+    assert reference_close(actual.m9, 0.9496144)
+    assert reference_close(actual.m13, 0.0)
+    assert reference_close(actual.m2, -0.84147096)
+    assert reference_close(actual.m6, 0.49129546)
+    assert reference_close(actual.m10, -0.22484508)
+    assert reference_close(actual.m14, 0.0)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, 0.0)
+    assert reference_close(actual.m15, 1.0)
+}
+
+test "raylib 6.2 MatrixLookAt" {
+    let eye: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+    let target: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }
+    let up: Vector3 = Vector3 { x: -1.0, y: 3.0, z: 2.0 }
+    let actual = MatrixLookAt(eye, target, up)
+    assert reference_close(actual.m0, -0.9621024)
+    assert reference_close(actual.m4, -0.25318485)
+    assert reference_close(actual.m8, -0.10127395)
+    assert reference_close(actual.m12, 1.8735678)
+    assert reference_close(actual.m1, -0.23398961)
+    assert reference_close(actual.m5, 0.9572302)
+    assert reference_close(actual.m9, -0.17017427)
+    assert reference_close(actual.m13, -0.9997738)
+    assert reference_close(actual.m2, 0.14002801)
+    assert reference_close(actual.m6, -0.14002801)
+    assert reference_close(actual.m10, -0.9801961)
+    assert reference_close(actual.m14, -3.0806165)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, 0.0)
+    assert reference_close(actual.m15, 1.0)
+}
+
+test "raylib 6.2 MatrixFrustum" {
+    let l: f64 = -1.0
+    let r: f64 = 2.0
+    let b: f64 = -2.0
+    let t: f64 = 3.0
+    let n: f64 = 0.1
+    let f: f64 = 100.0
+    let actual = MatrixFrustum(l, r, b, t, n, f)
+    assert reference_close(actual.m0, 0.06666667)
+    assert reference_close(actual.m4, 0.0)
+    assert reference_close(actual.m8, 0.33333334)
+    assert reference_close(actual.m12, 0.0)
+    assert reference_close(actual.m1, 0.0)
+    assert reference_close(actual.m5, 0.04)
+    assert reference_close(actual.m9, 0.2)
+    assert reference_close(actual.m13, 0.0)
+    assert reference_close(actual.m2, 0.0)
+    assert reference_close(actual.m6, 0.0)
+    assert reference_close(actual.m10, -1.002002)
+    assert reference_close(actual.m14, -0.2002002)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, -1.0)
+    assert reference_close(actual.m15, 0.0)
+}
+
+test "raylib 6.2 MatrixPerspective" {
+    let fov: f64 = 0.9
+    let aspect: f64 = 1.6
+    let n: f64 = 0.1
+    let f: f64 = 100.0
+    let actual = MatrixPerspective(fov, aspect, n, f)
+    assert reference_close(actual.m0, 1.2938483)
+    assert reference_close(actual.m4, 0.0)
+    assert reference_close(actual.m8, 0.0)
+    assert reference_close(actual.m12, 0.0)
+    assert reference_close(actual.m1, 0.0)
+    assert reference_close(actual.m5, 2.0701573)
+    assert reference_close(actual.m9, 0.0)
+    assert reference_close(actual.m13, 0.0)
+    assert reference_close(actual.m2, 0.0)
+    assert reference_close(actual.m6, 0.0)
+    assert reference_close(actual.m10, -1.002002)
+    assert reference_close(actual.m14, -0.2002002)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, -1.0)
+    assert reference_close(actual.m15, 0.0)
+}
+
+test "raylib 6.2 MatrixOrtho" {
+    let l: f64 = -1.0
+    let r: f64 = 2.0
+    let b: f64 = -2.0
+    let t: f64 = 3.0
+    let n: f64 = 0.1
+    let f: f64 = 100.0
+    let actual = MatrixOrtho(l, r, b, t, n, f)
+    assert reference_close(actual.m0, 0.6666667)
+    assert reference_close(actual.m4, 0.0)
+    assert reference_close(actual.m8, 0.0)
+    assert reference_close(actual.m12, -0.33333334)
+    assert reference_close(actual.m1, 0.0)
+    assert reference_close(actual.m5, 0.4)
+    assert reference_close(actual.m9, 0.0)
+    assert reference_close(actual.m13, -0.2)
+    assert reference_close(actual.m2, 0.0)
+    assert reference_close(actual.m6, 0.0)
+    assert reference_close(actual.m10, -0.02002002)
+    assert reference_close(actual.m14, -1.002002)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, 0.0)
+    assert reference_close(actual.m15, 1.0)
+}
+
+test "raylib 6.2 Vector2Transform" {
+    let v: Vector2 = Vector2 { x: 2.0, y: 1.0 }
+    let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+    let actual = Vector2Transform(v, m)
+    assert reference_close(actual.x, 7.0)
+    assert reference_close(actual.y, 2.0)
+}
+
+test "raylib 6.2 Vector3Transform" {
+    let v: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+    let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+    let actual = Vector3Transform(v, m)
+    assert reference_close(actual.x, 7.0)
+    assert reference_close(actual.y, 2.0)
+    assert reference_close(actual.z, -10.0)
+}
+
+test "raylib 6.2 Vector3Unproject" {
+    let v: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+    let projection: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+    let camera: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+    let actual = Vector3Unproject(v, projection, camera)
+    assert reference_close(actual.x, -1.75)
+    assert reference_close(actual.y, 0.5555556)
+    assert reference_close(actual.z, -0.8125)
+}
+
+test "raylib 6.2 GetCameraForward" {
+    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+    let actual = GetCameraForward(c)
+    assert reference_close(actual.x, -0.2857143)
+    assert reference_close(actual.y, -0.42857146)
+    assert reference_close(actual.z, -0.8571429)
+}
+
+test "raylib 6.2 GetCameraUp" {
+    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+    let actual = GetCameraUp(c)
+    assert reference_close(actual.x, 0.0)
+    assert reference_close(actual.y, 1.0)
+    assert reference_close(actual.z, 0.0)
+}
+
+test "raylib 6.2 GetCameraRight" {
+    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+    let actual = GetCameraRight(c)
+    assert reference_close(actual.x, 0.9486833)
+    assert reference_close(actual.y, 0.0)
+    assert reference_close(actual.z, -0.31622776)
+}
+
+test "raylib 6.2 CameraMoveForward" {
+    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+    let distance: f32 = 0.4
+    let horizontal: bool = true
+    CameraMoveForward(mut c, distance, horizontal)
+    assert reference_close(c.position.x, 1.8735089)
+    assert reference_close(c.position.y, 3.0)
+    assert reference_close(c.position.z, 5.620527)
+    assert reference_close(c.target.x, -0.12649111)
+    assert reference_close(c.target.y, 0.0)
+    assert reference_close(c.target.z, -0.37947333)
+    assert reference_close(c.up.x, 0.0)
+    assert reference_close(c.up.y, 1.0)
+    assert reference_close(c.up.z, 0.0)
+}
+
+test "raylib 6.2 CameraMoveRight" {
+    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+    let distance: f32 = 0.4
+    let horizontal: bool = true
+    CameraMoveRight(mut c, distance, horizontal)
+    assert reference_close(c.position.x, 2.3794732)
+    assert reference_close(c.position.y, 3.0)
+    assert reference_close(c.position.z, 5.873509)
+    assert reference_close(c.target.x, 0.37947333)
+    assert reference_close(c.target.y, 0.0)
+    assert reference_close(c.target.z, -0.12649111)
+    assert reference_close(c.up.x, 0.0)
+    assert reference_close(c.up.y, 1.0)
+    assert reference_close(c.up.z, 0.0)
+}
+
+test "raylib 6.2 CameraMoveUp" {
+    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+    let distance: f32 = 0.4
+    CameraMoveUp(mut c, distance)
+    assert reference_close(c.position.x, 2.0)
+    assert reference_close(c.position.y, 3.4)
+    assert reference_close(c.position.z, 6.0)
+    assert reference_close(c.target.x, 0.0)
+    assert reference_close(c.target.y, 0.4)
+    assert reference_close(c.target.z, 0.0)
+    assert reference_close(c.up.x, 0.0)
+    assert reference_close(c.up.y, 1.0)
+    assert reference_close(c.up.z, 0.0)
+}
+
+test "raylib 6.2 CameraMoveToTarget" {
+    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+    let delta: f32 = 0.4
+    CameraMoveToTarget(mut c, delta)
+    assert reference_close(c.position.x, 2.114286)
+    assert reference_close(c.position.y, 3.171429)
+    assert reference_close(c.position.z, 6.342858)
+    assert reference_close(c.target.x, 0.0)
+    assert reference_close(c.target.y, 0.0)
+    assert reference_close(c.target.z, 0.0)
+    assert reference_close(c.up.x, 0.0)
+    assert reference_close(c.up.y, 1.0)
+    assert reference_close(c.up.z, 0.0)
+}
+
+test "raylib 6.2 CameraYaw" {
+    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+    let angle: f32 = 0.4
+    let orbit: bool = true
+    CameraYaw(mut c, angle, orbit)
+    assert reference_close(c.position.x, 4.1786323)
+    assert reference_close(c.position.y, 3.0)
+    assert reference_close(c.position.z, 4.747529)
+    assert reference_close(c.target.x, 0.0)
+    assert reference_close(c.target.y, 0.0)
+    assert reference_close(c.target.z, 0.0)
+    assert reference_close(c.up.x, 0.0)
+    assert reference_close(c.up.y, 1.0)
+    assert reference_close(c.up.z, 0.0)
+}
+
+test "raylib 6.2 CameraPitch" {
+    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+    let angle: f32 = 0.4
+    let lock_view: bool = true
+    let orbit: bool = false
+    let rotate_up: bool = true
+    CameraPitch(mut c, angle, lock_view, orbit, rotate_up)
+    assert reference_close(c.position.x, 2.0)
+    assert reference_close(c.position.y, 3.0)
+    assert reference_close(c.position.z, 6.0)
+    assert reference_close(c.target.x, -0.21155667)
+    assert reference_close(c.target.y, 2.6997151)
+    assert reference_close(c.target.z, -0.6346698)
+    assert reference_close(c.up.x, 0.12314489)
+    assert reference_close(c.up.y, 0.921061)
+    assert reference_close(c.up.z, 0.36943468)
+}
+
+test "raylib 6.2 CameraRoll" {
+    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+    let angle: f32 = 0.4
+    CameraRoll(mut c, angle)
+    assert reference_close(c.position.x, 2.0)
+    assert reference_close(c.position.y, 3.0)
+    assert reference_close(c.position.z, 6.0)
+    assert reference_close(c.target.x, 0.0)
+    assert reference_close(c.target.y, 0.0)
+    assert reference_close(c.target.z, 0.0)
+    assert reference_close(c.up.x, 0.34345317)
+    assert reference_close(c.up.y, 0.93556)
+    assert reference_close(c.up.z, -0.08226438)
+}
+
+test "raylib 6.2 GetCameraViewMatrix" {
+    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+    let actual = GetCameraViewMatrix(c)
+    assert reference_close(actual.m0, 0.9486833)
+    assert reference_close(actual.m4, 0.0)
+    assert reference_close(actual.m8, -0.31622776)
+    assert reference_close(actual.m12, -5.9604645e-8)
+    assert reference_close(actual.m1, -0.1355262)
+    assert reference_close(actual.m5, 0.903508)
+    assert reference_close(actual.m9, -0.4065786)
+    assert reference_close(actual.m13, -1.1920929e-7)
+    assert reference_close(actual.m2, 0.2857143)
+    assert reference_close(actual.m6, 0.42857146)
+    assert reference_close(actual.m10, 0.8571429)
+    assert reference_close(actual.m14, -7.0000005)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, 0.0)
+    assert reference_close(actual.m15, 1.0)
+}
+
+test "raylib 6.2 GetCameraMatrix" {
+    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+    let actual = GetCameraMatrix(c)
+    assert reference_close(actual.m0, 0.9486833)
+    assert reference_close(actual.m4, 0.0)
+    assert reference_close(actual.m8, -0.31622776)
+    assert reference_close(actual.m12, -5.9604645e-8)
+    assert reference_close(actual.m1, -0.1355262)
+    assert reference_close(actual.m5, 0.903508)
+    assert reference_close(actual.m9, -0.4065786)
+    assert reference_close(actual.m13, -1.1920929e-7)
+    assert reference_close(actual.m2, 0.2857143)
+    assert reference_close(actual.m6, 0.42857146)
+    assert reference_close(actual.m10, 0.8571429)
+    assert reference_close(actual.m14, -7.0000005)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, 0.0)
+    assert reference_close(actual.m15, 1.0)
+}
+
+test "raylib 6.2 GetCameraProjectionMatrix" {
+    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+    let aspect: f32 = 0.4
+    let actual = GetCameraProjectionMatrix(c, aspect)
+    assert reference_close(actual.m0, 4.330127)
+    assert reference_close(actual.m4, 0.0)
+    assert reference_close(actual.m8, 0.0)
+    assert reference_close(actual.m12, 0.0)
+    assert reference_close(actual.m1, 0.0)
+    assert reference_close(actual.m5, 1.7320508)
+    assert reference_close(actual.m9, 0.0)
+    assert reference_close(actual.m13, 0.0)
+    assert reference_close(actual.m2, 0.0)
+    assert reference_close(actual.m6, 0.0)
+    assert reference_close(actual.m10, -1.000025)
+    assert reference_close(actual.m14, -0.10000125)
+    assert reference_close(actual.m3, 0.0)
+    assert reference_close(actual.m7, 0.0)
+    assert reference_close(actual.m11, -1.0)
+    assert reference_close(actual.m15, 0.0)
+}
+
+test "raylib 6.2 GetWorldToScreenEx" {
+    let p: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+    let camera: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+    let width: i32 = 640
+    let height: i32 = 400
+    let actual = GetWorldToScreenEx(p, camera, width, height)
+    assert reference_close(actual.x, 435.02173)
+    assert reference_close(actual.y, 125.14459)
+}
+
+test "raylib 6.2 ColorIsEqual" {
+    let actual = ColorIsEqual(Color { r: 237, g: 31, b: 52, a: 167 }, Color { r: 27, g: 130, b: 240, a: 147 })
+    assert actual == false
+}
+
+test "raylib 6.2 ColorAlpha" {
+    let actual = ColorAlpha(Color { r: 237, g: 31, b: 52, a: 167 }, 0.4)
+    assert actual.r == 237
+    assert actual.g == 31
+    assert actual.b == 52
+    assert actual.a == 102
+}
+
+test "raylib 6.2 Fade" {
+    let actual = Fade(Color { r: 237, g: 31, b: 52, a: 167 }, 0.4)
+    assert actual.r == 237
+    assert actual.g == 31
+    assert actual.b == 52
+    assert actual.a == 102
+}
+
+test "raylib 6.2 GetColor" {
+    let actual = GetColor(0xf87132bb)
+    assert actual.r == 248
+    assert actual.g == 113
+    assert actual.b == 50
+    assert actual.a == 187
+}
+
+test "raylib 6.2 ColorToInt" {
+    let actual = ColorToInt(Color { r: 237, g: 31, b: 52, a: 167 })
+    assert actual == -316722009
+}
+
+test "raylib 6.2 ColorNormalize" {
+    let actual = ColorNormalize(Color { r: 237, g: 31, b: 52, a: 167 })
+    assert reference_close(actual.x, 0.92941177)
+    assert reference_close(actual.y, 0.12156863)
+    assert reference_close(actual.z, 0.20392157)
+    assert reference_close(actual.w, 0.654902)
+}
+
+test "raylib 6.2 ColorFromNormalized" {
+    let actual = ColorFromNormalized(Vector4 { x: 0.5, y: 0.125, z: 0.75, w: 0.25 })
+    assert actual.r == 127
+    assert actual.g == 31
+    assert actual.b == 191
+    assert actual.a == 63
+}
+
+test "raylib 6.2 ColorTint" {
+    let actual = ColorTint(Color { r: 237, g: 31, b: 52, a: 167 }, Color { r: 27, g: 130, b: 240, a: 147 })
+    assert actual.r == 25
+    assert actual.g == 15
+    assert actual.b == 48
+    assert actual.a == 96
+}
+
+test "raylib 6.2 ColorAlphaBlend" {
+    let actual = ColorAlphaBlend(Color { r: 237, g: 31, b: 52, a: 167 }, Color { r: 27, g: 130, b: 240, a: 147 }, Color { r: 110, g: 255, b: 255, a: 247 })
+    assert actual.r == 88
+    assert actual.g == 96
+    assert actual.b == 176
+    assert actual.a == 216
+}
+
+test "raylib 6.2 ColorLerp" {
+    let actual = ColorLerp(Color { r: 237, g: 31, b: 52, a: 167 }, Color { r: 27, g: 130, b: 240, a: 147 }, 0.4)
+    assert actual.r == 153
+    assert actual.g == 70
+    assert actual.b == 127
+    assert actual.a == 159
+}
+
+test "raylib 6.2 ColorBrightness" {
+    let actual = ColorBrightness(Color { r: 237, g: 31, b: 52, a: 167 }, 0.4)
+    assert actual.r == 244
+    assert actual.g == 120
+    assert actual.b == 133
+    assert actual.a == 167
+}
+
+test "raylib 6.2 ColorContrast" {
+    let actual = ColorContrast(Color { r: 237, g: 31, b: 52, a: 167 }, 0.4)
+    assert actual.r == 255
+    assert actual.g == 0
+    assert actual.b == 0
+    assert actual.a == 167
+}
+
+test "raylib 6.2 ColorToHSV" {
+    let actual = ColorToHSV(Color { r: 237, g: 31, b: 52, a: 167 })
+    assert reference_close(actual.x, 353.88348)
+    assert reference_close(actual.y, 0.8691983)
+    assert reference_close(actual.z, 0.92941177)
+}
+
+test "raylib 6.2 ColorFromHSV" {
+    let actual = ColorFromHSV(232.0, 0.4, 0.4)
+    assert actual.r == 61
+    assert actual.g == 66
+    assert actual.b == 102
+    assert actual.a == 255
+}
+
+test "raylib 6.2 GetSplinePointLinear" {
+    let actual = GetSplinePointLinear(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, 0.4)
+    assert reference_close(actual.x, 2.4)
+    assert reference_close(actual.y, 2.2)
+}
+
+test "raylib 6.2 GetSplinePointBezierQuadratic" {
+    let actual = GetSplinePointBezierQuadratic(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, Vector2 { x: -1.0, y: -2.0 }, 0.4)
+    assert reference_close(actual.x, 2.0)
+    assert reference_close(actual.y, 1.24)
+}
+
+test "raylib 6.2 GetSplinePointBezierCubic" {
+    let actual = GetSplinePointBezierCubic(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, Vector2 { x: -1.0, y: -2.0 }, Vector2 { x: 3.0, y: 5.0 }, 0.4)
+    assert reference_close(actual.x, 1.6320001)
+    assert reference_close(actual.y, 0.824)
+}
+
+test "raylib 6.2 GetSplinePointCatmullRom" {
+    let actual = GetSplinePointCatmullRom(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, Vector2 { x: -1.0, y: -2.0 }, Vector2 { x: 3.0, y: 5.0 }, 0.4)
+    assert reference_close(actual.x, 1.3759997)
+    assert reference_close(actual.y, -0.6080001)
+}
+
+test "raylib 6.2 GetSplinePointBasis" {
+    let actual = GetSplinePointBasis(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, Vector2 { x: -1.0, y: -2.0 }, Vector2 { x: 3.0, y: 5.0 }, 0.4)
+    assert reference_close(actual.x, 1.3053334)
+    assert reference_close(actual.y, -0.1293334)
+}
+
+test "raylib 6.2 CheckCollisionPointCircle" {
+    let actual = CheckCollisionPointCircle(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, 0.4)
+    assert actual == false
+}
+
+test "raylib 6.2 CheckCollisionCircleLine" {
+    let actual = CheckCollisionCircleLine(Vector2 { x: 2.0, y: 3.0 }, 0.4, Vector2 { x: -1.0, y: -2.0 }, Vector2 { x: 3.0, y: 5.0 })
+    assert actual == true
+}
+
+test "raylib 6.2 CheckCollisionPointTriangle" {
+    let actual = CheckCollisionPointTriangle(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, Vector2 { x: -1.0, y: -2.0 }, Vector2 { x: 3.0, y: 5.0 })
+    assert actual == true
+}
+
+test "raylib 6.2 CheckCollisionPointLine" {
+    let actual = CheckCollisionPointLine(Vector2 { x: 2.0, y: 3.0 }, Vector2 { x: 3.0, y: 1.0 }, Vector2 { x: -1.0, y: -2.0 }, 2)
+    assert actual == false
+}
+
+test "raylib 6.2 GetCollisionRec" {
+    let actual = GetCollisionRec(Rectangle { x: 2.0, y: 3.0, width: 6.0, height: 5.0 }, Rectangle { x: 3.0, y: 1.0, width: 4.0, height: 5.0 })
+    assert reference_close(actual.x, 3.0)
+    assert reference_close(actual.y, 3.0)
+    assert reference_close(actual.width, 4.0)
+    assert reference_close(actual.height, 3.0)
+}
+
+test "raylib 6.2 ImageDrawCircle" {
+    let img = GenImageColor(16,12,BLACK)
+    ImageDrawCircle(mut img, 8, 6, 5, RED)
+    assert_pixel_row(img, 0, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 1, [255,255,255,255,255,255,255,3861460991,3861460991,3861460991,255,255,255,255,255,255,])
+    assert_pixel_row(img, 2, [255,255,255,255,255,255,3861460991,3861460991,3861460991,3861460991,3861460991,255,255,255,255,255,])
+    assert_pixel_row(img, 3, [255,255,255,255,255,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,255,255,255,255,])
+    assert_pixel_row(img, 4, [255,255,255,255,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,255,255,255,])
+    assert_pixel_row(img, 5, [255,255,255,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,255,255,])
+    assert_pixel_row(img, 6, [255,255,255,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,255,255,])
+    assert_pixel_row(img, 7, [255,255,255,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,255,255,])
+    assert_pixel_row(img, 8, [255,255,255,255,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,255,255,255,])
+    assert_pixel_row(img, 9, [255,255,255,255,255,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,3861460991,255,255,255,255,])
+    assert_pixel_row(img, 10, [255,255,255,255,255,255,3861460991,3861460991,3861460991,3861460991,3861460991,255,255,255,255,255,])
+    assert_pixel_row(img, 11, [255,255,255,255,255,255,255,3861460991,3861460991,3861460991,255,255,255,255,255,255,])
+}
+
+test "raylib 6.2 ImageDrawLine" {
+    let img = GenImageColor(16,12,BLACK)
+    ImageDrawLine(mut img, 1, 2, 13, 8, BLUE)
+    assert_pixel_row(img, 0, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 1, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 2, [255,7991807,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 3, [255,255,7991807,7991807,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 4, [255,255,255,255,7991807,7991807,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 5, [255,255,255,255,255,255,7991807,7991807,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 6, [255,255,255,255,255,255,255,255,7991807,7991807,255,255,255,255,255,255,])
+    assert_pixel_row(img, 7, [255,255,255,255,255,255,255,255,255,255,7991807,7991807,255,255,255,255,])
+    assert_pixel_row(img, 8, [255,255,255,255,255,255,255,255,255,255,255,255,7991807,7991807,255,255,])
+    assert_pixel_row(img, 9, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 10, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 11, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+}
+
+test "raylib 6.2 ImageDrawRectangle" {
+    let img = GenImageColor(16,12,BLACK)
+    ImageDrawRectangle(mut img, -2, 4, 12, 6, GREEN)
+    assert_pixel_row(img, 0, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 1, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 2, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 3, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 4, [14954751,14954751,14954751,14954751,14954751,14954751,14954751,14954751,14954751,14954751,255,255,255,255,255,255,])
+    assert_pixel_row(img, 5, [14954751,14954751,14954751,14954751,14954751,14954751,14954751,14954751,14954751,14954751,255,255,255,255,255,255,])
+    assert_pixel_row(img, 6, [14954751,14954751,14954751,14954751,14954751,14954751,14954751,14954751,14954751,14954751,255,255,255,255,255,255,])
+    assert_pixel_row(img, 7, [14954751,14954751,14954751,14954751,14954751,14954751,14954751,14954751,14954751,14954751,255,255,255,255,255,255,])
+    assert_pixel_row(img, 8, [14954751,14954751,14954751,14954751,14954751,14954751,14954751,14954751,14954751,14954751,255,255,255,255,255,255,])
+    assert_pixel_row(img, 9, [14954751,14954751,14954751,14954751,14954751,14954751,14954751,14954751,14954751,14954751,255,255,255,255,255,255,])
+    assert_pixel_row(img, 10, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 11, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+}
+
+test "raylib 6.2 ImageDrawPixel" {
+    let img = GenImageColor(16,12,BLACK)
+    ImageDrawPixel(mut img, 3, 7, Color { r: 255, g: 0, b: 0, a: 128 })
+    assert_pixel_row(img, 0, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 1, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 2, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 3, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 4, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 5, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 6, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 7, [255,255,255,4278190208,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 8, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 9, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 10, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+    assert_pixel_row(img, 11, [255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,])
+}
+
+test "reference circle radii 0 through 24" {
+    assert_circle_spans(0, [0,])
+    assert_circle_spans(1, [1,0,])
+    assert_circle_spans(2, [2,2,1,])
+    assert_circle_spans(3, [3,3,2,1,])
+    assert_circle_spans(4, [4,4,3,2,1,])
+    assert_circle_spans(5, [5,5,4,3,2,1,])
+    assert_circle_spans(6, [6,6,5,5,4,3,1,])
+    assert_circle_spans(7, [7,7,7,6,5,4,3,2,])
+    assert_circle_spans(8, [8,8,8,7,6,5,4,3,2,])
+    assert_circle_spans(9, [9,9,9,8,8,7,6,5,4,2,])
+    assert_circle_spans(10, [10,10,10,9,9,8,7,6,5,4,2,])
+    assert_circle_spans(11, [11,11,11,10,10,9,8,7,6,5,4,2,])
+    assert_circle_spans(12, [12,12,12,11,11,10,10,9,8,7,6,4,2,])
+    assert_circle_spans(13, [13,13,13,12,12,12,11,10,9,8,7,6,5,2,])
+    assert_circle_spans(14, [14,14,14,14,13,13,12,11,11,10,9,8,6,5,3,])
+    assert_circle_spans(15, [15,15,15,15,14,14,13,13,12,11,10,9,8,7,5,3,])
+    assert_circle_spans(16, [16,16,16,16,15,15,14,14,13,12,11,10,9,8,7,5,3,])
+    assert_circle_spans(17, [17,17,17,17,16,16,16,15,14,14,13,12,11,10,9,7,6,3,])
+    assert_circle_spans(18, [18,18,18,18,17,17,17,16,16,15,14,13,12,11,10,9,8,6,3,])
+    assert_circle_spans(19, [19,19,19,19,18,18,18,17,17,16,15,15,14,13,12,11,9,8,6,3,])
+    assert_circle_spans(20, [20,20,20,20,19,19,19,18,18,17,17,16,15,14,13,12,11,10,8,6,3,])
+    assert_circle_spans(21, [21,21,21,21,20,20,20,19,19,18,18,17,16,15,14,13,12,11,10,8,6,3,])
+    assert_circle_spans(22, [22,22,22,22,21,21,21,21,20,20,19,18,18,17,16,15,14,13,12,10,9,7,3,])
+    assert_circle_spans(23, [23,23,23,23,23,22,22,22,21,21,20,20,19,18,17,16,15,14,13,12,11,9,7,4,])
+    assert_circle_spans(24, [24,24,24,24,24,23,23,23,22,22,21,21,20,19,19,18,17,16,15,14,12,11,9,7,4,])
+}

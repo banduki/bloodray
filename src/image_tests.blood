@@ -1,0 +1,172 @@
+namespace bloodray
+
+test "clipped shapes and alpha" {
+    let img = gen_image_color(5, 5, BLACK)
+    img.draw_circle(2, 2, 2, RED)
+    assert img.get_pixel(0, 2) == RED
+    assert img.get_pixel(0, 0) == BLACK
+    img.draw_line(4, 8, 4, -2, BLUE)
+    assert img.get_pixel(4, 4) == BLUE
+    img.draw_rectangle(-1, -1, 2, 2, Color { r: 255, g: 0, b: 0, a: 128 })
+    assert img.get_pixel(0, 0).r == 128
+}
+
+test "clipped sprite uses source coordinates and straight alpha" {
+    let canvas = gen_image_color(2, 2, BLANK)
+    let sprite = gen_image_color(3, 2, RED)
+    sprite.draw_pixel(1, 1, GOLD)
+    canvas.draw_texture(sprite, -1, -1)
+    assert canvas.get_pixel(0, 0) == GOLD
+    assert canvas.get_pixel(1, 0) == RED
+    assert canvas.get_pixel(1, 1) == BLANK
+    assert canvas.get_pixel(-1, 0) == BLANK
+    canvas.clear_background(WHITE)
+    assert canvas.pixels()[3] == WHITE
+}
+
+test "TGA stores top-left BGRA" {
+    let img = gen_image_color(257, 1, BLUE)
+    let bytes = img.to_tga()
+    assert bytes.len() == 1046
+    assert bytes[12] == 1 && bytes[13] == 1
+    assert bytes[17] == 40 && bytes[18] == BLUE.b && bytes[21] == 255
+}
+
+test "camera rotation and inverse" {
+    let camera = Camera2D { rotation: 90.0, zoom: 2.0, offset: Vector2 { x: 10.0, y: 5.0 } }
+    let p = Vector2 { x: 3.0, y: 0.0 }
+    let screen = camera.world_to_screen(p)
+    assert screen.sub(Vector2 { x: 10.0, y: 11.0 }).length() < 0.0001
+    assert camera.screen_to_world(screen).sub(p).length() < 0.0001
+}
+
+test "half-open rectangles and tangent circles" {
+    let r = Rectangle { x: 0.0, y: 0.0, width: 2.0, height: 2.0 }
+    let p = Vector2 { x: 2.0, y: 1.0 }
+    assert !check_collision_point_rec(p, r)
+    assert !check_collision_recs(r, Rectangle { x: 2.0, ..r })
+    assert check_collision_circle_rec(Vector2 { x: 3.0, y: 1.0 }, 1.0, r)
+    assert !check_collision_circle_rec(Vector2 { x: 3.0, y: 3.0 }, 1.0, r)
+}
+
+test "extreme clipping, reverse lines and single points" {
+    let img = gen_image_color(3, 3, BLANK)
+    img.draw_line(2147483647, 1, -2147483647, 1, GREEN)
+    assert img.get_pixel(0, 1) == GREEN && img.get_pixel(2, 1) == GREEN
+    img.draw_line(2, 2, 0, 0, BLUE)
+    assert img.get_pixel(1, 1) == BLUE
+    img.draw_line(0, 2, 0, 2, GOLD)
+    assert img.get_pixel(0, 2) == GOLD
+    img.draw_circle(-2147483647, 1, 1, WHITE)
+    img.draw_rectangle(2, 2, 2147483647, 1, RED)
+    assert img.get_pixel(2, 2) == RED
+}
+
+test "straight alpha composition preserves transparent edges" {
+    let half = Color { r: 255, g: 0, b: 0, a: 128 }
+    assert over(half, BLANK) == half
+    assert over(BLANK, half) == half
+    let result = over(half, Color { r: 0, g: 0, b: 255, a: 128 })
+    assert result == Color { r: 170, g: 0, b: 85, a: 192 }
+}
+
+test "scoped and explicit rendering share only the selected image" {
+    let a = Context.new(GenImageColor(10, 10, BLANK))
+    let b = Context.new(GenImageColor(10, 10, BLANK))
+    provide { Target(a) } {
+        ClearBackground(BLACK)
+        DrawCircle(4, 4, 2.0, RED)
+        provide { Target(b) } { DrawPixel(4, 4, BLUE) }
+        DrawLine(0, 0, 0, 9, GREEN)
+    }
+    a.draw(|mut img: Image| { ImageDrawPixel(mut img, 1, 1, GOLD) })
+    let first = a.snapshot()
+    let second = b.snapshot()
+    Context.close(move a)
+    Context.close(move b)
+    assert first.get_pixel(4, 4) == RED && first.get_pixel(0, 8) == GREEN
+    assert second.get_pixel(4, 4) == BLUE && second.get_pixel(0, 8) == BLANK
+    assert first.get_pixel(1, 1) == GOLD
+}
+
+// Keep fixture comparisons independent of the public FloatEquals implementation.
+priv fn reference_close(actual: f32, expected: f32) -> bool {
+    (actual - expected).abs() <= 0.000001*std.num.max(1.0, expected.abs())
+}
+
+priv fn assert_pixel_row(img: Image, y: i32, expected: [u32; 16]) {
+    for x in 0..16 { assert GetImageColor(img,x.to_i32(),y).rgba() == expected[x] }
+}
+
+priv fn assert_circle_spans(r: i32, spans: [i32]) {
+    let img = GenImageColor(64,64,BLACK)
+    ImageDrawCircle(mut img,32,32,r,RED)
+    for y in 0i32..64 {
+        for x in 0i32..64 {
+            let dy = (y-32).abs()
+            let inside = dy <= r && (x-32).abs() <= spans[dy.to_u64()]
+            assert (img.get_pixel(x,y) == RED) == inside
+        }
+    }
+}
+
+test "image transforms preserve pixels and source ownership" {
+    let src = GenImageChecked(3,2,1,1,RED,BLUE)
+    ImageDrawPixel(mut src,0,0,GOLD)
+    let img = ImageCopy(src)
+    ImageRotateCW(mut img)
+    assert img.width() == 2 && img.height() == 3
+    assert img.get_pixel(1,0) == GOLD
+    ImageRotateCCW(mut img)
+    assert img.get_pixel(0,0) == GOLD
+    ImageFlipHorizontal(mut img)
+    ImageFlipVertical(mut img)
+    assert img.get_pixel(2,1) == GOLD
+    assert src.get_pixel(0,0) == GOLD
+    ImageResizeCanvas(mut img,4,4,-1,2,BLANK)
+    assert img.get_pixel(1,3) == GOLD
+    ImageAlphaCrop(mut img,0.0)
+    assert img.width() == 2 && img.height() == 2
+    ImageResizeNN(mut img,4,4)
+    assert img.get_pixel(3,3) == GOLD
+    assert !IsImageValid(ImageFromImage(src,Rectangle { x: 5.0, y: 0.0, width: 2.0, height: 1.0 }))
+}
+
+test "color mapping, threshold and premultiplication" {
+    let img = GenImageColor(2,1,Color { r: 255, g: 128, b: 0, a: 128 })
+    img.set_pixel(1,0,BLANK)
+    ImageAlphaPremultiply(mut img)
+    assert img.get_pixel(0,0) == Color { r: 128, g: 64, b: 0, a: 128 }
+    ImageAlphaClear(mut img,WHITE,0.2)
+    ImageColorInvert(mut img)
+    assert img.get_pixel(1,0) == BLACK
+    ImageColorReplace(mut img,BLACK,BLUE)
+    ImageColorTint(mut img,WHITE)
+    ImageColorContrast(mut img,0)
+    ImageColorBrightness(mut img,5)
+    assert LoadImageColors(img)[1].b == 246
+}
+
+test "transform round trip and camera projection" {
+    let p = Vector3 { x: 2.0, y: -1.0, z: 0.25 }
+    let q = QuaternionFromEuler(0.2, -0.6, 1.0)
+    let m = MatrixCompose(p,q,Vector3 { x: 1.0, y: 2.0, z: 3.0 })
+    let v = Vector3Transform(Vector3Transform(p,m),MatrixInvert(m))
+    assert v.distance(p) < 0.00001
+    let camera = Camera3D { position: Vector3 { x: 0.0, y: 0.0, z: 3.0 }, target: Vector3Zero() }
+    assert GetWorldToScreenEx(camera.target,camera,640,400) == Vector2 { x: 320.0,y: 200.0 }
+    CameraYaw(mut camera,0.5,true)
+    assert FloatEquals(camera.position.length(),3.0)
+}
+
+test "polygon and segment boundaries" {
+    let a = Vector2Zero()
+    let b = Vector2One()
+    let c = Vector2 { x: 0.0, y: 1.0 }
+    let d = Vector2 { x: 1.0, y: 0.0 }
+    let hit = a
+    assert CheckCollisionLines(a,b,c,d,mut hit)
+    assert hit == Vector2 { x: 0.5, y: 0.5 }
+    assert CheckCollisionPointPoly(hit,[a,c,b,d])
+    assert !CheckCollisionLines(a,c,d,b,mut hit)
+}

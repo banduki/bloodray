@@ -1,0 +1,65 @@
+namespace bloodray
+
+// Coordinates are physical target pixels, with an inclusive top-left corner
+// and exclusive bottom-right corner. Reject invalid regions before encoding.
+@derive(Copy)
+pub struct PixelRegion { x:i32,y:i32,width:i32,height:i32 }
+pub fn PixelRegion.fits(r:PixelRegion,w:i32,h:i32) -> bool {
+    r.x >= 0 && r.y >= 0 && r.width > 0 && r.height > 0 &&
+        r.x.to_i64()+r.width.to_i64() <= w.to_i64() &&
+        r.y.to_i64()+r.height.to_i64() <= h.to_i64()
+}
+@derive(Copy)
+pub struct Pass {
+    viewport:PixelRegion
+    scissor:PixelRegion
+    load:bool = true
+}
+pub fn Pass.valid(p:Pass,w:i32,h:i32) -> bool {
+    p.viewport.fits(w,h) && p.scissor.fits(w,h)
+}
+
+// Software reference for a second pass. Preserve the destination for
+// source-over blending, clear depth, then copy back only scissored pixels.
+pub fn Frame.paint(f:Frame,mut target:Image,pass:Pass) -> bool {
+    if f.reuse || !f.valid() || !(f.instances is .None) ||
+        !pass.valid(target.width(),target.height()) { return false }
+    let v = pass.viewport
+    let s = pass.scissor
+    if !pass.load { target.clear_background(f.background) }
+    target.depth.clear()
+    let area = GenImageColor(v.width,v.height,BLANK)
+    for y in 0i32..v.height {
+        for x in 0i32..v.width { area.set_pixel(x,y,target.get_pixel(x+v.x,y+v.y)) }
+    }
+    let sx = v.width.to_f32()/f.width.to_f32()
+    let sy = v.height.to_f32()/f.height.to_f32()
+    render_batches(f,Program {},mut area,sx,sy)
+    let left = std.num.max(v.x,s.x)
+    let top = std.num.max(v.y,s.y)
+    let right = std.num.min(v.x+v.width,s.x+s.width)
+    let bottom = std.num.min(v.y+v.height,s.y+s.height)
+    if left < right && top < bottom {
+        for y in top..bottom {
+            for x in left..right { target.set_pixel(x,y,area.get_pixel(x-v.x,y-v.y)) }
+        }
+    }
+    true
+}
+test "pass preserves content outside scissor and rejects overflow" {
+    let target = GenImageColor(16,16,WHITE)
+    let f = Frame.new(4,4)
+    f.clear(BLACK)
+    f.rectangle(0,0,2,4,BLUE)
+    let pass = Pass {
+        viewport:PixelRegion { x:4,y:4,width:8,height:8 },
+        scissor:PixelRegion { x:6,y:7,width:6,height:7 }
+    }
+    assert f.paint(mut target,pass)
+    assert target.get_pixel(5,7) == WHITE
+    assert target.get_pixel(6,7) == BLUE
+    assert target.get_pixel(8,7) == WHITE
+    assert f.paint(mut target,Pass { load:false,..pass })
+    assert target.get_pixel(0,0) == BLACK
+    assert !PixelRegion { x:2147483647,y:0,width:2,height:1 }.fits(16,16)
+}

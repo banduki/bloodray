@@ -1,0 +1,85 @@
+namespace bloodray
+
+pub const CAMERA_PERSPECTIVE: i32 = 0
+pub const CAMERA_ORTHOGRAPHIC: i32 = 1
+
+@derive(Copy, Eq)
+pub struct Camera3D {
+    position: Vector3
+    target: Vector3
+    up: Vector3 = Vector3 { x: 0.0, y: 1.0, z: 0.0 }
+    fovy: f32 = 45.0
+    projection: i32 = CAMERA_PERSPECTIVE
+}
+
+pub fn GetCameraForward(c: Camera3D) -> Vector3 { c.target.sub(c.position).normalize() }
+pub fn GetCameraUp(c: Camera3D) -> Vector3 { c.up.normalize() }
+pub fn GetCameraRight(c: Camera3D) -> Vector3 { GetCameraForward(c).cross_product(GetCameraUp(c)).normalize() }
+
+priv fn shift(mut c: Camera3D, direction: Vector3, distance: f32, horizontal: bool) {
+    let axis = if horizontal { Vector3 { y: 0.0, ..direction }.normalize() } else { direction }
+    let offset = axis.scale(distance)
+    c.position = c.position.add(offset)
+    c.target = c.target.add(offset)
+}
+pub fn CameraMoveForward(mut c: Camera3D, distance: f32, horizontal: bool) {
+    let dir = GetCameraForward(c)
+    shift(mut c, dir, distance, horizontal)
+}
+pub fn CameraMoveRight(mut c: Camera3D, distance: f32, horizontal: bool) {
+    let dir = GetCameraRight(c)
+    shift(mut c, dir, distance, horizontal)
+}
+pub fn CameraMoveUp(mut c: Camera3D, distance: f32) {
+    let dir = GetCameraUp(c)
+    shift(mut c, dir, distance, false)
+}
+pub fn CameraMoveToTarget(mut c: Camera3D, delta: f32) {
+    let d = std.num.max(0.001, c.target.distance(c.position)+delta)
+    c.position = c.target.sub(GetCameraForward(c).scale(d))
+}
+priv fn turn(mut c: Camera3D, axis: Vector3, radians: f32, orbit: bool) {
+    let delta = Vector3RotateByAxisAngle(c.target.sub(c.position), axis, radians)
+    if orbit { c.position = c.target.sub(delta) }
+    else { c.target = c.position.add(delta) }
+}
+pub fn CameraYaw(mut c: Camera3D, angle: f32, orbit: bool) {
+    let up = GetCameraUp(c)
+    turn(mut c, up, angle, orbit)
+}
+pub fn CameraPitch(mut c: Camera3D, angle: f32, lock_view: bool, orbit: bool, rotate_up: bool) {
+    let right = GetCameraRight(c)
+    let up = GetCameraUp(c)
+    let dir = c.target.sub(c.position)
+    let a = if lock_view {
+        Clamp(angle, -dir.angle(up.negate())+0.001, dir.angle(up)-0.001)
+    } else { angle }
+    turn(mut c, right, a, orbit)
+    if rotate_up { c.up = Vector3RotateByAxisAngle(c.up, right, a) }
+}
+pub fn CameraRoll(mut c: Camera3D, angle: f32) {
+    c.up = Vector3RotateByAxisAngle(c.up, GetCameraForward(c), angle)
+}
+pub fn GetCameraViewMatrix(c: Camera3D) -> Matrix { MatrixLookAt(c.position, c.target, c.up) }
+pub fn GetCameraMatrix(c: Camera3D) -> Matrix { GetCameraViewMatrix(c) }
+pub fn GetCameraProjectionMatrix(c: Camera3D, aspect: f32) -> Matrix {
+    let a = aspect.to_f64()
+    if c.projection == CAMERA_ORTHOGRAPHIC {
+        let top = c.fovy.to_f64()*0.5
+        return MatrixOrtho(-top*a, top*a, -top, top, 0.05, 4000.0)
+    }
+    if c.projection != CAMERA_PERSPECTIVE { return MatrixIdentity() }
+    MatrixPerspective(c.fovy.to_f64()*0.017453292519943295, a, 0.05, 4000.0)
+}
+pub fn GetCameraMatrix2D(c: Camera2D) -> Matrix {
+    let origin = MatrixTranslate(-c.target.x, -c.target.y, 0.0)
+    let linear = MatrixMultiply(MatrixRotateZ(c.rotation*0.017453293), MatrixScale(c.zoom, c.zoom, 1.0))
+    MatrixMultiply(MatrixMultiply(origin, linear), MatrixTranslate(c.offset.x, c.offset.y, 0.0))
+}
+pub fn GetWorldToScreenEx(p: Vector3, camera: Camera3D, width: i32, height: i32) -> Vector2 {
+    let w = width.to_f32()
+    let h = height.to_f32()
+    let vp = MatrixMultiply(GetCameraViewMatrix(camera), GetCameraProjectionMatrix(camera, w/h))
+    let clip = QuaternionTransform(Vector4 { x: p.x, y: p.y, z: p.z, w: 1.0 }, vp)
+    Vector2 { x: (1.0+clip.x/clip.w)*w*0.5, y: (1.0-clip.y/clip.w)*h*0.5 }
+}

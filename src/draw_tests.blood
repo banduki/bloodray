@@ -1,0 +1,33 @@
+namespace bloodray
+
+test "transparent triangle fan has neither gaps nor doubled diagonal" {
+    let target = Context.new(GenImageColor(8,8,BLANK))
+    let c = ColorAlpha(RED,0.5)
+    provide { Target(target) } {
+        let a = Vector2Zero()
+        let b = Vector2 { x: 0.0, y: 8.0 }
+        let d = Vector2 { x: 8.0, y: 0.0 }
+        DrawTriangleFan([a,b,b.add(d),d],c)
+    }
+    let img = target.snapshot()
+    Context.close(move target)
+    for p in img.pixels() { assert p == c }
+}
+
+test "ring, rounded rectangle, gradient and spline rendering" {
+    let target = Context.new(GenImageColor(64,64,BLANK))
+    let center = Vector2 { x: 32.0, y: 32.0 }
+    provide { Target(target) } {
+        DrawRing(center,10.0,18.0,0.0,360.0,64,RED)
+        DrawRectangleRounded(Rectangle { x: 0.0, y: 0.0, width: 12.0, height: 12.0 },1.0,8,GREEN)
+        DrawRectangleGradientH(0,56,64,8,BLACK,WHITE)
+        DrawSplineBezierQuadratic([point(0,32), point(32,0), point(63,32)],2.0,GOLD)
+    }
+    let img = target.snapshot()
+    Context.close(move target)
+    assert img.get_pixel(32,32) == BLANK
+    assert img.get_pixel(32,46) == RED
+    assert img.get_pixel(0,0) == BLANK && img.get_pixel(6,6) == GREEN
+    assert img.get_pixel(4,58).r < img.get_pixel(60,58).r
+    assert img.get_pixel(32,16) == GOLD
+}

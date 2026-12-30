@@ -1,0 +1,41 @@
+Package {
+    name: "mac"
+    entry: "mac.main"
+    deps: [Dep { name: "scenes" }, Dep { name: "bloodray", caps: [] }]
+    ffi: Ffi {
+        symbols: [
+            "setScissorRect:", "setViewport:",
+            "AudioQueue*", "CAMetalLayer", "GCController", "GPUEndTime",
+            "GPUStartTime", "MTLCreateSystemDefaultDevice", "MTLDepthStencilDescriptor", "MTLRenderPassDescriptor",
+            "MTLRenderPipelineDescriptor", "MTLTextureDescriptor", "NSApplication", "NSAutoreleasePool",
+            "NSDate", "NSString", "NSView", "NSWindow",
+            "alloc", "backingScaleFactor", "bloodray_buffer_done", "bounds",
+            "buttonNumber", "center", "close", "colorAttachments",
+            "commandBuffer", "commit", "computeCommandEncoder", "contents",
+            "controllers", "count", "dateWithTimeIntervalSinceNow:", "deminiaturize:",
+            "depthAttachment", "dispatchThreadgroups:threadsPerThreadgroup:", "dispatch_release", "dispatch_semaphore_*",
+            "dispatch_time", "drain", "drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferOffset:instanceCount:", "drawPrimitives:vertexStart:vertexCount:",
+            "endEncoding", "finishLaunching", "getBytes:bytesPerRow:fromRegion:mipmapLevel:", "hasUnifiedMemory",
+            "initWithBytes:length:encoding:", "initWithContentRect:styleMask:backing:defer:", "initWithFrame:", "isARepeat",
+            "isKeyWindow", "isMiniaturized", "isVisible", "keyCode",
+            "keyWindow", "makeKeyAndOrderFront:", "miniaturize:", "mouseLocationOutsideOfEventStream",
+            "new", "newBufferWithBytes:length:options:", "newBufferWithLength:options:", "newCommandQueue",
+            "newComputePipelineStateWithFunction:error:", "newDepthStencilStateWithDescriptor:", "newFunctionWithName:", "newLibraryWithSource:options:error:",
+            "newRenderPipelineStateWithDescriptor:error:", "newTextureWithDescriptor:", "nextDrawable", "nextEventMatchingMask:untilDate:inMode:dequeue:",
+            "objectAtIndexedSubscript:", "presentDrawable:", "release", "renderCommandEncoderWithDescriptor:",
+            "replaceRegion:mipmapLevel:withBytes:bytesPerRow:", "retain", "scrollingDeltaX", "scrollingDeltaY",
+            "sendEvent:", "setActivationPolicy:", "setAlphaValue:", "setBlendingEnabled:",
+            "setBuffer:offset:atIndex:", "setClearColor:", "setComputePipelineState:", "setContentSize:",
+            "setContentView:", "setDepthAttachmentPixelFormat:", "setDepthCompareFunction:", "setDepthStencilState:",
+            "setDepthWriteEnabled:", "setDestinationAlphaBlendFactor:", "setDestinationRGBBlendFactor:", "setDevice:",
+            "setDrawableSize:", "setFragmentFunction:", "setFragmentTexture:atIndex:", "setLayer:",
+            "setLoadAction:", "setPixelFormat:", "setReleasedWhenClosed:", "setRenderPipelineState:",
+            "setSourceRGBBlendFactor:", "setStorageMode:", "setStoreAction:", "setTexture:",
+            "setTitle:", "setUsage:", "setVertexBuffer:offset:atIndex:", "setVertexBytes:length:atIndex:",
+            "setVertexFunction:", "setWantsLayer:", "sharedApplication", "status",
+            "stringWithUTF8String:", "supportsTextureSampleCount:", "texture", "texture2DDescriptorWithPixelFormat:width:height:mipmapped:",
+            "type", "updateWindows", "waitUntilCompleted",
+        ]
+        macos: Link { frameworks: ["AppKit", "Foundation", "Metal", "GameController", "AudioToolbox", "QuartzCore"] }
+    }
+}

@@ -1,0 +1,169 @@
+namespace glprobe
+
+// A standalone core-profile context for exercising the compatibility path.
+extern service GL {
+    fn enable(cap: u32) = "glEnable"
+    fn disable(cap: u32) = "glDisable"
+    fn mask(r: bool,g: bool,b: bool,a: bool) = "glColorMask"
+    fn depth(enabled: bool) = "glDepthMask"
+    fn cull(mode: u32) = "glCullFace"
+    fn polygon(face: u32, mode: u32) = "glPolygonMode"
+    fn point(size: f32) = "glPointSize"
+    fn line(size: f32) = "glLineWidth"
+    fn float_state(which: u32, mut result: f32) = "glGetFloatv"
+    fn int_state(which: u32, mut result: i32) = "glGetIntegerv"
+    fn viewport(x: i32,y: i32,w: i32,h: i32) = "glViewport"
+    fn scissor(x: i32,y: i32,w: i32,h: i32) = "glScissor"
+    fn background(r: f32,g: f32,b: f32,a: f32) = "glClearColor"
+    fn clear(mask: u32) = "glClear"
+    fn active(slot: u32) = "glActiveTexture"
+    fn bind_texture(target: u32, id: u32) = "glBindTexture"
+    fn gen_texture(count: i32, mut id: u32) = "glGenTextures"
+    fn delete_texture(count: i32, @ptr ids: [u32]) = "glDeleteTextures"
+    fn texture_2d(target: u32, level: i32, format: i32, width: i32, height: i32, border: i32, channels: u32, kind: u32, pixels: u64) = "glTexImage2D"
+    fn gen_frame(count: i32, mut id: u32) = "glGenFramebuffers"
+    fn bind_frame(target: u32, id: u32) = "glBindFramebuffer"
+    fn frame_texture(target: u32, attach: u32, kind: u32, id: u32, level: i32) = "glFramebufferTexture2D"
+    fn complete(target: u32) -> u32 = "glCheckFramebufferStatus"
+    fn delete_frame(count: i32, @ptr ids: [u32]) = "glDeleteFramebuffers"
+    fn read(x: i32,y: i32,w: i32,h: i32,channels: u32,kind: u32,@ptr mut pixels: [u8]) = "glReadPixels"
+    fn gen_array(count: i32, mut id: u32) = "glGenVertexArrays"
+    fn bind_array(id: u32) = "glBindVertexArray"
+    fn delete_array(count: i32, @ptr ids: [u32]) = "glDeleteVertexArrays"
+    fn gen_buffer(count: i32, mut id: u32) = "glGenBuffers"
+    fn bind_buffer(target: u32,id: u32) = "glBindBuffer"
+    fn buffer_data(target: u32, size: i64, @ptr data: [u8], usage: u32) = "glBufferData"
+    fn sub_data(target: u32, start: i64, size: i64, @ptr data: [u8]) = "glBufferSubData"
+    fn delete_buffer(count: i32, @ptr ids: [u32]) = "glDeleteBuffers"
+    fn enable_attribute(index: u32) = "glEnableVertexAttribArray"
+    fn disable_attribute(index: u32) = "glDisableVertexAttribArray"
+    fn attribute_pointer(index: u32,n: i32,kind: u32,normalized: bool,stride: i32,offset: u64) = "glVertexAttribPointer"
+    fn divisor(index: u32, count: u32) = "glVertexAttribDivisor"
+    fn draw(mode: u32, start: i32,count: i32) = "glDrawArrays"
+    fn instances(mode: u32,start: i32,count: i32,repeats: i32) = "glDrawArraysInstanced"
+    fn uniform_4f(loc: i32,r: f32,g: f32,b: f32,a: f32) = "glUniform4f"
+    fn uniform_matrix(loc: i32,count: i32,transpose: bool,@ptr data: [f32]) = "glUniformMatrix4fv"
+    fn choose(@ptr attributes: [u32], mut format: u64, mut count: i32) -> i32 = "CGLChoosePixelFormat"
+    fn create(format: u64, shared: u64, mut ctx: u64) -> i32 = "CGLCreateContext"
+    fn current() -> u64 = "CGLGetCurrentContext"
+    fn make_current(ctx: u64) -> i32 = "CGLSetCurrentContext"
+    fn release(ctx: u64) = "CGLReleaseContext"
+    fn release_format(format: u64) = "CGLReleasePixelFormat"
+    fn new_shader(kind: u32) -> u32 = "glCreateShader"
+    fn source(id: u32, count: i32, @ptr strings: [u64], lengths: u64) = "glShaderSource"
+    fn compile(id: u32) = "glCompileShader"
+    fn shader_state(id: u32, field: u32, mut result: i32) = "glGetShaderiv"
+    fn delete_shader(id: u32) = "glDeleteShader"
+    fn new_program() -> u32 = "glCreateProgram"
+    fn attach(program: u32, shader: u32) = "glAttachShader"
+    fn link(program: u32) = "glLinkProgram"
+    fn program_state(id: u32, field: u32, mut result: i32) = "glGetProgramiv"
+    fn delete_program(id: u32) = "glDeleteProgram"
+    fn use_program(id: u32) = "glUseProgram"
+    fn uniform(id: u32, name: std.ffi.CStr) -> i32 = "glGetUniformLocation"
+    fn attribute(id: u32, name: std.ffi.CStr) -> i32 = "glGetAttribLocation"
+    fn error() -> u32 = "glGetError"
+}
+
+priv fn restore(old: u64) needs { GL } { let _status = GL.make_current(old) }
+
+fn gl_probe() -> u8 needs { GL } {
+    let fmt: u64 = 0
+    let count: i32 = 0
+    if GL.choose([99,0x4100,73,0],mut fmt,mut count) != 0 || fmt == 0 { return 31 }
+    defer GL.release_format(fmt)
+    let ctx: u64 = 0
+    if GL.create(fmt,0,mut ctx) != 0 || ctx == 0 { return 32 }
+    defer GL.release(ctx)
+    let old = GL.current()
+    if GL.make_current(ctx) != 0 { return 33 }
+    defer restore(old)
+    let program = rlLoadShaderProgram(c"#version 330 core\nin vec2 pos; void main(){gl_Position=vec4(pos,0,1);}", c"#version 330 core\nout vec4 frag; uniform vec4 tint; void main(){frag=tint;}")
+    if program == 0 { return 34 }
+    defer rlUnloadShaderProgram(program)
+    rlEnableShader(program)
+    let ok = rlGetLocationUniform(program,c"tint") >= 0 && rlGetLocationAttrib(program,c"pos") >= 0
+    let status = draw_probe(program)
+    if status != 0 { return status }
+    rlDisableShader()
+    if !ok || GL.error() != 0 { return 35 }
+    0
+}
+
+pub fn rlLoadShader(code: std.ffi.CStr, kind: u32) -> u32 needs { GL } {
+    let id = GL.new_shader(kind)
+    if id == 0 { return 0 }
+    let raw = code.as_ptr()
+    if raw == 0 { GL.delete_shader(id); return 0 }
+    GL.source(id,1,[raw],0)
+    GL.compile(id)
+    let valid: i32 = 0
+    GL.shader_state(id,0x8b81,mut valid)
+    if valid == 0 { GL.delete_shader(id); return 0 }
+    id
+}
+pub fn rlLoadShaderProgramEx(vs: u32, fs: u32) -> u32 needs { GL } {
+    let id = GL.new_program()
+    if id == 0 { return 0 }
+    GL.attach(id,vs)
+    GL.attach(id,fs)
+    GL.link(id)
+    let linked: i32 = 0
+    GL.program_state(id,0x8b82,mut linked)
+    if linked == 0 { GL.delete_program(id); return 0 }
+    id
+}
+pub fn rlLoadShaderProgram(vertex: std.ffi.CStr, fragment: std.ffi.CStr) -> u32 needs { GL } {
+    let vs = rlLoadShader(vertex,0x8b31)
+    if vs == 0 { return 0 }
+    defer GL.delete_shader(vs)
+    let fs = rlLoadShader(fragment,0x8b30)
+    if fs == 0 { return 0 }
+    defer GL.delete_shader(fs)
+    rlLoadShaderProgramEx(vs,fs)
+}
+pub fn rlUnloadShader(id: u32) needs { GL } { GL.delete_shader(id) }
+pub fn rlUnloadShaderProgram(id: u32) needs { GL } { GL.delete_program(id) }
+pub fn rlGetLocationUniform(id: u32, name: std.ffi.CStr) -> i32 needs { GL } { GL.uniform(id,name) }
+pub fn rlGetLocationAttrib(id: u32, name: std.ffi.CStr) -> i32 needs { GL } { GL.attribute(id,name) }
+pub fn rlEnableShader(id: u32) needs { GL } { GL.use_program(id) }
+pub fn rlDisableShader() needs { GL } { GL.use_program(0) }
+
+// Draw a red triangle over a blue RGBA8 framebuffer. The two samples
+// distinguish a working pipeline from a successful shader link alone.
+priv fn draw_probe(program: u32) -> u8 needs { GL } {
+    let tex: u32 = 0
+    GL.gen_texture(1,mut tex)
+    defer rlUnloadTexture(tex)
+    rlEnableTexture(tex)
+    GL.texture_2d(0x0de1,0,0x8058,8,8,0,0x1908,0x1401,0)
+    let fbo = rlLoadFramebuffer()
+    defer rlUnloadFramebuffer(fbo)
+    rlEnableFramebuffer(fbo)
+    GL.frame_texture(0x8d40,0x8ce0,0x0de1,tex,0)
+    if !rlFramebufferComplete(fbo) { return 36 }
+    rlViewport(0,0,8,8)
+    rlClearColor(0,0,255,255)
+    rlClearScreenBuffers()
+    let vao = rlLoadVertexArray()
+    defer rlUnloadVertexArray(vao)
+    if !rlEnableVertexArray(vao) { return 37 }
+    // Three signed byte pairs (-1,-1), (1,-1), (-1,1).
+    let vertices: [u8; 6] = [255,255,1,255,255,1]
+    let buffer = rlLoadVertexBuffer(vertices,false)
+    defer rlUnloadVertexBuffer(buffer)
+    let pos = rlGetLocationAttrib(program,c"pos")
+    if pos < 0 { return 38 }
+    rlEnableVertexAttribute(pos.to_u32())
+    rlSetVertexAttribute(pos.to_u32(),2,0x1400,false,2,0)
+    GL.uniform_4f(rlGetLocationUniform(program,c"tint"),1.0,0.0,0.0,1.0)
+    rlDrawVertexArray(0,3)
+    let pixels = Vec.filled<u8>(256,0)
+    GL.read(0,0,8,8,0x1908,0x1401,mut pixels)
+    if pixels[0] != 255 || pixels[2] != 0 || pixels[252] != 0 || pixels[254] != 255 { return 39 }
+    0
+}
+
+pub fn main() -> u8 {
+    provide { std.Unsafe } { provide { GL } { gl_probe() } }
+}

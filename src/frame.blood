@@ -1,0 +1,310 @@
+namespace bloodray
+
+pub struct Batch {
+    first: u64
+    count: u64
+    matrix: Matrix
+    lines: bool
+    depth: bool
+}
+
+pub struct Frame {
+    instances: Option<Matrix> = .None
+    reuse: bool = false
+    width: i32
+    height: i32
+    background: Color = BLANK
+    vertices: Vec<ClipVertex> = []
+    batches: Vec<Batch> = []
+}
+pub fn Frame.new(width: i32,height: i32) -> Frame {
+    assert width > 0 && height > 0
+    Frame { width,height }
+}
+pub fn Frame.clear(mut f: Frame,c: Color) {
+    f.instances = .None
+    f.reuse = false
+    f.vertices.clear()
+    f.batches.clear()
+    f.background = c
+}
+priv fn batch(mut f: Frame,m: Matrix,n: u64,lines: bool,depth: bool) {
+    assert !f.reuse && f.instances is .None
+    let size = f.batches.len()
+    if size > 0 {
+        let last = f.batches[size-1]
+        if last.matrix == m && last.lines == lines && last.depth == depth {
+            f.batches[size-1].count += n
+            return
+        }
+    }
+    f.batches.push(Batch { first: f.vertices.len(),count: n,matrix: m,lines,depth })
+}
+pub fn Frame.geometry(mut f: Frame,v: [ClipVertex],m: Matrix) {
+    assert v.len() >= 2 && v.len() <= 4
+    batch(mut f,m,if v.len() == 4 { 6 } else { v.len() },v.len() == 2,true)
+    f.vertices.push(v[0])
+    f.vertices.push(v[1])
+    if v.len() >= 3 { f.vertices.push(v[2]) }
+    if v.len() == 4 {
+        f.vertices.push(v[0])
+        f.vertices.push(v[2])
+        f.vertices.push(v[3])
+    }
+}
+priv fn flat(p: Vector2,c: Color) -> ClipVertex {
+    object_point(Vector3 { x: p.x,y: p.y,z: 0.0 },c)
+}
+pub fn Frame.triangle(mut f: Frame,a: Vector2,b: Vector2,c: Vector2,ca: Color,cb: Color,cc: Color) {
+    batch(mut f,MatrixOrtho(0.0,f.width.to_f64(),f.height.to_f64(),0.0,-1.0,1.0),3,false,false)
+    f.vertices.push(flat(a,ca))
+    f.vertices.push(flat(b,cb))
+    f.vertices.push(flat(c,cc))
+}
+pub fn Frame.rectangle(mut f: Frame,x: i32,y: i32,w: i32,h: i32,c: Color) {
+    if w <= 0 || h <= 0 { return }
+    let a = Vector2 { x: x.to_f32(),y: y.to_f32() }
+    let b = Vector2 { x: a.x+w.to_f32(),y: a.y+h.to_f32() }
+    f.triangle(a,Vector2 { x: b.x,y: a.y },b,c,c,c)
+    f.triangle(a,b,Vector2 { x: a.x,y: b.y },c,c,c)
+}
+pub fn Frame.replay(f: Frame) -> Image {
+    f.interpret(Program {})
+}
+pub fn Frame.interpret(f:Frame,p:Program) -> Image {
+    assert f.instances is .None
+    f.base_image(p)
+}
+priv fn Frame.base_image(f:Frame,p:Program) -> Image {
+    assert f.valid() && !f.reuse && p.valid()
+    let img = GenImageColor(f.width,f.height,f.background)
+    render_batches(f,p,mut img,1.0,1.0)
+    img
+}
+priv fn render_batches(f:Frame,p:Program,mut img:Image,sx:f32,sy:f32) {
+    let w = img.width()
+    let h = img.height()
+    for b in f.batches {
+        let n: u64 = if b.lines { 2 } else { 3 }
+        let i = b.first
+        while i < b.first+b.count {
+            if b.depth {
+                let clip = Vec.new<ClipVertex>()
+                for k in i..i+n {
+                    let v = f.vertices[k]
+                    clip.push(ClipVertex { position: QuaternionTransform(p.vertex.run(v.position),b.matrix),color: v.color })
+                }
+                draw_clipped(mut img,clip,w,h,p.fragment)
+            } else {
+                let a = f.vertices[i]
+                let d = f.vertices[i+1]
+                let c = f.vertices[i+2]
+                let av = p.vertex.run(a.position)
+                let dv = p.vertex.run(d.position)
+                let cv = p.vertex.run(c.position)
+                triangle_depth(mut img,Vector2 { x:av.x*sx,y:av.y*sy },Vector2 { x:dv.x*sx,y:dv.y*sy },
+                    Vector2 { x:cv.x*sx,y:cv.y*sy },a.color,d.color,c.color,true,.None,p.fragment)
+            }
+            i += n
+        }
+    }
+}
+
+pub struct Recorder { priv pending: std.sync.Shared<std.sync.Mutex<Frame>> }
+pub fn Recorder.new(w: i32,h: i32) -> Recorder {
+    Recorder { pending: std.sync.Shared.new_mutex<Frame>(Frame.new(w,h)) }
+}
+pub fn Recorder.close(move r: Recorder) { std.sync.Shared.release_mutex(move r.pending) }
+// The indexed grid is the final draw of this pass.
+pub fn Recorder.instances(r:view Recorder,matrix:Matrix) {
+    r.pending.with_mutex(|mut f:Frame| {
+        assert !f.reuse && f.instances is .None
+        f.instances = .Some(matrix)
+    })
+}
+pub fn Recorder.repeat(r:view Recorder) {
+    r.pending.with_mutex(|mut f:Frame| {
+        assert f.vertices.is_empty()
+        f.reuse = true
+    })
+}
+pub fn Recorder.submit(r:view Recorder,move frame:Frame) {
+    // Move through an owned slot so no caller storage escapes into the recorder.
+    let tmp = std.sync.Shared.new_mutex<Frame>(move frame)
+    defer std.sync.Shared.release_mutex(move tmp)
+    r.pending.with_mutex(|mut f:Frame| {
+        tmp.with_mutex(|mut value:Frame| {
+            assert f.width == value.width && f.height == value.height
+            f = std.mem.replace(mut value,Frame.new(f.width,f.height))
+        })
+    })
+}
+pub fn Recorder.take(r: view Recorder) -> Frame {
+    r.pending.with_mutex(|mut f: Frame| {
+        Frame { instances:std.mem.replace(mut f.instances,.None),reuse:std.mem.replace(mut f.reuse,false),width:f.width,height:f.height,background:f.background,
+            vertices:std.mem.take(mut f.vertices),batches:std.mem.take(mut f.batches) }
+    })
+}
+pub layer Record(r: view Recorder): Drawing {
+    fn clear(c: Color) { r.pending.with_mutex(|mut f: Frame| { f.clear(c) }) }
+    fn geometry(vertices: [ClipVertex],matrix: Matrix,width: i32,height: i32) {
+        r.pending.with_mutex(|mut f: Frame| { assert width == f.width && height == f.height; f.geometry(vertices,matrix) })
+    }
+    fn triangle(a: Vector2,b: Vector2,c: Vector2,ca: Color,cb: Color,cc: Color) {
+        r.pending.with_mutex(|mut f: Frame| { f.triangle(a,b,c,ca,cb,cc) })
+    }
+    fn pixel(x: i32,y: i32,c: Color) { r.pending.with_mutex(|mut f: Frame| { f.rectangle(x,y,1,1,c) }) }
+    fn rectangle(x: i32,y: i32,w: i32,h: i32,c: Color) {
+        r.pending.with_mutex(|mut f: Frame| { f.rectangle(x,y,w,h,c) })
+    }
+    fn line(x: i32,y: i32,x2: i32,y2: i32,c: Color) {
+        r.pending.with_mutex(|mut f: Frame| {
+            if y == y2 {
+                let left = bound(std.num.min(x,x2).to_i64(),f.width)
+                let end = bound(std.num.max(x,x2).to_i64()+1,f.width)
+                f.rectangle(left,y,end-left,1,c)
+            } else {
+                let dx = x2.to_i64()-x.to_i64()
+                let dy = y2.to_i64()-y.to_i64()
+                let steep = dy.abs() > dx.abs()
+                let a = if steep { y } else { x }
+                let b = if steep { y2 } else { x2 }
+                let base = if steep { x } else { y }
+                let slope = if steep { dx.to_f64()/dy.to_f64() } else { dy.to_f64()/dx.to_f64() }
+                let limit = if steep { f.height } else { f.width }
+                for i in bound(std.num.min(a,b).to_i64(),limit)..bound(std.num.max(a,b).to_i64()+1,limit) {
+                    let v = (base.to_f64()+(i.to_f64()-a.to_f64())*slope).round().to_i32()
+                    if steep { f.rectangle(v,i,1,1,c) } else { f.rectangle(i,v,1,1,c) }
+                }
+            }
+        })
+    }
+    fn circle(x: i32,y: i32,radius: f32,c: Color) {
+        r.pending.with_mutex(|mut f: Frame| {
+            let rad = radius.to_i32().to_i64()
+            if rad >= 0 {
+                for row in bound(y.to_i64()-rad,f.height)..bound(y.to_i64()+rad+1,f.height) {
+                    let dy = row.to_i64()-y.to_i64()
+                    let span = (rad*rad-dy*dy).to_f64().sqrt().to_i64()
+                    let left = bound(x.to_i64()-span,f.width)
+                    f.rectangle(left,row,bound(x.to_i64()+span+1,f.width)-left,1,c)
+                }
+            }
+        })
+    }
+}
+
+pub struct IndexedMesh { vertices:Vec<ClipVertex>,indices:Vec<u16> }
+pub fn IndexedMesh.valid(mesh:IndexedMesh) -> bool {
+    if mesh.indices.is_empty() || mesh.indices.len()%3 != 0 { return false }
+    for i in mesh.indices { if i.to_u64() >= mesh.vertices.len() { return false } }
+    true
+}
+
+test "explicit and scoped draws share one ordered frame" {
+    let r = Recorder.new(16,16)
+    defer Recorder.close(move r)
+    let f = Frame.new(16,16)
+    f.clear(BLACK)
+    let red = Color { r:255,g:0,b:0,a:128 }
+    f.rectangle(0,0,12,12,red)
+    r.submit(move f)
+    provide { Record(r) } { DrawRectangle(4,4,12,12,BLUE) }
+    let drawn = r.take()
+    assert drawn.batches.len() == 1
+    let img = drawn.replay()
+    assert img.get_pixel(2,2) == over(red,BLACK)
+    assert img.get_pixel(4,4) == BLUE
+    assert r.take().vertices.is_empty()
+    r.repeat()
+    assert r.take().reuse
+    assert !r.take().reuse
+}
+
+test "object geometry snapshots its matrix and remains isolated" {
+    let r = Recorder.new(64,48)
+    defer Recorder.close(move r)
+    let other = Recorder.new(64,48)
+    defer Recorder.close(move other)
+    let a = Vector3 { x:-0.2,y:-0.5,z:0.0 }
+    let b = Vector3 { x:0.2,..a }
+    let c = Vector3 { x:0.0,y:0.5,z:0.0 }
+    provide { Record(r),Matrices(64,48) } {
+        rlSetMatrixProjection(MatrixIdentity())
+        rlSetMatrixModelview(MatrixTranslate(-0.5,0.0,0.0))
+        DrawTriangle3D(a,b,c,GOLD)
+        rlSetMatrixModelview(MatrixTranslate(0.5,0.0,0.0))
+        DrawTriangle3D(a,b,c,WHITE)
+    }
+    provide { Record(other) } { ClearBackground(RED) }
+    let f = r.take()
+    assert f.batches.len() == 2
+    assert f.vertices[0].position.x == a.x
+    let img = f.replay()
+    assert img.get_pixel(16,24) == GOLD
+    assert img.get_pixel(48,24) == WHITE
+    assert other.take().replay().get_pixel(16,24) == RED
+}
+
+test "indexed geometry bounds" {
+    let p = object_point(Vector3 { x:0.0,y:0.0,z:0.0 },WHITE)
+    let mesh = IndexedMesh { vertices:[p,p,p],indices:[0,1,2] }
+    assert mesh.valid()
+    mesh.indices[2] = 3
+    assert !mesh.valid()
+}
+
+// Reference execution for one indexed grid following ordinary draw batches.
+pub fn Frame.interpret_grid(f:Frame,p:Program,mesh:IndexedMesh,side:u64) -> Image {
+    assert mesh.valid() && side > 0 && side <= 100
+    let img = f.base_image(p)
+    let .Some(m) = f.instances else { return img }
+    let center = (side.to_f32()-1.0)*0.5
+    for i in 0..side*side {
+        let x = (i/side).to_f32()-center
+        let z = (i%side).to_f32()-center
+        let h = p.compute.run(x,z)
+        let tint = ColorLerp(GetColor(0x4cbfd5ff),GetColor(0xffaf79ff),h/4.6)
+        let clip = Vec.new<ClipVertex>()
+        for index in mesh.indices {
+            let v = mesh.vertices[index.to_u64()]
+            let a = v.position
+            let world = Vector4 { x:a.x+x,y:a.y*h,z:a.z+z,w:1.0 }
+            clip.push(ClipVertex { position:QuaternionTransform(p.vertex.run(world),m),color:ColorTint(tint,v.color) })
+            if clip.len() == 3 {
+                draw_clipped(mut img,clip,f.width,f.height,p.fragment)
+                clip.clear()
+            }
+        }
+    }
+    img
+}
+
+// Validate public command data before a native backend can access buffers.
+// Subtract from the known length before adding an untrusted draw count.
+pub fn Frame.valid(f:Frame) -> bool {
+    if f.width <= 0 || f.height <= 0 { return false }
+    if f.reuse { return f.vertices.is_empty() && f.batches.is_empty() && f.instances is .None }
+    let cursor:u64 = 0
+    for b in f.batches {
+        let stride:u64 = if b.lines { 2 } else { 3 }
+        if b.first != cursor || b.count == 0 || b.count%stride != 0 ||
+            b.count > f.vertices.len()-cursor || (b.lines && !b.depth) { return false }
+        if !b.depth && b.matrix != MatrixOrtho(0.0,f.width.to_f64(),f.height.to_f64(),0.0,-1.0,1.0) {
+            return false
+        }
+        cursor += b.count
+    }
+    cursor == f.vertices.len()
+}
+
+test "malformed draw ranges are rejected before submission" {
+    let f = Frame.new(4,4)
+    f.rectangle(0,0,4,4,WHITE)
+    assert f.valid()
+    f.batches[0].count = std.u64.MAX
+    assert !f.valid()
+    f.batches[0].count = 6
+    f.batches[0].first = 3
+    assert !f.valid()
+}

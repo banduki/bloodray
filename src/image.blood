@@ -1,0 +1,111 @@
+namespace bloodray
+
+@repr(C) @derive(Copy, Eq)
+pub struct Color { r: u8, g: u8, b: u8, a: u8 = 255 }
+
+pub const BLANK: Color = Color { r: 0, g: 0, b: 0, a: 0 }
+pub const BLACK: Color = Color { r: 0, g: 0, b: 0 }
+pub const WHITE: Color = Color { r: 255, g: 255, b: 255 }
+pub const RED: Color = Color { r: 230, g: 41, b: 55 }
+pub const BLUE: Color = Color { r: 0, g: 121, b: 241 }
+pub const GREEN: Color = Color { r: 0, g: 228, b: 48 }
+pub const GOLD: Color = Color { r: 255, g: 203, b: 0 }
+
+priv fn channel(s: u8, d: u8, sw: u32, dw: u32) -> u8 {
+    ((s.to_u32() * sw + d.to_u32() * dw + (sw + dw)/2) / (sw + dw)).to_u8()
+}
+
+pub fn over(src: Color, dst: Color) -> Color {
+    if src.a == 0 { return dst }
+    if src.a == 255 || dst.a == 0 { return src }
+    let sw = src.a.to_u32() * 255
+    let dw = dst.a.to_u32() * (255 - src.a.to_u32())
+    Color {
+        r: channel(src.r, dst.r, sw, dw)
+        g: channel(src.g, dst.g, sw, dw)
+        b: channel(src.b, dst.b, sw, dw)
+        a: ((sw + dw + 127)/255).to_u8()
+    }
+}
+
+pub struct Image {
+    priv w: i32
+    priv h: i32
+    priv data: Vec<Color>
+    priv depth: Vec<f32> = []
+}
+
+pub fn gen_image_color(w: i32, h: i32, c: Color) -> Image {
+    assert w > 0 && h > 0
+    Image { w, h, data: Vec.filled(w.to_u64() * h.to_u64(), c) }
+}
+
+pub fn Image.width(img: Image) -> i32 { img.w }
+pub fn Image.height(img: Image) -> i32 { img.h }
+pub fn Image.pixels(img: Image) -> [Color] { img.data.view_of() }
+
+priv fn inside(img: Image, x: i32, y: i32) -> bool {
+    x >= 0 && y >= 0 && x < img.w && y < img.h
+}
+
+priv fn index_of(img: Image, x: i32, y: i32) -> u64 {
+    y.to_u64() * img.w.to_u64() + x.to_u64()
+}
+
+pub fn Image.get_pixel(img: Image, x: i32, y: i32) -> Color {
+    if !inside(img, x, y) { return BLANK }
+    img.data[index_of(img, x, y)]
+}
+
+pub fn Image.draw_pixel(mut img: Image, x: i32, y: i32, c: Color) {
+    if inside(img, x, y) {
+        let i = index_of(img, x, y)
+        let result = over(c, img.data[i])
+        img.data[i] = result
+    }
+}
+
+pub fn Image.clear_background(mut img: Image, c: Color) {
+    img.depth.clear()
+    for i in 0..img.data.len() { img.data[i] = c }
+}
+
+pub fn Image.draw_texture(mut img: Image, texture: Image, x: i32, y: i32) {
+    let left = bound(x.to_i64(), img.w)
+    let top = bound(y.to_i64(), img.h)
+    let right = bound(x.to_i64() + texture.w.to_i64(), img.w)
+    let bottom = bound(y.to_i64() + texture.h.to_i64(), img.h)
+    for row in top..bottom {
+        for col in left..right {
+            img.draw_pixel(col, row, texture.get_pixel(col - x, row - y))
+        }
+    }
+}
+
+// Uncompressed true-color TGA, top-left origin, eight alpha bits.
+pub fn Image.to_tga(img: Image) -> Vec<u8> {
+    assert img.w <= 65535 && img.h <= 65535
+    let out = Vec.filled<u8>(18, 0)
+    out[2] = 2
+    out[12] = (img.w % 256).to_u8()
+    out[13] = (img.w / 256).to_u8()
+    out[14] = (img.h % 256).to_u8()
+    out[15] = (img.h / 256).to_u8()
+    out[16] = 32
+    out[17] = 40
+    for c in img.data {
+        out.push(c.b)
+        out.push(c.g)
+        out.push(c.r)
+        out.push(c.a)
+    }
+    out
+}
+
+// ImageDraw* replaces RGBA bytes. Canvas drawing composites instead.
+pub fn Image.set_pixel(mut img: Image, x: i32, y: i32, c: Color) {
+    if inside(img,x,y) {
+        let i = index_of(img,x,y)
+        img.data[i] = c
+    }
+}

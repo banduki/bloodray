@@ -1,0 +1,276 @@
+namespace bloodray
+
+pub fn Vector2.zero() -> Vector2 { Vector2 { x: 0.0, y: 0.0 } }
+pub fn Vector2Zero() -> Vector2 { Vector2.zero() }
+
+pub fn Vector2.one() -> Vector2 { Vector2 { x: 1.0, y: 1.0 } }
+pub fn Vector2One() -> Vector2 { Vector2.one() }
+pub fn Vector2Add(a: Vector2, b: Vector2) -> Vector2 { Vector2.add(a, b) }
+
+pub fn Vector2.add_value(a: Vector2, k: f32) -> Vector2 { Vector2 { x: a.x + k, y: a.y + k } }
+pub fn Vector2AddValue(a: Vector2, k: f32) -> Vector2 { Vector2.add_value(a, k) }
+pub fn Vector2Subtract(a: Vector2, b: Vector2) -> Vector2 { Vector2.sub(a, b) }
+
+pub fn Vector2.sub_value(a: Vector2, k: f32) -> Vector2 { Vector2 { x: a.x - k, y: a.y - k } }
+pub fn Vector2SubtractValue(a: Vector2, k: f32) -> Vector2 { Vector2.sub_value(a, k) }
+
+pub fn Vector2.multiply(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: a.x * b.x, y: a.y * b.y } }
+pub fn Vector2Multiply(a: Vector2, b: Vector2) -> Vector2 { Vector2.multiply(a, b) }
+
+pub fn Vector2.divide(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: a.x / b.x, y: a.y / b.y } }
+pub fn Vector2Divide(a: Vector2, b: Vector2) -> Vector2 { Vector2.divide(a, b) }
+pub fn Vector2Scale(a: Vector2, k: f32) -> Vector2 { Vector2.scale(a, k) }
+
+pub fn Vector2.negate(a: Vector2) -> Vector2 { a.scale(-1.0) }
+pub fn Vector2Negate(a: Vector2) -> Vector2 { Vector2.negate(a) }
+
+pub fn Vector2.invert(a: Vector2) -> Vector2 { Vector2 { x: 1.0 / a.x, y: 1.0 / a.y } }
+pub fn Vector2Invert(a: Vector2) -> Vector2 { Vector2.invert(a) }
+pub fn Vector2DotProduct(a: Vector2, b: Vector2) -> f32 { Vector2.dot(a, b) }
+
+pub fn Vector2.length_sqr(a: Vector2) -> f32 { a.dot(a) }
+pub fn Vector2LengthSqr(a: Vector2) -> f32 { Vector2.length_sqr(a) }
+pub fn Vector2Length(a: Vector2) -> f32 { Vector2.length(a) }
+
+pub fn Vector2.normalize(a: Vector2) -> Vector2 {
+    let d = a.length()
+    if d == 0.0 { Vector2.zero() } else { a.scale(1.0/d) }
+}
+pub fn Vector2Normalize(a: Vector2) -> Vector2 { Vector2.normalize(a) }
+
+pub fn Vector2.distance(a: Vector2, b: Vector2) -> f32 { a.sub(b).length() }
+pub fn Vector2Distance(a: Vector2, b: Vector2) -> f32 { Vector2.distance(a, b) }
+
+pub fn Vector2.distance_sqr(a: Vector2, b: Vector2) -> f32 { a.sub(b).length_sqr() }
+pub fn Vector2DistanceSqr(a: Vector2, b: Vector2) -> f32 { Vector2.distance_sqr(a, b) }
+
+pub fn Vector2.lerp(a: Vector2, b: Vector2, k: f32) -> Vector2 { a.add(b.sub(a).scale(k)) }
+pub fn Vector2Lerp(a: Vector2, b: Vector2, k: f32) -> Vector2 { Vector2.lerp(a, b, k) }
+
+pub fn Vector2.move_towards(a: Vector2, b: Vector2, k: f32) -> Vector2 {
+    let d = b.sub(a)
+    let size = d.length()
+    if size == 0.0 || size <= k { b } else { a.add(d.scale(1.0/size).scale(k)) }
+}
+pub fn Vector2MoveTowards(a: Vector2, b: Vector2, k: f32) -> Vector2 { Vector2.move_towards(a, b, k) }
+
+pub fn Vector2.min(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: std.num.min(a.x, b.x), y: std.num.min(a.y, b.y) } }
+pub fn Vector2Min(a: Vector2, b: Vector2) -> Vector2 { Vector2.min(a, b) }
+
+pub fn Vector2.max(a: Vector2, b: Vector2) -> Vector2 { Vector2 { x: std.num.max(a.x, b.x), y: std.num.max(a.y, b.y) } }
+pub fn Vector2Max(a: Vector2, b: Vector2) -> Vector2 { Vector2.max(a, b) }
+
+pub fn Vector2.equals(a: Vector2, b: Vector2) -> bool { FloatEquals(a.x, b.x) && FloatEquals(a.y, b.y) }
+pub fn Vector2Equals(a: Vector2, b: Vector2) -> bool { Vector2.equals(a, b) }
+
+pub fn Vector2.clamp(a: Vector2, b: Vector2, hi: Vector2) -> Vector2 { a.max(b).min(hi) }
+pub fn Vector2Clamp(a: Vector2, b: Vector2, hi: Vector2) -> Vector2 { Vector2.clamp(a, b, hi) }
+
+pub fn Vector2.clamp_value(a: Vector2, low: f32, high: f32) -> Vector2 {
+    let d = a.length()
+    if d == 0.0 { a } else { a.scale(Clamp(d, low, high)/d) }
+}
+pub fn Vector2ClampValue(a: Vector2, low: f32, high: f32) -> Vector2 { Vector2.clamp_value(a, low, high) }
+
+pub fn Vector2.reflect(a: Vector2, b: Vector2) -> Vector2 { a.sub(b.scale(2.0*a.dot(b))) }
+pub fn Vector2Reflect(a: Vector2, b: Vector2) -> Vector2 { Vector2.reflect(a, b) }
+
+pub fn Vector2.refract(a: Vector2, b: Vector2, k: f32) -> Vector2 {
+    let d = a.dot(b)
+    let t = 1.0 - k*k*(1.0-d*d)
+    if t < 0.0 { Vector2.zero() } else { a.scale(k).sub(b.scale(k*d + t.sqrt())) }
+}
+pub fn Vector2Refract(a: Vector2, b: Vector2, k: f32) -> Vector2 { Vector2.refract(a, b, k) }
+
+pub fn Vector2.cross_product(a: Vector2, b: Vector2) -> f32 { a.x*b.y - a.y*b.x }
+pub fn Vector2CrossProduct(a: Vector2, b: Vector2) -> f32 { Vector2.cross_product(a, b) }
+pub fn Vector2Rotate(a: Vector2, k: f32) -> Vector2 { Vector2.rotate(a, k) }
+
+pub fn Vector2.angle(a: Vector2, b: Vector2) -> f32 { a.cross_product(b).atan2(a.dot(b)) }
+pub fn Vector2Angle(a: Vector2, b: Vector2) -> f32 { Vector2.angle(a, b) }
+
+pub fn Vector2.line_angle(a: Vector2, b: Vector2) -> f32 { -(b.y-a.y).atan2(b.x-a.x) }
+pub fn Vector2LineAngle(a: Vector2, b: Vector2) -> f32 { Vector2.line_angle(a, b) }
+
+@repr(C) @derive(Copy, Eq)
+pub struct Vector3 { x: f32, y: f32, z: f32 }
+
+pub fn Vector3.zero() -> Vector3 { Vector3 { x: 0.0, y: 0.0, z: 0.0 } }
+pub fn Vector3Zero() -> Vector3 { Vector3.zero() }
+
+pub fn Vector3.one() -> Vector3 { Vector3 { x: 1.0, y: 1.0, z: 1.0 } }
+pub fn Vector3One() -> Vector3 { Vector3.one() }
+
+pub fn Vector3.add(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z } }
+pub fn Vector3Add(a: Vector3, b: Vector3) -> Vector3 { Vector3.add(a, b) }
+
+pub fn Vector3.add_value(a: Vector3, k: f32) -> Vector3 { Vector3 { x: a.x + k, y: a.y + k, z: a.z + k } }
+pub fn Vector3AddValue(a: Vector3, k: f32) -> Vector3 { Vector3.add_value(a, k) }
+
+pub fn Vector3.sub(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z } }
+pub fn Vector3Subtract(a: Vector3, b: Vector3) -> Vector3 { Vector3.sub(a, b) }
+
+pub fn Vector3.sub_value(a: Vector3, k: f32) -> Vector3 { Vector3 { x: a.x - k, y: a.y - k, z: a.z - k } }
+pub fn Vector3SubtractValue(a: Vector3, k: f32) -> Vector3 { Vector3.sub_value(a, k) }
+
+pub fn Vector3.multiply(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z } }
+pub fn Vector3Multiply(a: Vector3, b: Vector3) -> Vector3 { Vector3.multiply(a, b) }
+
+pub fn Vector3.divide(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.x / b.x, y: a.y / b.y, z: a.z / b.z } }
+pub fn Vector3Divide(a: Vector3, b: Vector3) -> Vector3 { Vector3.divide(a, b) }
+
+pub fn Vector3.scale(a: Vector3, k: f32) -> Vector3 { Vector3 { x: a.x * k, y: a.y * k, z: a.z * k } }
+pub fn Vector3Scale(a: Vector3, k: f32) -> Vector3 { Vector3.scale(a, k) }
+
+pub fn Vector3.negate(a: Vector3) -> Vector3 { a.scale(-1.0) }
+pub fn Vector3Negate(a: Vector3) -> Vector3 { Vector3.negate(a) }
+
+pub fn Vector3.invert(a: Vector3) -> Vector3 { Vector3 { x: 1.0 / a.x, y: 1.0 / a.y, z: 1.0 / a.z } }
+pub fn Vector3Invert(a: Vector3) -> Vector3 { Vector3.invert(a) }
+
+pub fn Vector3.dot(a: Vector3, b: Vector3) -> f32 { a.x*b.x + a.y*b.y + a.z*b.z }
+pub fn Vector3DotProduct(a: Vector3, b: Vector3) -> f32 { Vector3.dot(a, b) }
+
+pub fn Vector3.length_sqr(a: Vector3) -> f32 { a.dot(a) }
+pub fn Vector3LengthSqr(a: Vector3) -> f32 { Vector3.length_sqr(a) }
+
+pub fn Vector3.length(a: Vector3) -> f32 { a.length_sqr().sqrt() }
+pub fn Vector3Length(a: Vector3) -> f32 { Vector3.length(a) }
+
+pub fn Vector3.normalize(a: Vector3) -> Vector3 {
+    let d = a.length()
+    if d == 0.0 { Vector3.zero() } else { a.scale(1.0/d) }
+}
+pub fn Vector3Normalize(a: Vector3) -> Vector3 { Vector3.normalize(a) }
+
+pub fn Vector3.distance(a: Vector3, b: Vector3) -> f32 { a.sub(b).length() }
+pub fn Vector3Distance(a: Vector3, b: Vector3) -> f32 { Vector3.distance(a, b) }
+
+pub fn Vector3.distance_sqr(a: Vector3, b: Vector3) -> f32 { a.sub(b).length_sqr() }
+pub fn Vector3DistanceSqr(a: Vector3, b: Vector3) -> f32 { Vector3.distance_sqr(a, b) }
+
+pub fn Vector3.lerp(a: Vector3, b: Vector3, k: f32) -> Vector3 { a.add(b.sub(a).scale(k)) }
+pub fn Vector3Lerp(a: Vector3, b: Vector3, k: f32) -> Vector3 { Vector3.lerp(a, b, k) }
+
+pub fn Vector3.move_towards(a: Vector3, b: Vector3, k: f32) -> Vector3 {
+    let d = b.sub(a)
+    let size = d.length()
+    if size == 0.0 || size <= k { b } else { a.add(d.scale(1.0/size).scale(k)) }
+}
+pub fn Vector3MoveTowards(a: Vector3, b: Vector3, k: f32) -> Vector3 { Vector3.move_towards(a, b, k) }
+
+pub fn Vector3.min(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: std.num.min(a.x, b.x), y: std.num.min(a.y, b.y), z: std.num.min(a.z, b.z) } }
+pub fn Vector3Min(a: Vector3, b: Vector3) -> Vector3 { Vector3.min(a, b) }
+
+pub fn Vector3.max(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: std.num.max(a.x, b.x), y: std.num.max(a.y, b.y), z: std.num.max(a.z, b.z) } }
+pub fn Vector3Max(a: Vector3, b: Vector3) -> Vector3 { Vector3.max(a, b) }
+
+pub fn Vector3.equals(a: Vector3, b: Vector3) -> bool { FloatEquals(a.x, b.x) && FloatEquals(a.y, b.y) && FloatEquals(a.z, b.z) }
+pub fn Vector3Equals(a: Vector3, b: Vector3) -> bool { Vector3.equals(a, b) }
+
+pub fn Vector3.clamp(a: Vector3, b: Vector3, hi: Vector3) -> Vector3 { a.max(b).min(hi) }
+pub fn Vector3Clamp(a: Vector3, b: Vector3, hi: Vector3) -> Vector3 { Vector3.clamp(a, b, hi) }
+
+pub fn Vector3.clamp_value(a: Vector3, low: f32, high: f32) -> Vector3 {
+    let d = a.length()
+    if d == 0.0 { a } else { a.scale(Clamp(d, low, high)/d) }
+}
+pub fn Vector3ClampValue(a: Vector3, low: f32, high: f32) -> Vector3 { Vector3.clamp_value(a, low, high) }
+
+pub fn Vector3.reflect(a: Vector3, b: Vector3) -> Vector3 { a.sub(b.scale(2.0*a.dot(b))) }
+pub fn Vector3Reflect(a: Vector3, b: Vector3) -> Vector3 { Vector3.reflect(a, b) }
+
+pub fn Vector3.refract(a: Vector3, b: Vector3, k: f32) -> Vector3 {
+    let d = a.dot(b)
+    let t = 1.0 - k*k*(1.0-d*d)
+    if t < 0.0 { Vector3.zero() } else { a.scale(k).sub(b.scale(k*d + t.sqrt())) }
+}
+pub fn Vector3Refract(a: Vector3, b: Vector3, k: f32) -> Vector3 { Vector3.refract(a, b, k) }
+
+pub fn Vector3.cross_product(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.y*b.z - a.z*b.y, y: a.z*b.x - a.x*b.z, z: a.x*b.y - a.y*b.x } }
+pub fn Vector3CrossProduct(a: Vector3, b: Vector3) -> Vector3 { Vector3.cross_product(a, b) }
+
+pub fn Vector3.angle(a: Vector3, b: Vector3) -> f32 { a.cross_product(b).length().atan2(a.dot(b)) }
+pub fn Vector3Angle(a: Vector3, b: Vector3) -> f32 { Vector3.angle(a, b) }
+
+pub fn Vector3.project(a: Vector3, b: Vector3) -> Vector3 { b.scale(a.dot(b)/b.length_sqr()) }
+pub fn Vector3Project(a: Vector3, b: Vector3) -> Vector3 { Vector3.project(a, b) }
+
+pub fn Vector3.reject(a: Vector3, b: Vector3) -> Vector3 { a.sub(a.project(b)) }
+pub fn Vector3Reject(a: Vector3, b: Vector3) -> Vector3 { Vector3.reject(a, b) }
+
+@repr(C) @derive(Copy, Eq)
+pub struct Vector4 { x: f32, y: f32, z: f32, w: f32 }
+
+pub fn Vector4.zero() -> Vector4 { Vector4 { x: 0.0, y: 0.0, z: 0.0, w: 0.0 } }
+pub fn Vector4Zero() -> Vector4 { Vector4.zero() }
+
+pub fn Vector4.one() -> Vector4 { Vector4 { x: 1.0, y: 1.0, z: 1.0, w: 1.0 } }
+pub fn Vector4One() -> Vector4 { Vector4.one() }
+
+pub fn Vector4.add(a: Vector4, b: Vector4) -> Vector4 { Vector4 { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z, w: a.w + b.w } }
+pub fn Vector4Add(a: Vector4, b: Vector4) -> Vector4 { Vector4.add(a, b) }
+
+pub fn Vector4.add_value(a: Vector4, k: f32) -> Vector4 { Vector4 { x: a.x + k, y: a.y + k, z: a.z + k, w: a.w + k } }
+pub fn Vector4AddValue(a: Vector4, k: f32) -> Vector4 { Vector4.add_value(a, k) }
+
+pub fn Vector4.sub(a: Vector4, b: Vector4) -> Vector4 { Vector4 { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z, w: a.w - b.w } }
+pub fn Vector4Subtract(a: Vector4, b: Vector4) -> Vector4 { Vector4.sub(a, b) }
+
+pub fn Vector4.sub_value(a: Vector4, k: f32) -> Vector4 { Vector4 { x: a.x - k, y: a.y - k, z: a.z - k, w: a.w - k } }
+pub fn Vector4SubtractValue(a: Vector4, k: f32) -> Vector4 { Vector4.sub_value(a, k) }
+
+pub fn Vector4.multiply(a: Vector4, b: Vector4) -> Vector4 { Vector4 { x: a.x * b.x, y: a.y * b.y, z: a.z * b.z, w: a.w * b.w } }
+pub fn Vector4Multiply(a: Vector4, b: Vector4) -> Vector4 { Vector4.multiply(a, b) }
+
+pub fn Vector4.divide(a: Vector4, b: Vector4) -> Vector4 { Vector4 { x: a.x / b.x, y: a.y / b.y, z: a.z / b.z, w: a.w / b.w } }
+pub fn Vector4Divide(a: Vector4, b: Vector4) -> Vector4 { Vector4.divide(a, b) }
+
+pub fn Vector4.scale(a: Vector4, k: f32) -> Vector4 { Vector4 { x: a.x * k, y: a.y * k, z: a.z * k, w: a.w * k } }
+pub fn Vector4Scale(a: Vector4, k: f32) -> Vector4 { Vector4.scale(a, k) }
+
+pub fn Vector4.negate(a: Vector4) -> Vector4 { a.scale(-1.0) }
+pub fn Vector4Negate(a: Vector4) -> Vector4 { Vector4.negate(a) }
+
+pub fn Vector4.invert(a: Vector4) -> Vector4 { Vector4 { x: 1.0 / a.x, y: 1.0 / a.y, z: 1.0 / a.z, w: 1.0 / a.w } }
+pub fn Vector4Invert(a: Vector4) -> Vector4 { Vector4.invert(a) }
+
+pub fn Vector4.dot(a: Vector4, b: Vector4) -> f32 { a.x*b.x + a.y*b.y + a.z*b.z + a.w*b.w }
+pub fn Vector4DotProduct(a: Vector4, b: Vector4) -> f32 { Vector4.dot(a, b) }
+
+pub fn Vector4.length_sqr(a: Vector4) -> f32 { a.dot(a) }
+pub fn Vector4LengthSqr(a: Vector4) -> f32 { Vector4.length_sqr(a) }
+
+pub fn Vector4.length(a: Vector4) -> f32 { a.length_sqr().sqrt() }
+pub fn Vector4Length(a: Vector4) -> f32 { Vector4.length(a) }
+
+pub fn Vector4.normalize(a: Vector4) -> Vector4 {
+    let d = a.length()
+    if d == 0.0 { Vector4.zero() } else { a.scale(1.0/d) }
+}
+pub fn Vector4Normalize(a: Vector4) -> Vector4 { Vector4.normalize(a) }
+
+pub fn Vector4.distance(a: Vector4, b: Vector4) -> f32 { a.sub(b).length() }
+pub fn Vector4Distance(a: Vector4, b: Vector4) -> f32 { Vector4.distance(a, b) }
+
+pub fn Vector4.distance_sqr(a: Vector4, b: Vector4) -> f32 { a.sub(b).length_sqr() }
+pub fn Vector4DistanceSqr(a: Vector4, b: Vector4) -> f32 { Vector4.distance_sqr(a, b) }
+
+pub fn Vector4.lerp(a: Vector4, b: Vector4, k: f32) -> Vector4 { a.add(b.sub(a).scale(k)) }
+pub fn Vector4Lerp(a: Vector4, b: Vector4, k: f32) -> Vector4 { Vector4.lerp(a, b, k) }
+
+pub fn Vector4.move_towards(a: Vector4, b: Vector4, k: f32) -> Vector4 {
+    let d = b.sub(a)
+    let size = d.length()
+    if size == 0.0 || size <= k { b } else { a.add(d.scale(1.0/size).scale(k)) }
+}
+pub fn Vector4MoveTowards(a: Vector4, b: Vector4, k: f32) -> Vector4 { Vector4.move_towards(a, b, k) }
+
+pub fn Vector4.min(a: Vector4, b: Vector4) -> Vector4 { Vector4 { x: std.num.min(a.x, b.x), y: std.num.min(a.y, b.y), z: std.num.min(a.z, b.z), w: std.num.min(a.w, b.w) } }
+pub fn Vector4Min(a: Vector4, b: Vector4) -> Vector4 { Vector4.min(a, b) }
+
+pub fn Vector4.max(a: Vector4, b: Vector4) -> Vector4 { Vector4 { x: std.num.max(a.x, b.x), y: std.num.max(a.y, b.y), z: std.num.max(a.z, b.z), w: std.num.max(a.w, b.w) } }
+pub fn Vector4Max(a: Vector4, b: Vector4) -> Vector4 { Vector4.max(a, b) }
+
+pub fn Vector4.equals(a: Vector4, b: Vector4) -> bool { FloatEquals(a.x, b.x) && FloatEquals(a.y, b.y) && FloatEquals(a.z, b.z) && FloatEquals(a.w, b.w) }
+pub fn Vector4Equals(a: Vector4, b: Vector4) -> bool { Vector4.equals(a, b) }

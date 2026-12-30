@@ -1,0 +1,19 @@
+namespace portable
+
+// Does not require a desktop, filesystem, clock or platform window service.
+pub fn main() -> u8 {
+    let img = scenes.sunset()
+    if img.get_pixel(320,178) != bloodray.GOLD { return 1 }
+    let context = bloodray.Context.new(move img)
+    provide { bloodray.Target(context) } {
+        bloodray.DrawPixel(1,1,bloodray.WHITE)
+    }
+    let result = context.snapshot()
+    bloodray.Context.close(move context)
+    if result.get_pixel(1,1) != bloodray.WHITE { return 2 }
+    let eye = bloodray.Vector3 { x: 0.0, y: 0.0, z: 2.0 }
+    let camera = bloodray.Camera3D { position: eye, target: bloodray.Vector3Zero() }
+    let point = bloodray.GetWorldToScreenEx(camera.target,camera,640,400)
+    if point.x != 320.0 || point.y != 200.0 { return 3 }
+    0
+}

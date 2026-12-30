@@ -1,0 +1,76 @@
+namespace reference
+
+@repr(C) @derive(Copy)
+struct Image { data: u64, width: i32, height: i32, mipmaps: i32, format: i32 }
+
+extern service Raster {
+    fn create(w: i32, h: i32, move c: Color) -> Image = "GenImageColor"
+    fn clear(mut img: Image, move c: Color) = "ImageClearBackground"
+    fn pixel(mut img: Image, x: i32, y: i32, move c: Color) = "ImageDrawPixel"
+    fn line(mut img: Image, x: i32, y: i32, x2: i32, y2: i32, move c: Color) = "ImageDrawLine"
+    fn rect(mut img: Image, x: i32, y: i32, w: i32, h: i32, move c: Color) = "ImageDrawRectangle"
+    fn circle(mut img: Image, x: i32, y: i32, r: i32, move c: Color) = "ImageDrawCircle"
+    fn sample(move img: Image, x: i32, y: i32) -> Color = "GetImageColor"
+    fn unload(move img: Image) = "UnloadImage"
+}
+
+fn image_cases() needs { Raster, std.sys.Stdio } fails { std.sys.IoError } {
+    let black = Color { r: 0, g: 0, b: 0, a: 255 }
+    let red = Color { r: 230, g: 41, b: 55, a: 255 }
+    let green = Color { r: 0, g: 228, b: 48, a: 255 }
+    let blue = Color { r: 0, g: 121, b: 241, a: 255 }
+    let img = Raster.create(16,12,black)
+    defer Raster.unload(img)
+    for kind in 0..4 {
+        Raster.clear(mut img,black)
+        let name = "ImageDrawCircle"
+        let op = "ImageDrawCircle(mut img, 8, 6, 5, RED)"
+        if kind == 0 { Raster.circle(mut img,8,6,5,red) }
+        if kind == 1 {
+            name = "ImageDrawLine"
+            op = "ImageDrawLine(mut img, 1, 2, 13, 8, BLUE)"
+            Raster.line(mut img,1,2,13,8,blue)
+        }
+        if kind == 2 {
+            name = "ImageDrawRectangle"
+            op = "ImageDrawRectangle(mut img, -2, 4, 12, 6, GREEN)"
+            Raster.rect(mut img,-2,4,12,6,green)
+        }
+        if kind == 3 {
+            name = "ImageDrawPixel"
+            op = "ImageDrawPixel(mut img, 3, 7, Color { r: 255, g: 0, b: 0, a: 128 })"
+            Raster.pixel(mut img,3,7,Color { r: 255, g: 0, b: 0, a: 128 })
+        }
+        emit("test \"raylib 6.2 ${name}\" {\n    let img = GenImageColor(16,12,BLACK)\n    ${op}\n")?
+        for y in 0i32..12 {
+            emit("    assert_pixel_row(img, ${y}, [")?
+            for x in 0i32..16 {
+                let pixel = Raster.sample(img,x,y)
+                let value = (pixel.r.to_u32()<<24) | (pixel.g.to_u32()<<16) | (pixel.b.to_u32()<<8) | pixel.a.to_u32()
+                emit("${value},")?
+            }
+            emit("])\n")?
+        }
+        emit("}\n\n")?
+    }
+}
+
+fn spans() needs { Raster, std.sys.Stdio } fails { std.sys.IoError } {
+    let black = Color { r: 0, g: 0, b: 0, a: 255 }
+    let red = Color { r: 230, g: 41, b: 55, a: 255 }
+    let img = Raster.create(64,64,black)
+    defer Raster.unload(img)
+    for r in 0i32..25 {
+        Raster.clear(mut img,black)
+        Raster.circle(mut img,32,32,r,red)
+        emit("    assert_circle_spans(${r}, [")?
+        for dy in 0i32..r+1 {
+            let span: i32 = -1
+            for dx in 0i32..r+1 {
+                if Raster.sample(img,32+dx,32+dy).r > 0 { span = dx }
+            }
+            emit("${span},")?
+        }
+        emit("])\n")?
+    }
+}

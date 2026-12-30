@@ -1,0 +1,86 @@
+namespace bloodray
+
+// Typed stage expressions. The fixed interface uses object coordinates,
+// linear float colors and one height value per instance.
+pub struct VertexShader { scale: f32 = 1.0, lift: f32 = 0.0, ops:Vec<ScalarOp> = [] }
+pub struct FragmentShader { pattern:Option<Image> = .None, tint: Color = WHITE, ops:Vec<ColorOp> = [] }
+pub struct ComputeShader { base: f32 = 0.22, amplitude: f32 = 0.5, peak: f32 = 3.4, ops:Vec<ScalarOp> = [] }
+pub struct Program {
+    vertex: VertexShader = VertexShader {}
+    fragment: FragmentShader = FragmentShader {}
+    compute: ComputeShader = ComputeShader {}
+}
+pub fn VertexShader.run(s: VertexShader,p: Vector4) -> Vector4 {
+    let y = p.y*s.scale+s.lift
+    for op in s.ops { y = op.run(y) }
+    Vector4 { y,..p }
+}
+pub fn FragmentShader.run(s: FragmentShader,c: Color) -> Color {
+    let out = ColorTint(c,s.tint)
+    for op in s.ops { out = op.run(out) }
+    out
+}
+pub fn FragmentShader.sample(s:FragmentShader,c:Color,x:u64,y:u64) -> Color {
+    let shaded = s.run(c)
+    if s.pattern is .Some(img) {
+        let texel = img.get_pixel((x%img.width().to_u64()).to_i32(),(y%img.height().to_u64()).to_i32())
+        return ColorTint(shaded,texel)
+    }
+    shaded
+}
+pub fn ComputeShader.run(s: ComputeShader,x: f32,z: f32) -> f32 {
+    let wave = (x*0.84+z*0.44).cos()
+    let h = s.base+s.amplitude*(wave+1.0)+s.peak*Clamp(1.0-(x*x+z*z).sqrt()/5.5,0.0,1.0)
+    for op in s.ops { h = op.run(h) }
+    h
+}
+
+// Each instruction consumes the previous result. This keeps data flow
+// acyclic and makes stage input types explicit without accepting raw MSL.
+@derive(Copy)
+pub enum ScalarOp {
+    Add { value:f32 }, Multiply { value:f32 }, Cos, Saturate,
+    SelectLess { threshold:f32, low:f32, high:f32 }
+}
+@derive(Copy)
+pub enum ColorOp { Tint { color:Color }, Invert, SwapRedBlue }
+pub fn ScalarOp.valid(op:ScalarOp) -> bool {
+    match op {
+        .Add { value } => value.is_finite(),
+        .Multiply { value } => value.is_finite(),
+        .SelectLess { threshold,low,high } => threshold.is_finite() && low.is_finite() && high.is_finite(),
+        _ => true
+    }
+}
+pub fn ScalarOp.run(op:ScalarOp,x:f32) -> f32 {
+    match op {
+        .Add { value } => x+value,
+        .Multiply { value } => x*value,
+        .Cos => x.cos(),
+        .Saturate => Clamp(x,0.0,1.0),
+        .SelectLess { threshold,low,high } => if x < threshold { low } else { high }
+    }
+}
+pub fn ColorOp.run(op:ColorOp,c:Color) -> Color {
+    match op {
+        .Tint { color } => ColorTint(c,color),
+        .Invert => Color { r:255-c.r,g:255-c.g,b:255-c.b,a:c.a },
+        .SwapRedBlue => Color { r:c.b,b:c.r,..c }
+    }
+}
+pub fn Program.valid(p:Program) -> bool {
+    if !p.vertex.lift.is_finite() || !p.vertex.scale.is_finite() ||
+        !p.compute.base.is_finite() || !p.compute.peak.is_finite() || !p.compute.amplitude.is_finite() { return false }
+    for op in p.vertex.ops { if !op.valid() { return false } }
+    for op in p.compute.ops { if !op.valid() { return false } }
+    p.vertex.ops.len() <= 128 && p.fragment.ops.len() <= 128 && p.compute.ops.len() <= 128
+}
+
+test "shader interpreter preserves instruction order" {
+    let v = VertexShader { ops:[.Add { value:2.0 },.Multiply { value:3.0 }] }
+    assert v.run(Vector4 { x:0.0,y:1.0,z:0.0,w:1.0 }).y == 9.0
+    let f = FragmentShader { ops:[.SwapRedBlue,.Invert] }
+    assert f.run(GOLD) == Color { r:255,g:52,b:0 }
+    let p = Program { vertex:VertexShader { scale:f32.from_bits(0x7f800000) } }
+    assert !p.valid()
+}

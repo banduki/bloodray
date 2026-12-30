@@ -1,0 +1,116 @@
+namespace bloodray
+
+@derive(Copy, Eq)
+pub struct Ray { position: Vector3, direction: Vector3 }
+@derive(Copy, Eq)
+pub struct BoundingBox { min: Vector3, max: Vector3 }
+@derive(Copy, Eq)
+pub struct RayCollision {
+    hit: bool = false
+    distance: f32 = 0.0
+    point: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+    normal: Vector3 = Vector3 { x: 0.0, y: 0.0, z: 0.0 }
+}
+
+pub fn Ray.at(ray: Ray, t: f32) -> Vector3 { ray.position.add(ray.direction.scale(t)) }
+
+pub fn GetScreenToWorldRayEx(p: Vector2, camera: Camera3D, width: i32, height: i32) -> Ray {
+    let w = width.to_f32()
+    let h = height.to_f32()
+    let projection = GetCameraProjectionMatrix(camera,w/h)
+    let m = GetCameraViewMatrix(camera)
+    let near = Vector3 { x: p.x*2.0/w-1.0, y: 1.0-p.y*2.0/h, z: -1.0 }
+    let start = Vector3Unproject(near,projection,m)
+    let finish = Vector3Unproject(Vector3 { z: 1.0, ..near },projection,m)
+    let origin = if camera.projection == CAMERA_ORTHOGRAPHIC { start } else { camera.position }
+    Ray { position: origin, direction: finish.sub(start).normalize() }
+}
+pub fn GetScreenToWorldRay(p: Vector2, camera: Camera3D) -> Ray needs { WindowHost } {
+    GetScreenToWorldRayEx(p,camera,GetScreenWidth(),GetScreenHeight())
+}
+pub fn GetWorldToScreen(p: Vector3, camera: Camera3D) -> Vector2 needs { WindowHost } {
+    GetWorldToScreenEx(p,camera,GetScreenWidth(),GetScreenHeight())
+}
+
+pub fn CheckCollisionBoxes(a: BoundingBox, b: BoundingBox) -> bool {
+    a.min.x <= b.max.x && a.max.x >= b.min.x &&
+    a.min.y <= b.max.y && a.max.y >= b.min.y &&
+    a.min.z <= b.max.z && a.max.z >= b.min.z
+}
+pub fn CheckCollisionSpheres(a: Vector3, r: f32, b: Vector3, s: f32) -> bool {
+    a.distance_sqr(b) <= (r+s)*(r+s)
+}
+pub fn CheckCollisionBoxSphere(bounds: BoundingBox, center: Vector3, r: f32) -> bool {
+    let closest = center.clamp(bounds.min,bounds.max)
+    center.distance_sqr(closest) <= r*r
+}
+
+pub fn GetRayCollisionSphere(ray: Ray, center: Vector3, radius: f32) -> RayCollision {
+    let offset = center.sub(ray.position)
+    let along = offset.dot(ray.direction)
+    let d = radius*radius-offset.length_sqr()
+    let disc = d+along*along
+    if disc < 0.0 { return RayCollision {} }
+    let distance = if d > 0.0 { along+disc.sqrt() } else { along-disc.sqrt() }
+    if distance < 0.0 { return RayCollision {} }
+    let point = ray.at(distance)
+    let outward = point.sub(center).normalize()
+    RayCollision { hit: true, distance, point, normal: if d > 0.0 { outward.negate() } else { outward } }
+}
+
+// Clip the ray against each pair of parallel faces. A ray parallel to a
+// face can intersect only if the origin already lies in that slab.
+pub fn GetRayCollisionBox(ray: Ray, bounds: BoundingBox) -> RayCollision {
+    let origin = Vector3ToFloatV(ray.position)
+    let dir = Vector3ToFloatV(ray.direction)
+    let low = Vector3ToFloatV(bounds.min)
+    let high = Vector3ToFloatV(bounds.max)
+    let first: f32 = -3.4028234e38
+    let last: f32 = 3.4028234e38
+    let entering = Vector3Zero()
+    let leaving = Vector3Zero()
+    if ray.direction.length_sqr() == 0.0 { return RayCollision {} }
+    for i in 0..3 {
+        if dir[i] == 0.0 {
+            if origin[i] < low[i] || origin[i] > high[i] { return RayCollision {} }
+            continue
+        }
+        let a = (low[i]-origin[i])/dir[i]
+        let b = (high[i]-origin[i])/dir[i]
+        let front = std.num.min(a,b)
+        let back = std.num.max(a,b)
+        let sign: f32 = if dir[i] > 0.0 { -1.0 } else { 1.0 }
+        let normal = Vector3 {
+            x: if i == 0 { sign } else { 0.0 }
+            y: if i == 1 { sign } else { 0.0 }
+            z: if i == 2 { sign } else { 0.0 }
+        }
+        if front > first { first = front; entering = normal }
+        if back < last { last = back; leaving = normal }
+        if last < first || last < 0.0 { return RayCollision {} }
+    }
+    let distance = if first >= 0.0 { first } else { last }
+    let normal = if first >= 0.0 { entering } else { leaving }
+    RayCollision { hit: true, distance, normal, point: ray.at(distance) }
+}
+
+pub fn GetRayCollisionTriangle(ray: Ray, a: Vector3, b: Vector3, c: Vector3) -> RayCollision {
+    let u = b.sub(a)
+    let v = c.sub(a)
+    let p = ray.direction.cross_product(v)
+    let det = u.dot(p)
+    if det.abs() < 0.000001 { return RayCollision {} }
+    let diff = ray.position.sub(a)
+    let s = diff.dot(p)/det
+    if s < 0.0 || s > 1.0 { return RayCollision {} }
+    let q = diff.cross_product(u)
+    let t = ray.direction.dot(q)/det
+    if t < 0.0 || t+s > 1.0 { return RayCollision {} }
+    let distance = v.dot(q)/det
+    if distance <= 0.000001 { return RayCollision {} }
+    RayCollision { hit: true, distance, point: ray.at(distance), normal: u.cross_product(v).normalize() }
+}
+pub fn GetRayCollisionQuad(ray: Ray, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> RayCollision {
+    let first = GetRayCollisionTriangle(ray,a,b,c)
+    if first.hit { first } else { GetRayCollisionTriangle(ray,a,c,d) }
+}

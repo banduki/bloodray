@@ -1,0 +1,4 @@
+Package {
+    name: "scenes"
+    deps: [Dep { name: "bloodray", caps: [] }]
+}

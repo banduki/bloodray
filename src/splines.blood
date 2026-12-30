@@ -1,0 +1,86 @@
+namespace bloodray
+
+pub fn DrawSplineSegmentLinear(a: Vector2, b: Vector2, w: f32, color: Color) needs { Drawing } {
+    DrawLineEx(a,b,w,color)
+}
+pub fn DrawSplineLinear(points: [Vector2], w: f32, color: Color) needs { Drawing } {
+    let i: u64 = 0
+    while i+2 <= points.len() {
+        DrawSplineSegmentLinear(points[i+0],points[i+1],w,color)
+        i += 1
+    }
+}
+
+pub fn DrawSplineSegmentBasis(a: Vector2, b: Vector2, c: Vector2, d: Vector2, w: f32, color: Color) needs { Drawing } {
+    let previous = GetSplinePointBasis(a,b,c,d,0.0)
+    for i in 1..25 {
+        let next = GetSplinePointBasis(a,b,c,d,i.to_f32()/24.0)
+        DrawLineEx(previous,next,w,color)
+        previous = next
+    }
+}
+pub fn DrawSplineBasis(points: [Vector2], w: f32, color: Color) needs { Drawing } {
+    let i: u64 = 0
+    while i+4 <= points.len() {
+        DrawSplineSegmentBasis(points[i+0],points[i+1],points[i+2],points[i+3],w,color)
+        i += 1
+    }
+}
+
+pub fn DrawSplineSegmentCatmullRom(a: Vector2, b: Vector2, c: Vector2, d: Vector2, w: f32, color: Color) needs { Drawing } {
+    let previous = GetSplinePointCatmullRom(a,b,c,d,0.0)
+    for i in 1..25 {
+        let next = GetSplinePointCatmullRom(a,b,c,d,i.to_f32()/24.0)
+        DrawLineEx(previous,next,w,color)
+        previous = next
+    }
+}
+pub fn DrawSplineCatmullRom(points: [Vector2], w: f32, color: Color) needs { Drawing } {
+    let i: u64 = 0
+    while i+4 <= points.len() {
+        DrawSplineSegmentCatmullRom(points[i+0],points[i+1],points[i+2],points[i+3],w,color)
+        i += 1
+    }
+}
+
+pub fn DrawSplineSegmentBezierQuadratic(a: Vector2, b: Vector2, c: Vector2, w: f32, color: Color) needs { Drawing } {
+    let previous = GetSplinePointBezierQuadratic(a,b,c,0.0)
+    for i in 1..25 {
+        let next = GetSplinePointBezierQuadratic(a,b,c,i.to_f32()/24.0)
+        DrawLineEx(previous,next,w,color)
+        previous = next
+    }
+}
+pub fn DrawSplineBezierQuadratic(points: [Vector2], w: f32, color: Color) needs { Drawing } {
+    let i: u64 = 0
+    while i+3 <= points.len() {
+        DrawSplineSegmentBezierQuadratic(points[i+0],points[i+1],points[i+2],w,color)
+        i += 2
+    }
+}
+
+pub fn DrawSplineSegmentBezierCubic(a: Vector2, b: Vector2, c: Vector2, d: Vector2, w: f32, color: Color) needs { Drawing } {
+    let previous = GetSplinePointBezierCubic(a,b,c,d,0.0)
+    for i in 1..25 {
+        let next = GetSplinePointBezierCubic(a,b,c,d,i.to_f32()/24.0)
+        DrawLineEx(previous,next,w,color)
+        previous = next
+    }
+}
+pub fn DrawSplineBezierCubic(points: [Vector2], w: f32, color: Color) needs { Drawing } {
+    let i: u64 = 0
+    while i+4 <= points.len() {
+        DrawSplineSegmentBezierCubic(points[i+0],points[i+1],points[i+2],points[i+3],w,color)
+        i += 3
+    }
+}
+
+pub fn DrawLineBezier(a: Vector2, b: Vector2, w: f32, color: Color) needs { Drawing } {
+    let prev = a
+    for i in 1..25 {
+        let t = i.to_f32()/24.0
+        let next = Vector2 { x: Lerp(a.x,b.x,t), y: Lerp(a.y,b.y,t*t*(3.0-2.0*t)) }
+        DrawLineEx(prev,next,w,color)
+        prev = next
+    }
+}

@@ -1,0 +1,53 @@
+namespace coverage
+
+// The presence of a name and a sample does not establish behavioral parity.
+priv fn collect(dir: str, mut sources: Map<str,str>, mut fixtures: Set<str>)
+    needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    for entry in std.sys.Fs.list(dir)? {
+        if !entry.name.ends_with(".blood") { continue }
+        let path = std.path.join(dir,entry.name)
+        let source = std.sys.Fs.read_text(path)?
+        for line in source.lines() {
+            if line.starts_with("pub fn ") {
+                let name = line.split("(")[0].split(" ")[2]
+                if !sources.contains(name) { sources.insert(name.clone(),path.clone()) }
+            }
+            if line.starts_with("test \"raylib 6.2 ") {
+                let name = line.split("\"")[1].split(" ")[2]
+                assert fixtures.insert(name.clone())
+            }
+        }
+    }
+}
+
+pub fn main() fails { std.sys.IoError, std.Malformed } {
+    provide { std.sys.Host } {
+        let api = std.sys.Fs.read_text("compat/api.tsv")?
+        let sources = Map.new<str,str>()
+        let sampled = Set.new<str>()
+        collect("src",mut sources,mut sampled)?
+        collect("platforms/macos/src",mut sources,mut sampled)?
+        let seen = Set.new<str>()
+        let shared: u64 = 0
+        let mac: u64 = 0
+        let report = "function\tfile\tmacos-arm64\twindows\tlinux\tios\tandroid\tweb\n"
+        for line in api.lines() {
+            if line.is_empty() || line.starts_with("header\t") { continue }
+            let row = line.split("\t")
+            assert row.len() == 4
+            let name = row[2]
+            assert seen.insert(name.clone())
+            let file = sources.lookup(name).unwrap_or("-")
+            if file.starts_with("src/") { shared += 1 }
+            else if file != "-" { mac += 1 }
+            let evidence = if sampled.contains(name) { "fixture" } else { "untested" }
+            report.push("${name}\t${file}\t${evidence}\tuntested\tuntested\tuntested\tuntested\tuntested\n")
+        }
+        assert seen.len() == 940
+        for name in sampled.items_view() { assert seen.contains(name) && sources.contains(name) }
+        std.sys.write_text("compat/coverage.tsv", report)?
+        let count = sampled.len()
+        let total = shared+mac
+        std.sys.Stdio.write_out("${total}/940 named functions (${shared} shared, ${mac} macOS), ${count} with fixtures. Run blood test to verify.\n")?
+    }
+}

@@ -1,0 +1,9 @@
+.DS_Store
+/sunset.tga
+/city.tga
+/tools/reference/*.bin
+/tools/reference/*.bgra
+/metal-*.tga
+/*-diff.tga
+/*-native.tga
+/*-metal.tga

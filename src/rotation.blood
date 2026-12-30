@@ -1,0 +1,165 @@
+namespace bloodray
+
+
+pub fn Vector3ToFloatV(v: Vector3) -> [f32; 3] { [v.x, v.y, v.z] }
+pub fn Vector3Perpendicular(v: Vector3) -> Vector3 {
+    let x = v.x.abs()
+    let y = v.y.abs()
+    let z = v.z.abs()
+    if x <= y && x <= z { Vector3 { x: 0.0, y: v.z, z: -v.y } }
+    else if y <= z { Vector3 { x: -v.z, y: 0.0, z: v.x } }
+    else { Vector3 { x: v.y, y: -v.x, z: 0.0 } }
+}
+pub fn Vector3OrthoNormalize(mut a: Vector3, mut b: Vector3) {
+    let x = a.normalize()
+    let z = x.cross_product(b).normalize()
+    a = x
+    b = z.cross_product(x)
+}
+pub fn Vector3RotateByAxisAngle(v: Vector3, axis: Vector3, angle: f32) -> Vector3 {
+    let n = axis.normalize()
+    let cross = n.cross_product(v)
+    v.add(cross.scale(angle.sin())).add(n.cross_product(cross).scale(1.0-angle.cos()))
+}
+pub fn Vector3RotateByQuaternion(v: Vector3, q: Vector4) -> Vector3 {
+    let axis = Vector3 { x: q.x, y: q.y, z: q.z }
+    v.scale(q.w*q.w-axis.dot(axis)).add(axis.scale(2.0*axis.dot(v))).add(axis.cross_product(v).scale(2.0*q.w))
+}
+pub fn Vector3Barycenter(p: Vector3, a: Vector3, b: Vector3, c: Vector3) -> Vector3 {
+    let ab = b.sub(a)
+    let ac = c.sub(a)
+    let ap = p.sub(a)
+    let xx = ab.dot(ab)
+    let xy = ab.dot(ac)
+    let yy = ac.dot(ac)
+    let det = xx*yy-xy*xy
+    let y = (yy*ap.dot(ab)-xy*ap.dot(ac))/det
+    let z = (xx*ap.dot(ac)-xy*ap.dot(ab))/det
+    Vector3 { x: 1.0-y-z, y, z }
+}
+priv fn hermite(t: f32) -> Vector4 {
+    let t2 = t*t
+    let t3 = t2*t
+    Vector4 { x: 2.0*t3-3.0*t2+1.0, y: t3-2.0*t2+t, z: 3.0*t2-2.0*t3, w: t3-t2 }
+}
+pub fn Vector3CubicHermite(a: Vector3, ta: Vector3, b: Vector3, tb: Vector3, t: f32) -> Vector3 {
+    let h = hermite(t)
+    a.scale(h.x).add(ta.scale(h.y)).add(b.scale(h.z)).add(tb.scale(h.w))
+}
+
+pub fn QuaternionIdentity() -> Vector4 { Vector4 { x: 0.0, y: 0.0, z: 0.0, w: 1.0 } }
+pub fn QuaternionAdd(a: Vector4, b: Vector4) -> Vector4 { a.add(b) }
+pub fn QuaternionAddValue(a: Vector4, b: f32) -> Vector4 { a.add_value(b) }
+pub fn QuaternionSubtract(a: Vector4, b: Vector4) -> Vector4 { a.sub(b) }
+pub fn QuaternionSubtractValue(a: Vector4, b: f32) -> Vector4 { a.sub_value(b) }
+pub fn QuaternionScale(a: Vector4, b: f32) -> Vector4 { a.scale(b) }
+pub fn QuaternionLength(a: Vector4) -> f32 { a.length() }
+pub fn QuaternionNormalize(a: Vector4) -> Vector4 { a.normalize() }
+pub fn QuaternionDivide(a: Vector4, b: Vector4) -> Vector4 { a.divide(b) }
+pub fn QuaternionInvert(a: Vector4) -> Vector4 {
+    let n = a.length_sqr()
+    if n == 0.0 { return a }
+    Vector4 { x: -a.x/n, y: -a.y/n, z: -a.z/n, w: a.w/n }
+}
+pub fn QuaternionMultiply(a: Vector4, b: Vector4) -> Vector4 {
+    Vector4 {
+        x: a.w*b.x+b.w*a.x+a.y*b.z-a.z*b.y
+        y: a.w*b.y+b.w*a.y+a.z*b.x-a.x*b.z
+        z: a.w*b.z+b.w*a.z+a.x*b.y-a.y*b.x
+        w: a.w*b.w-a.x*b.x-a.y*b.y-a.z*b.z
+    }
+}
+pub fn QuaternionLerp(a: Vector4, b: Vector4, t: f32) -> Vector4 { a.lerp(b,t) }
+pub fn QuaternionNlerp(a: Vector4, b: Vector4, t: f32) -> Vector4 { a.lerp(b,t).normalize() }
+pub fn QuaternionSlerp(a: Vector4, b: Vector4, t: f32) -> Vector4 {
+    let d = a.dot(b)
+    let end = if d < 0.0 { b.negate() } else { b }
+    if d.abs() >= 1.0 { return a }
+    if d.abs() > 0.95 { return QuaternionNlerp(a, end, t) }
+    let angle = d.abs().acos()
+    a.scale(((1.0-t)*angle).sin()).add(end.scale((t*angle).sin())).scale(1.0/angle.sin())
+}
+pub fn QuaternionCubicHermiteSpline(a: Vector4, ta: Vector4, b: Vector4, tb: Vector4, t: f32) -> Vector4 {
+    let h = hermite(t)
+    a.scale(h.x).add(ta.scale(h.y)).add(b.scale(h.z)).add(tb.scale(h.w)).normalize()
+}
+pub fn QuaternionFromVector3ToVector3(a: Vector3, b: Vector3) -> Vector4 {
+    let n = a.cross_product(b)
+    Vector4 { x: n.x, y: n.y, z: n.z, w: a.length()*b.length()+a.dot(b) }.normalize()
+}
+pub fn QuaternionFromAxisAngle(axis: Vector3, angle: f32) -> Vector4 {
+    if axis.length_sqr() == 0.0 { return QuaternionIdentity() }
+    let v = axis.normalize().scale((angle*0.5).sin())
+    Vector4 { x: v.x, y: v.y, z: v.z, w: (angle*0.5).cos() }.normalize()
+}
+pub fn QuaternionToAxisAngle(q: Vector4, mut axis: Vector3, mut angle: f32) {
+    let unit = if q.w.abs() > 1.0 { q.normalize() } else { q }
+    angle = 2.0*unit.w.acos()
+    let s = (1.0-unit.w*unit.w).sqrt()
+    axis = if s < 0.000001 { Vector3 { x: 1.0, y: 0.0, z: 0.0 } }
+        else { Vector3 { x: unit.x/s, y: unit.y/s, z: unit.z/s } }
+}
+pub fn QuaternionFromEuler(pitch: f32, yaw: f32, roll: f32) -> Vector4 {
+    let x = Vector4 { x: (pitch*0.5).sin(), w: (pitch*0.5).cos(), ..Vector4.zero() }
+    let y = Vector4 { y: (yaw*0.5).sin(), w: (yaw*0.5).cos(), ..Vector4.zero() }
+    let z = Vector4 { z: (roll*0.5).sin(), w: (roll*0.5).cos(), ..Vector4.zero() }
+    QuaternionMultiply(z, QuaternionMultiply(y,x))
+}
+pub fn QuaternionToEuler(q: Vector4) -> Vector3 {
+    Vector3 {
+        x: (2.0*(q.w*q.x+q.y*q.z)).atan2(1.0-2.0*(q.x*q.x+q.y*q.y))
+        y: Clamp(2.0*(q.w*q.y-q.z*q.x), -1.0, 1.0).asin()
+        z: (2.0*(q.w*q.z+q.x*q.y)).atan2(1.0-2.0*(q.y*q.y+q.z*q.z))
+    }
+}
+pub fn QuaternionTransform(q: Vector4, m: Matrix) -> Vector4 {
+    Vector4 {
+        x: m.m0*q.x+m.m4*q.y+m.m8*q.z+m.m12*q.w
+        y: m.m1*q.x+m.m5*q.y+m.m9*q.z+m.m13*q.w
+        z: m.m2*q.x+m.m6*q.y+m.m10*q.z+m.m14*q.w
+        w: m.m3*q.x+m.m7*q.y+m.m11*q.z+m.m15*q.w
+    }
+}
+pub fn QuaternionEquals(a: Vector4, b: Vector4) -> bool { a.equals(b) || a.equals(b.negate()) }
+
+pub fn QuaternionToMatrix(q: Vector4) -> Matrix {
+    Matrix {
+        m0: 1.0-2.0*(q.y*q.y+q.z*q.z), m4: 2.0*(q.x*q.y-q.z*q.w), m8: 2.0*(q.x*q.z+q.y*q.w)
+        m1: 2.0*(q.x*q.y+q.z*q.w), m5: 1.0-2.0*(q.x*q.x+q.z*q.z), m9: 2.0*(q.y*q.z-q.x*q.w)
+        m2: 2.0*(q.x*q.z-q.y*q.w), m6: 2.0*(q.y*q.z+q.x*q.w), m10: 1.0-2.0*(q.x*q.x+q.y*q.y)
+        m15: 1.0
+    }
+}
+pub fn QuaternionFromMatrix(m: Matrix) -> Vector4 {
+    let t = m.m0+m.m5+m.m10
+    if t > 0.0 {
+        let s = 2.0*(1.0+t).sqrt()
+        return Vector4 { w: s*0.25, x: (m.m6-m.m9)/s, y: (m.m8-m.m2)/s, z: (m.m1-m.m4)/s }
+    }
+    if m.m0 >= m.m5 && m.m0 >= m.m10 {
+        let s = 2.0*(1.0+m.m0-m.m5-m.m10).sqrt()
+        return Vector4 { w: (m.m6-m.m9)/s, x: s*0.25, y: (m.m1+m.m4)/s, z: (m.m2+m.m8)/s }
+    }
+    if m.m5 >= m.m10 {
+        let s = 2.0*(1.0+m.m5-m.m0-m.m10).sqrt()
+        return Vector4 { w: (m.m8-m.m2)/s, x: (m.m1+m.m4)/s, y: s*0.25, z: (m.m6+m.m9)/s }
+    }
+    let s = 2.0*(1.0+m.m10-m.m0-m.m5).sqrt()
+    Vector4 { w: (m.m1-m.m4)/s, x: (m.m2+m.m8)/s, y: (m.m6+m.m9)/s, z: s*0.25 }
+}
+pub fn MatrixCompose(translation: Vector3, rotation: Vector4, scale: Vector3) -> Matrix {
+    let m = MatrixMultiply(MatrixScale(scale.x, scale.y, scale.z), QuaternionToMatrix(rotation))
+    Matrix { m12: translation.x, m13: translation.y, m14: translation.z, ..m }
+}
+pub fn MatrixDecompose(m: Matrix, mut translation: Vector3, mut rotation: Vector4, mut scale: Vector3) {
+    translation = Vector3 { x: m.m12, y: m.m13, z: m.m14 }
+    let x = Vector3 { x: m.m0, y: m.m1, z: m.m2 }
+    let y = Vector3 { x: m.m4, y: m.m5, z: m.m6 }
+    let z = Vector3 { x: m.m8, y: m.m9, z: m.m10 }
+    let det = x.cross_product(y).dot(z)
+    let sizes = Vector3 { x: x.length(), y: y.length(), z: z.length() }
+    let s = if det < 0.0 { sizes.negate() } else { sizes }
+    scale = s
+    rotation = if FloatEquals(det, 0.0) { QuaternionIdentity() }
+        else { QuaternionFromMatrix(MatrixMultiply(MatrixScale(1.0/s.x, 1.0/s.y, 1.0/s.z), m)) }
+}

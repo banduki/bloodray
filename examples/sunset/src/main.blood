@@ -1,0 +1,6 @@
+namespace sunset
+
+pub fn main() fails { std.sys.IoError } {
+    let scene = scenes.sunset()
+    provide { std.sys.Host } { std.sys.Fs.write("sunset.tga", scene.to_tga())? }
+}

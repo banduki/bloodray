@@ -1,0 +1,74 @@
+namespace bloodray
+
+test "model transform stack composes in local order and leaves camera untouched" {
+    provide { Matrices(320,200) } {
+        rlMatrixMode(RL_MODELVIEW)
+        rlTranslatef(1.0,2.0,3.0)
+        let camera = rlGetMatrixModelview()
+        rlPushMatrix()
+        rlTranslatef(10.0,0.0,0.0)
+        rlRotatef(90.0,0.0,0.0,1.0)
+        let point = Vector3Transform(Vector3 { x: 2.0,y: 0.0,z: 0.0 },rlGetMatrixTransform())
+        assert point.equals(Vector3 { x: 10.0,y: 2.0,z: 0.0 })
+        rlPushMatrix()
+        rlScalef(3.0,3.0,3.0)
+        assert FloatEquals(rlGetMatrixTransform().m1,3.0)
+        rlPopMatrix()
+        assert FloatEquals(rlGetMatrixTransform().m1,1.0)
+        rlPopMatrix()
+        assert rlGetMatrixTransform() == MatrixIdentity()
+        assert rlGetMatrixModelview() == camera
+    }
+}
+
+test "projection and stereo state are scoped to one renderer" {
+    provide { Matrices(640,400) } {
+        let before = rlGetMatrixProjection()
+        rlMatrixMode(RL_PROJECTION)
+        rlPushMatrix()
+        rlLoadIdentity()
+        rlOrtho(-1.0,1.0,-1.0,1.0,0.05,4000.0)
+        let left = rlGetMatrixProjection()
+        rlPopMatrix()
+        assert rlGetMatrixProjection() == before
+        rlSetMatrixProjectionStereo(before,left)
+        rlEnableStereoRender()
+        rlSetClipPlanes(0.5,900.0)
+        provide { Matrices(64,64) } {
+            assert !rlIsStereoRenderEnabled()
+            assert rlGetFramebufferWidth() == 64
+            assert rlGetCullDistanceNear() == 0.05
+        }
+        assert rlIsStereoRenderEnabled()
+        assert rlGetMatrixProjectionStereo(1) == left
+        assert rlGetCullDistanceFar() == 900.0
+        assert rlGetFramebufferHeight() == 400
+    }
+}
+
+test "clip and depth survive reversed draw order and reset on clear" {
+    let ctx = Context.new(GenImageColor(64,64,BLACK))
+    defer Context.close(move ctx)
+    provide { Matrices(64,64), Target(ctx) } {
+        let camera = Camera3D { position: Vector3 { x: 0.0,y: 0.0,z: 4.0 }, target: Vector3Zero() }
+        BeginMode3D(camera)
+        DrawCube(Vector3Zero(),1.0,1.0,1.0,GOLD)
+        DrawCube(Vector3 { x: 0.0,y: 0.0,z: -2.0 },3.0,3.0,1.0,BLUE)
+        DrawCube(Vector3 { x: 0.0,y: 0.0,z: 6.0 },2.0,2.0,1.0,RED)
+        assert ctx.snapshot().get_pixel(32,32) == GOLD
+        ClearBackground(BLACK)
+        DrawCube(Vector3 { x: 0.0,y: 0.0,z: -2.0 },3.0,3.0,1.0,BLUE)
+        assert ctx.snapshot().get_pixel(32,32) == BLUE
+        EndMode3D()
+        ClearBackground(BLACK)
+        rlBegin(RL_QUADS)
+        rlColor3f(1.0,0.0,0.0)
+        rlVertex2i(-10,-5)
+        rlVertex2i(10,-5)
+        rlVertex2i(10,10)
+        rlVertex2i(-10,10)
+        rlEnd()
+        assert ctx.snapshot().get_pixel(0,0).r == 255
+        assert ctx.snapshot().get_pixel(10,10) == BLACK
+    }
+}

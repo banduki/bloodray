@@ -1,0 +1,5 @@
+Package {
+    name: "city"
+    entry: "city.main"
+    deps: [Dep { name: "scenes" }, Dep { name: "bloodray", caps: [] }]
+}

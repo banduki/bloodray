@@ -1,0 +1,405 @@
+namespace mac
+
+@repr(transparent) @derive(Copy)
+struct Obj { priv raw: u64 }
+
+@repr(C) @derive(Copy)
+struct Rect { x: f64, y: f64, w: f64, h: f64 }
+
+@repr(C) @derive(Copy)
+struct Point { x: f64, y: f64 }
+
+extern service AppKit {
+    @objc("setContentSize:") fn resize(win:Obj,move size:Point)
+    @objc("keyWindow") fn key_window(app:Obj) -> Option<Obj>
+    @objc("mouseLocationOutsideOfEventStream") fn mouse(win: Obj) -> Point
+    @objc("scrollingDeltaX") fn wheel_x(event: Obj) -> f64
+    @objc("scrollingDeltaY") fn wheel_y(event: Obj) -> f64
+    @objc("buttonNumber") fn button_number(event: Obj) -> i64
+    @objc_class("NSAutoreleasePool") fn pool_class() -> Obj
+    @objc_class("NSApplication") fn app_class() -> Obj
+    @objc_class("NSWindow") fn window_class() -> Obj
+    @objc_class("NSView") fn view_class() -> Obj
+    @objc_class("NSString") fn string_class() -> Obj
+    @objc_class("NSDate") fn date_class() -> Obj
+    @objc("new") fn create(cls: Obj) -> Obj
+    @objc("alloc") fn allocate(cls: Obj) -> Obj
+    @objc("release") fn release(obj: Obj)
+    @objc("drain") fn drain(pool: Obj)
+    @objc("sharedApplication") fn shared(cls: Obj) -> Obj
+    @objc("setActivationPolicy:") fn policy(app: Obj, policy: i64) -> bool
+    @objc("finishLaunching") fn launch(app: Obj)
+    @objc("initWithContentRect:styleMask:backing:defer:") fn window(obj: Obj, move frame: Rect, style: u64, backing: u64, later: bool) -> Obj
+    @objc("setReleasedWhenClosed:") fn auto_release(win: Obj, enabled: bool)
+    @objc("stringWithUTF8String:") fn string(cls: Obj, s: std.ffi.CStr) -> Obj
+    @objc("setTitle:") fn title(win: Obj, title: Obj)
+    @objc("center") fn center(win: Obj)
+    @objc("makeKeyAndOrderFront:") fn show(win: Obj, sender: Obj)
+    @objc("isVisible") fn visible(win: Obj) -> bool
+    @objc("close") fn close(win: Obj)
+    @objc("initWithFrame:") fn surface(obj: Obj, move frame: Rect) -> Obj
+    @objc("setContentView:") fn content(win: Obj, v: Obj)
+    @objc("updateWindows") fn update(app: Obj)
+    @objc("dateWithTimeIntervalSinceNow:") fn later(cls: Obj, seconds: f64) -> Obj
+    @objc("nextEventMatchingMask:untilDate:inMode:dequeue:") fn next(app: Obj, mask: u64, date: Obj, mode: Obj, dequeue: bool) -> Option<Obj>
+    @objc("type") fn kind(event: Obj) -> u64
+    @objc("keyCode") fn key(event: Obj) -> u16
+    @objc("sendEvent:") fn send(app: Obj, event: Obj)
+    @objc("initWithBytes:length:encoding:") fn utf8(obj: Obj, bytes: [u8], encoding: u64) -> Obj
+    @objc("isKeyWindow") fn focused(win: Obj) -> bool
+    @objc("isMiniaturized") fn minimized(win: Obj) -> bool
+    @objc("miniaturize:") fn minimize(win: Obj, sender: Obj)
+    @objc("deminiaturize:") fn restore(win: Obj, sender: Obj)
+    @objc("setAlphaValue:") fn alpha(win: Obj, opacity: f64)
+    @objc("isARepeat") fn repeated(event: Obj) -> bool
+}
+
+priv fn title_string(title: str) -> Obj needs { AppKit } {
+    AppKit.utf8(AppKit.allocate(AppKit.string_class()),std.bytes.of_str(title),4)
+}
+
+priv struct Session {
+    win: Obj
+    surface: Obj
+    metal_layer: Obj
+    pending: [Option<Obj>;3] = [.None,.None,.None]
+    slot: u64 = 0
+    resident: Option<Obj> = .None
+    commands: Option<bloodray.Frame> = .None
+    depth: Option<Obj> = .None
+    pixels_w: u64 = 0
+    pixels_h: u64 = 0
+    app: Obj
+    width: i32
+    height: i32
+    closing: bool = false
+    failed: bool = false
+    drawing: bool = false
+    input: bloodray.Input
+    exit_key: i32 = bloodray.KEY_ESCAPE
+    focused: bool = false
+}
+
+priv fn open_session(g:Gpu,w: i32, h: i32, title: str) -> Session needs { AppKit,Metal } {
+    assert w > 0 && h > 0
+    let app = AppKit.shared(AppKit.app_class())
+    let frame = Rect { x: 0.0, y: 0.0, w: w.to_f64(), h: h.to_f64() }
+    let win = AppKit.window(AppKit.allocate(AppKit.window_class()),frame,15,2,false)
+    AppKit.auto_release(win,false)
+    let v = AppKit.surface(AppKit.allocate(AppKit.view_class()), frame)
+    let layer_obj = AppKit.create(Metal.layer_class())
+    Metal.device(layer_obj,g.device)
+    Metal.format(layer_obj,80)
+    Metal.attach(v,layer_obj)
+    Metal.backed(v,true)
+    AppKit.release(layer_obj)
+    AppKit.content(win,v)
+    AppKit.release(v)
+    let label = title_string(title)
+    AppKit.title(win,label)
+    AppKit.release(label)
+    AppKit.center(win)
+    AppKit.show(win,app)
+    Session { input: bloodray.Input.new(), win, surface: v, metal_layer:layer_obj, app, width: w, height: h }
+}
+
+priv fn poll_session(mut s: Session) needs { AppKit,Metal } {
+    let pool = AppKit.create(AppKit.pool_class())
+    defer AppKit.drain(pool)
+    s.input.next_frame()
+    let mode = AppKit.string(AppKit.string_class(), c"kCFRunLoopDefaultMode")
+    for i in 0..128 {
+        let timeout: f64 = if i == 0 && AppKit.minimized(s.win) { 0.05 } else { 0.0 }
+        let until = AppKit.later(AppKit.date_class(),timeout)
+        let .Some(event) = AppKit.next(s.app,std.u64.MAX,until,mode,true) else { break }
+        let kind = AppKit.kind(event)
+        if kind == 10 || kind == 11 {
+            let key = map_key(AppKit.key(event))
+            if kind == 10 && AppKit.repeated(event) { s.input.repeat_key(key) }
+            else { s.input.key(key,kind == 10) }
+            if key != 0 && key == s.exit_key && kind == 10 { s.closing = true }
+        }
+        if kind == 1 || kind == 2 || kind == 3 || kind == 4 || kind == 25 || kind == 26 {
+            s.input.button(AppKit.button_number(event).to_i32(),kind == 1 || kind == 3 || kind == 25)
+        }
+        if kind == 22 {
+            s.input.wheel = s.input.wheel.add(bloodray.Vector2 {
+                x: AppKit.wheel_x(event).to_f32()
+                y: AppKit.wheel_y(event).to_f32()
+            })
+        }
+        AppKit.send(s.app,event)
+    }
+    let pos = AppKit.mouse(s.win)
+    let bounds = Metal.bounds(s.surface)
+    if bounds.w > 0.0 && bounds.h > 0.0 {
+        s.input.position = bloodray.Vector2 { x: (pos.x/bounds.w).to_f32()*s.width.to_f32(),
+            y: (1.0-pos.y/bounds.h).to_f32()*s.height.to_f32() }
+    }
+    let focused = AppKit.focused(s.win)
+    if s.focused && !focused { s.input.release_all() }
+    s.focused = focused
+    AppKit.update(s.app)
+    if !AppKit.visible(s.win) && !AppKit.minimized(s.win) { s.closing = true }
+}
+
+priv fn session(state: view std.sync.Shared<std.sync.Mutex<Vec<Session>>>) -> Session {
+    std.sync.Shared.with_mutex<Vec<Session>,Session>(state, |mut slot: Vec<Session>| {
+        slot[0].clone()
+    })
+}
+priv fn save(state: view std.sync.Shared<std.sync.Mutex<Vec<Session>>>, s: Vec<Session>) {
+    std.sync.Shared.with_mutex<Vec<Session>,()>(state, |mut slot: Vec<Session>| { slot = s.clone() })
+}
+
+priv fn release_window(state: view std.sync.Shared<std.sync.Mutex<Vec<Session>>>) needs { AppKit,Metal } {
+    let old = std.sync.Shared.with_mutex<Vec<Session>,Option<Session>>(state, |mut slot: Vec<Session>| {
+        if slot.is_empty() { .None } else {
+            let window = slot[0].clone()
+            slot.clear()
+            .Some(move window)
+        }
+    })
+    if old is .Some(last) {
+        let win = last.win
+        for item in last.pending {
+            if item is .Some(cmd) { Metal.wait(cmd); AppKit.release(cmd) }
+        }
+        if last.resident is .Some(buffer) { AppKit.release(buffer) }
+        if last.depth is .Some(d) { AppKit.release(d) }
+        AppKit.close(win)
+        AppKit.release(win)
+    }
+}
+
+pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.WindowHost needs { AppKit,Metal,Device } {
+    let state: std.sync.Shared<std.sync.Mutex<Vec<Session>>> = std.sync.Shared.new_mutex<Vec<Session>>([])
+    defer release_window(state)
+    fn open(width: i32, height: i32, title: str) {
+        release_window(state)
+        let s = open_session(renderer.bindings,width,height,title)
+        save(state,[move s])
+    }
+    fn ready() -> bool {
+        std.sync.Shared.with_mutex<Vec<Session>,bool>(state, |mut slot: Vec<Session>| { !slot.is_empty() && !slot[0].failed })
+    }
+    fn close() { release_window(state) }
+    fn should_close() -> bool { session(state).closing }
+    fn size() -> (i32,i32) { let s = session(state); (s.width,s.height) }
+    fn focused() -> bool { AppKit.focused(session(state).win) }
+    fn minimized() -> bool { AppKit.minimized(session(state).win) }
+    fn minimize() { let s = session(state); AppKit.minimize(s.win,s.app) }
+    fn restore() { let s = session(state); AppKit.restore(s.win,s.app) }
+    fn set_title(title: str) {
+        let label = title_string(title)
+        AppKit.title(session(state).win,label)
+        AppKit.release(label)
+    }
+    fn opacity(value: f32) { AppKit.alpha(session(state).win,value.to_f64()) }
+    fn begin() {
+        let s = session(state)
+        assert !s.drawing
+        save(state,[Session { drawing: true, ..move s }])
+    }
+    fn finish() {
+        let s = session(state)
+        assert s.drawing
+        let pool = AppKit.create(AppKit.pool_class())
+        defer AppKit.drain(pool)
+        s.drawing = false
+        if !present(mut s,renderer.bindings,ctx.take()) {
+            s.failed = true
+            s.closing = true
+        }
+        poll_session(mut s)
+        save(state,[move s])
+    }
+    fn poll() {
+        let s = session(state)
+        poll_session(mut s)
+        save(state,[move s])
+    }
+    fn input() -> bloodray.Input { session(state).input }
+    fn pop_key() -> i32 {
+        let s = session(state)
+        let key = s.input.pop_key()
+        save(state,[move s])
+        key
+    }
+    fn exit_key(key: i32) {
+        let s = session(state)
+        save(state,[Session { exit_key: key, ..move s }])
+    }
+}
+
+priv fn present(mut s:Session,g:Gpu,move f:bloodray.Frame) -> bool needs { Metal,AppKit,Device } {
+    if !f.valid() { return false }
+    if !f.reuse {
+        let next:Option<Obj> = .None
+        if !f.vertices.is_empty() {
+            let .Some(buffer) = Metal.buffer(g.device,f.vertices,f.vertices.len()*20,0) else { return false }
+            next = .Some(buffer)
+        }
+        if s.resident is .Some(old) { AppKit.release(old) }
+        s.resident = next
+        f.vertices = []
+        s.commands = .Some(move f)
+    }
+    if AppKit.minimized(s.win) { return true }
+    let bounds = Metal.bounds(s.surface)
+    let scale = Metal.scale(s.win)
+    let w = (bounds.w*scale).round().to_u64()
+    let h = (bounds.h*scale).round().to_u64()
+    if w == 0 || h == 0 { return true }
+    if w != s.pixels_w || h != s.pixels_h {
+        let .Some(d) = attachment(g,w,h,true) else { return false }
+        if s.depth is .Some(old) { AppKit.release(old) }
+        s.depth = .Some(d)
+        s.pixels_w = w
+        s.pixels_h = h
+        Metal.size(s.metal_layer,Point { x:w.to_f64(),y:h.to_f64() })
+    }
+    let slot = s.slot
+    if s.pending[slot] is .Some(old) {
+        Metal.wait(old)
+        let ok = Metal.status(old) == 4
+        AppKit.release(old)
+        s.pending[slot] = .None
+        if !ok { return false }
+    }
+    let .Some(depth) = s.depth else { return false }
+    let .Some(commands) = s.commands else { return false }
+    let .Some(drawable) = Metal.next(s.metal_layer) else { return true }
+    let .Some(cmd) = encode(g,commands,slot,Metal.target(drawable),depth,s.resident) else { return false }
+    Metal.present(cmd,drawable)
+    s.pending[slot] = .Some(Metal.keep(cmd))
+    Metal.commit(cmd)
+    s.slot = (slot+1)%3
+    true
+}
+
+pub fn main() -> u8 fails { std.sys.IoError,std.NotFound } {
+    provide { std.Unsafe } {
+        provide { std.sys.Host, AppKit, Device, Audio, Metal } {
+            let args = std.os.args()
+            if args.contains("--compare-native") { return compare_native()? }
+            if args.contains("--recording") { recording()?; return 0 }
+            if args.contains("--audio-probe") { return audio_probe() }
+            let pool = AppKit.create(AppKit.pool_class())
+            defer AppKit.drain(pool)
+            let selected:Option<Obj> = if args.contains("--test-no-device") { .None } else { Device.default_gpu() }
+            let .Some(device) = selected else {
+                std.sys.Stdio.write_out("bloodray requires a Metal device on macOS.\n")?
+                return 10
+            }
+            defer AppKit.release(device)
+            let p = bloodray.Program {}
+            let side:u64 = if args.contains("--test-invalid-grid") { 0 } else { 11 }
+            let .Some(g) = build(device,p,side,scenes.indexed_tower()) else {
+                std.sys.Stdio.write_out("Unable to create Metal pipelines or buffers. Generated shader follows.\n")?
+                std.sys.Stdio.write_out(source(p,11))?
+                return 11
+            }
+            let renderer = Renderer { bindings:g }
+            defer Renderer.close(move renderer)
+            if args.contains("--bench") { return benchmark(g,args.contains("--precomputed"))? }
+            if args.contains("--verify") {
+                let pass_status = passes(renderer)
+                if pass_status != 0 { return pass_status }
+                for i in 0..8 {
+                    let status = lifetime(renderer)
+                    if status != 0 { return status }
+                }
+                return verify(g,p)?
+            }
+            if args.contains("--smoke") {
+                assert renderer.supports(.SampleCount { count:1 })
+                assert !renderer.supports(.SampleCount { count:3 })
+            }
+            run(renderer,args.contains("--smoke"),args.contains("--city"),args.contains("--pace"))?
+        }
+    }
+}
+
+priv fn run(renderer:view Renderer,smoke:bool,city:bool,pace:bool) -> u8 needs { AppKit,Device,Metal,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
+    let app = AppKit.shared(AppKit.app_class())
+    let _ok = AppKit.policy(app,0)
+    AppKit.launch(app)
+    if smoke {
+        let status = probe()
+        if status != 0 { return status }
+    }
+    let w:i32 = if city { 800 } else { 640 }
+    let h:i32 = if city { 540 } else { 400 }
+    let r = bloodray.Recorder.new(w,h)
+    defer bloodray.Recorder.close(move r)
+    let _matrix = record(r,city,false)
+    provide { Native(r,renderer) } {
+        bloodray.InitWindow(w,h,if city { "bloodray | City" } else { "bloodray | Sunset" })
+        defer bloodray.CloseWindow()
+        let lights = false
+        let frames:u64 = 0
+        let samples = Vec.new<u64>()
+        let previous = std.sys.Clock.now()
+        while !bloodray.WindowShouldClose() {
+            bloodray.BeginDrawing()
+            if frames > 0 && !(smoke && frames == 10) {
+                if bloodray.IsMouseButtonPressed(0) || bloodray.IsKeyPressed(bloodray.KEY_SPACE) || (smoke && frames == 1) {
+                    lights = !lights
+                    let _m = record(r,city,lights)
+                } else { r.repeat() }
+            }
+            bloodray.EndDrawing()
+            if !bloodray.IsWindowReady() {
+                std.sys.Stdio.write_out("Metal failed to allocate, encode or complete this frame.\n")?
+                return 12
+            }
+            frames += 1
+            if pace {
+                let t = std.sys.Clock.now()
+                if frames > 30 { samples.push(t-previous) }
+                previous = t
+                if samples.len() == 300 {
+                    samples.sort_u64()
+                    let median = samples[149]
+                    let tail = samples[284]
+                    std.sys.Stdio.write_out("Window loop median ${median} ns, p95 ${tail} ns\n")?
+                    return 0
+                }
+            }
+            if smoke && frames == 3 {
+                if AppKit.key_window(app) is .Some(win) {
+                    AppKit.resize(win,Point { x:w.to_f64()+42.0,y:h.to_f64()+32.0 })
+                }
+            }
+            if smoke && frames == 5 { bloodray.MinimizeWindow() }
+            if smoke && frames == 7 { bloodray.RestoreWindow() }
+            if smoke && frames == 10 {
+                bloodray.CloseWindow()
+                assert !bloodray.IsWindowReady()
+                bloodray.InitWindow(w,h,"bloodray | Reopen")
+                let _again = record(r,city,false)
+            }
+            if smoke && frames == 15 {
+                assert bloodray.IsWindowReady() && bloodray.GetScreenWidth() == w
+                return 0
+            }
+        }
+        if smoke { 4 } else { 0 }
+    }
+}
+
+priv fn record(r:view bloodray.Recorder,city:bool,lights:bool) -> Option<bloodray.Matrix> {
+    provide { bloodray.Record(r),bloodray.Matrices(800,540) } {
+        if city {
+            let m = scenes.city_background()
+            bloodray.EndMode3D()
+            r.instances(m)
+            .Some(m)
+        } else {
+            scenes.draw_sunset()
+            if lights { bloodray.DrawCircle(100,75,18.0,bloodray.WHITE) }
+            .None
+        }
+    }
+}

@@ -1,0 +1,139 @@
+namespace reference
+
+@repr(C) @derive(Copy)
+struct Tex { id:u32,w:i32,h:i32,mips:i32,format:i32 }
+@repr(C) @derive(Copy)
+struct Target { id:u32,color:Tex,depth:Tex }
+
+extern service NativeBench {
+    fn log_level(level:i32) = "SetTraceLogLevel"
+    fn flags(bits:u32) = "SetConfigFlags"
+    fn open(w:i32,h:i32,title:std.ffi.CStr) = "InitWindow"
+    fn ready() -> bool = "IsWindowReady"
+    fn close() = "CloseWindow"
+    fn target(w:i32,h:i32) -> Target = "LoadRenderTexture"
+    fn release(move t:Target) = "UnloadRenderTexture"
+    fn bind(id:u32) = "rlEnableFramebuffer"
+    fn unbind() = "rlDisableFramebuffer"
+    fn viewport(x:i32,y:i32,w:i32,h:i32) = "rlViewport"
+    fn clear_color(r:u8,g:u8,b:u8,a:u8) = "rlClearColor"
+    fn clear() = "rlClearScreenBuffers"
+    fn no_cull() = "rlDisableBackfaceCulling"
+    fn depth() = "rlEnableDepthTest"
+    fn flat() = "rlDisableDepthTest"
+    fn shader(v:std.ffi.CStr,f:std.ffi.CStr) -> u32 = "rlLoadShaderProgram"
+    fn use(id:u32) = "rlEnableShader"
+    fn uniform(id:u32,name:std.ffi.CStr) -> i32 = "rlGetLocationUniform"
+    fn drop_program(id:u32) = "rlUnloadShaderProgram"
+    fn vao() -> u32 = "rlLoadVertexArray"
+    fn enable(id:u32) -> bool = "rlEnableVertexArray"
+    fn drop_array(id:u32) = "rlUnloadVertexArray"
+    fn buffer(@ptr data:[u8],size:i32,dynamic:bool) -> u32 = "rlLoadVertexBuffer"
+    fn elements(@ptr data:[u8],size:i32,dynamic:bool) -> u32 = "rlLoadVertexBufferElement"
+    fn drop_buffer(id:u32) = "rlUnloadVertexBuffer"
+    fn attrib(slot:u32,n:i32,kind:i32,norm:bool,stride:i32,offset:i32) = "rlSetVertexAttribute"
+    fn activate(slot:u32) = "rlEnableVertexAttribute"
+    fn divisor(slot:u32,d:i32) = "rlSetVertexAttributeDivisor"
+    fn draw(start:i32,count:i32) = "rlDrawVertexArray"
+    fn many(start:i32,count:i32,offset:u64,n:i32) = "rlDrawVertexArrayElementsInstanced"
+    fn matrix(loc:i32,n:i32,transpose:bool,@ptr bytes:[u8]) = "glUniformMatrix4fv"
+    fn fence(kind:u32,flags:u32) -> u64 = "glFenceSync"
+    fn wait(sync:u64,flags:u32,ns:u64) -> u32 = "glClientWaitSync"
+    fn delete(sync:u64) = "glDeleteSync"
+    fn read(x:i32,y:i32,w:i32,h:i32,channels:u32,kind:u32,@ptr mut data:[u8]) = "glReadPixels"
+}
+priv fn geometry(bytes:[u8]) -> u32 needs { NativeBench } {
+    let id = NativeBench.buffer(bytes,bytes.len().to_i32(),false)
+    assert id != 0
+    NativeBench.attrib(0,4,0x1406,false,20,0)
+    NativeBench.activate(0)
+    NativeBench.attrib(1,4,0x1401,true,20,16)
+    NativeBench.activate(1)
+    id
+}
+priv fn sync(id:u64) needs { NativeBench } {
+    let result = NativeBench.wait(id,1,5000000000)
+    assert result == 0x911a || result == 0x911c
+    NativeBench.delete(id)
+}
+priv fn time_scene(label:str,count:i32,loc:i32) needs { NativeBench,std.sys.Clock,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
+    let data = std.sys.Fs.read("${label}.bin")?
+    let offset = 404+count.to_u64()*16
+    assert data.len() > offset && (data.len()-offset)%60 == 0
+    let n = ((data.len()-offset)/20).to_i32()
+    let flat = NativeBench.vao()
+    defer NativeBench.drop_array(flat)
+    assert NativeBench.enable(flat)
+    let v = geometry(data[offset..data.len()])
+    defer NativeBench.drop_buffer(v)
+    let tower = NativeBench.vao()
+    defer NativeBench.drop_array(tower)
+    assert NativeBench.enable(tower)
+    let mesh = geometry(data[128..368])
+    defer NativeBench.drop_buffer(mesh)
+    let ix = NativeBench.elements(data[368..404],36,false)
+    defer NativeBench.drop_buffer(ix)
+    let instances = NativeBench.buffer(data[404..offset],count*16,false)
+    defer NativeBench.drop_buffer(instances)
+    NativeBench.attrib(2,4,0x1406,false,16,0)
+    NativeBench.activate(2)
+    NativeBench.divisor(2,1)
+    if label == "sunset" { NativeBench.clear_color(23,18,55,255) }
+    else { NativeBench.clear_color(0,0,0,0) }
+    for run in 0u64..6 {
+        let pending:[u64;3] = [0,0,0]
+        let start = std.sys.Clock.now()
+        let frames:u64 = if run == 0 { 120 } else { 300 }
+        for i in 0..frames {
+            let slot = i%3
+            if pending[slot] != 0 { sync(pending[slot]) }
+            NativeBench.clear()
+            NativeBench.flat()
+            assert NativeBench.enable(flat)
+            NativeBench.matrix(loc,1,false,data[0..64])
+            NativeBench.draw(0,n)
+            if label != "sunset" {
+                NativeBench.depth()
+                assert NativeBench.enable(tower)
+                NativeBench.matrix(loc,1,false,data[64..128])
+                NativeBench.many(0,18,0,count)
+            }
+            pending[slot] = NativeBench.fence(0x9117,0)
+        }
+        for id in pending { sync(id) }
+        let elapsed = std.sys.Clock.now()-start
+        if run == 0 {
+            let pixels = Vec.filled<u8>(1920*1080*4,0)
+            NativeBench.read(0,0,1920,1080,0x80e1,0x1401,mut pixels)
+            std.sys.Fs.write("${label}.bgra",pixels)?
+        } else {
+            let ns = elapsed/frames
+            let fps = frames*1000000000/elapsed
+            emit("${label},${run},${ns},${fps}\n")?
+        }
+    }
+}
+fn native_bench() needs { NativeBench,std.sys.Clock,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
+    NativeBench.log_level(5)
+    NativeBench.flags(128)
+    NativeBench.open(64,64,c"bloodray comparison")
+    assert NativeBench.ready()
+    defer NativeBench.close()
+    let target = NativeBench.target(1920,1080)
+    assert target.id != 0
+    defer NativeBench.release(target)
+    NativeBench.bind(target.id)
+    defer NativeBench.unbind()
+    NativeBench.viewport(0,0,1920,1080)
+    NativeBench.no_cull()
+    let shader = NativeBench.shader(c"#version 330 core\nlayout(location=0) in vec4 position; layout(location=1) in vec4 color; layout(location=2) in vec4 inst; uniform mat4 m; out vec4 tint; void main(){vec4 p=position; tint=color; if(p.w==0.0){p.xz+=inst.xy;p.y*=inst.z;p.w=1.0;tint.rgb=floor(color.rgb*floor(mix(vec3(76,191,213),vec3(255,175,121),clamp(inst.z/4.6,0.0,1.0))))/255.0;} gl_Position=m*p;gl_Position.y=-gl_Position.y;}",c"#version 330 core\nin vec4 tint; out vec4 result; void main(){result=tint;}")
+    assert shader != 0
+    defer NativeBench.drop_program(shader)
+    NativeBench.use(shader)
+    let loc = NativeBench.uniform(shader,c"m")
+    assert loc >= 0
+    emit("scene,run,wall_ns_per_frame,fps\n")?
+    time_scene("sunset",121,loc)?
+    time_scene("city",121,loc)?
+    time_scene("grid",10000,loc)?
+}

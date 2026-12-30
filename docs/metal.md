@@ -1,0 +1,124 @@
+# Metal renderer on Apple silicon
+
+Run `blood run mac.main` for the sunset and `blood run mac.main -- --city` for the tower scene. Both require Metal. The headless examples and tests remain independent of the macOS package.
+
+## Recording and replay
+
+[Frame](../src/frame.blood) holds object coordinates, colors and batches. A batch snapshots its matrix, topology and depth mode. Only adjacent matching batches merge. Clearing discards earlier geometry. An optional indexed grid is the last operation in a frame. The initial render pass clears one BGRA8 color attachment and one Depth32Float attachment. Depth is discarded after rendering.
+
+Use explicit methods and scoped drawing on the same recorder. A caller can also use `Frame.interpret` for portable shader execution or `Frame.interpret_grid` with the same mesh and grid dimensions as the GPU.
+
+```blood
+let recorder = bloodray.Recorder.new(640,400)
+defer bloodray.Recorder.close(move recorder)
+let base = bloodray.Frame.new(640,400)
+base.clear(bloodray.BLACK)
+base.rectangle(8,8,40,40,bloodray.GOLD)
+recorder.submit(move base)
+provide { bloodray.Record(recorder) } {
+    bloodray.DrawCircle(48,48,18.0,bloodray.WHITE)
+}
+let frame = recorder.take()
+let reference = frame.replay()
+```
+
+[Native](../platforms/macos/src/main.blood) takes the recorder and a borrowed renderer. EndDrawing consumes the recording. Call `recorder.repeat()` to reuse resident geometry, for example when a static scene only needs a new drawable. Logical coordinates stay fixed across resizes. The layer and depth texture use physical pixels. Three in-flight slots limit CPU lead. The host waits on a busy slot before reuse and drains outstanding work on close.
+
+The [Metal implementation](../platforms/macos/src/metal.blood) uses Blood declarations for Apple frameworks. MSL is generated at runtime from [typed Blood definitions](../src/shader.blood). A 20-byte vertex packs four floats and four color bytes. Column-major matrices cross the boundary as 16 floats. The vertex stage maps clip depth to Metal once. A compute encoder writes instance data and a subsequent render encoder consumes the same tracked buffer in one command buffer. Rendering the 121 towers uses one mesh with 12 vertices and 18 indices. The background is a separate draw.
+
+```blood
+let program = bloodray.Program {
+    vertex:bloodray.VertexShader { ops:[.Add { value:3.0 }] },
+    fragment:bloodray.FragmentShader { ops:[.SwapRedBlue] },
+    compute:bloodray.ComputeShader { ops:[.Multiply { value:0.5 }] }
+}
+```
+
+The vertex chain changes object-space Y, the compute chain changes grid height, and the fragment chain changes color. An optional image pattern repeats with nearest sampling in pixel coordinates. Alpha blending uses source alpha for RGB over an opaque destination. Fully general translucent render targets remain unqualified.
+
+## Ownership and validation
+
+`Renderer.open` creates a linear owner for the queue, pipeline states, mesh, optional texture and three instance buffers. `Renderer.supports` queries unified memory and hardware sample counts. The current pass is single-sample. [Offscreen submission](../platforms/macos/src/submission.blood) separates the following operations.
+
+1. Prepare a frame once. Its retained queue identity rejects use with a different renderer. Reuse the borrowed prepared frame or close it.
+2. Encode into an offscreen recording. Append more passes with `Recording.append`. Metal retains the referenced resources, so closing the prepared frame and renderer before commit is safe.
+3. Cancel or submit the recording exactly once. The submission supports completion polling and a consuming wait or readback.
+4. Close remaining owners. Blood rejects duplicate consumption or dropping an unfinished submission.
+
+Each [additional pass](../src/pass.blood) has a physical-pixel viewport and scissor, both measured from the top left. With `load` enabled the pass preserves the previous color outside the drawn area. With `load` disabled the whole attachment clears to the new frame background before drawing. Every pass starts with fresh depth. An invalid append cancels the partial recording. `Frame.paint` provides a software check for ordinary geometry with the default shader.
+
+The verification command tests scaled viewports and scissor boundaries with both load actions, canceled work, cross-renderer rejection and submission after draining the original autorelease pool. It checks an asymmetric triangle, both draw orders of intersecting screen coverage, clipping, the sunset, the city, halved heights and a textured sprite. Diagnostic images are written on unexpected differences. Both colors must appear in each other's one-pixel neighborhoods for a city edge difference to qualify. The independent depth check uses exact pixels.
+
+```sh
+blood build mac.main --release -o /tmp/bloodray-metal
+MTL_DEBUG_LAYER=1 /tmp/bloodray-metal --verify
+MTL_DEBUG_LAYER=1 /tmp/bloodray-metal --smoke
+MTL_DEBUG_LAYER=1 /tmp/bloodray-metal --city --smoke
+otool -L /tmp/bloodray-metal
+```
+
+The release binary links Apple frameworks and system libraries. The OpenGL experiment lives in [tools/glprobe](../tools/glprobe). The isolated [reference workspace](../tools/reference) alone uses raylib. The missing-device simulation exits 10 with `--test-no-device`. Invalid grid setup exits 11 with `--test-invalid-grid`.
+
+## Release measurements
+
+Local Apple M4 Pro, macOS 27.4 build 26D5036l, Blood 0.0.26, Homebrew raylib 6.2.0. Timings are for this machine. The benchmark uses a 1920 × 1080 offscreen target, three outstanding frames, 120 warmup frames and 300 measured frames per run. Shader creation, geometry uploads and verification readback are outside timed submission. The executable checks the two Metal paths for byte equality before timing. These figures measure rendering throughput. Display refresh limits window pacing.
+
+### Direct Metal comparison
+
+The recorded measurements cover the single-pass implementation before adding optional offscreen pass chaining. The [direct control](../platforms/macos/src/benchmark.blood) binds the same immutable GPU allocations and shader pipelines with direct Metal calls. Its encoding function does not traverse shared commands. Setup and the timing driver are shared. Each row summarizes five alternating pairs. CPU measures encoding through commit. GPU measures command-buffer start to end. Wall time divides elapsed time through the last completion by frame count. CPU and GPU work overlap. Overhead is 100 × (bloodray time / direct time − 1). Negative differences are within run variation.
+
+| Scene | CPU delta | GPU delta | Wall delta per frame | Direct FPS | bloodray FPS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sunset | +84 ns (+1.15%) | +84 ns (+0.19%) | +81 ns (+0.15%) | 18,998 | 18,969 |
+| 121 towers | +375 ns (+3.61%) | +208 ns (+0.37%) | +104 ns (+0.16%) | 15,487 | 15,462 |
+| 10,000 towers | −208 ns (−1.92%) | −333 ns (−0.31%) | −339 ns (−0.44%) | 12,959 | 13,016 |
+
+[Raw timings](benchmarks/compute.csv) include per-run CPU and GPU medians and p95 values. Both tower workloads run compute. Peak process resident memory was 42,401,792 bytes. The sunset uses one draw and the city and grid use two each. Repeated geometry uploads are zero in this test.
+
+Recording is separate. Rebuilding the sunset took 41.792 µs median and 47.667 µs p95 for 127,800 vertex bytes. The city background and instance command took 0.625 µs median and 0.667 µs p95 for 120 vertex bytes. These figures exclude initial mesh preparation. The window loop measured 8.348 ms median and 8.569 ms p95 for the sunset and 8.407 ms median and 8.652 ms p95 for the city. These measure loop intervals rather than display scanout.
+
+### Native raylib comparison
+
+The reference uses raylib's rlgl with an offscreen framebuffer, persistent geometry, a matching shader and OpenGL completion fences. Both paths use the same precomputed instance values. The reference vertex stage inverts Y to align framebuffer rows before rasterization. All three 1080p captures matched byte for byte in each block. At original resolution the independent software sunset matched exactly. The city differed from software at five boundary pixels, or seven with the custom height shader.
+
+| Scene | bloodray median FPS | Direct Metal median FPS | raylib median FPS | raylib FPS range |
+| --- | ---: | ---: | ---: | ---: |
+| Sunset | 18,178 | 18,465 | 4,716 | 4,371–13,264 |
+| 121 towers | 17,656 | 17,800 | 4,816 | 3,141–11,744 |
+| 10,000 towers | 14,816 | 14,730 | 4,746 | 3,113–7,232 |
+
+The [Metal results](benchmarks/static.csv) and [raylib results](benchmarks/raylib.csv) cover five alternating blocks of five runs per path. The medians cleared the native throughput target for these workloads. Large variability in the OpenGL results limits conclusions about the size of the advantage. The comparison includes the graphics driver and synchronization strategy.
+
+### After adding offscreen pass chaining
+
+The [repeat measurements](benchmarks/compute-after-passes.csv) cover 25 pairs per scene on the updated executable. The first five city pairs showed +4.56% wall time. Repeating the experiment brought the overall median difference to −0.91%. The changes in sign across runs reinforce the need to treat small differences cautiously.
+
+| Scene | CPU delta | GPU delta | Wall delta per frame | Direct FPS | bloodray FPS |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sunset | −208 ns (−2.53%) | −125 ns (−0.28%) | −915 ns (−1.64%) | 17,941 | 18,240 |
+| 121 towers | 0 ns (0%) | −125 ns (−0.22%) | −617 ns (−0.91%) | 14,764 | 14,900 |
+| 10,000 towers | −42 ns (−0.41%) | +167 ns (+0.16%) | −1,343 ns (−1.68%) | 12,517 | 12,731 |
+
+The final [static Metal check](benchmarks/static-after-passes.csv) and [raylib check](benchmarks/raylib-after-passes.csv) each ran five times per scene. All three image pairs matched exactly. The new two-pass viewport and scissor checks also matched software with both load actions. The timing workloads still use one render pass.
+
+### Reproduce
+
+Use a graphical login. Disable Metal validation for timing. Run from the root. The static run writes fixture data into tools/reference. The reference executable consumes these files and writes BGRA captures. The Homebrew build may emit a deployment-target warning.
+
+```sh
+(cd tools/reference && blood build reference.main --release -o /tmp/bloodray-native)
+/tmp/bloodray-metal --recording
+/tmp/bloodray-metal --pace
+/tmp/bloodray-metal --city --pace
+/usr/bin/time -l /tmp/bloodray-metal --bench
+for n in 1 2 3 4 5; do
+    if (( n % 2 == 0 )); then (cd tools/reference && /tmp/bloodray-native --bench); fi
+    /tmp/bloodray-metal --bench --precomputed
+    if (( n % 2 == 1 )); then (cd tools/reference && /tmp/bloodray-native --bench); fi
+    /tmp/bloodray-metal --compare-native
+done
+```
+
+## Open qualification work
+
+The window uses one pass per drawable. Offscreen recordings support multiple passes on one color target. A pass can end with one indexed grid. Rendering between multiple targets, independent resource updates, arbitrary mesh instances, additional texture samplers, general shader resource layouts and full diagnostics remain open. The renderer groups resources under one linear owner. A retained queue identity protects prepared frames. A multi-resource slot registry, pipeline cache across owners, live resource telemetry and independent mesh and texture unload operations remain open. The direct control isolates submission overhead within the same executable. A standalone control and broader device and failure testing remain to be done. Keep other production GPU backends deferred.

@@ -1,0 +1,93 @@
+namespace bloodray
+
+pub const LIGHTGRAY: Color = Color { r: 200, g: 200, b: 200, a: 255 }
+pub const GRAY: Color = Color { r: 130, g: 130, b: 130, a: 255 }
+pub const DARKGRAY: Color = Color { r: 80, g: 80, b: 80, a: 255 }
+pub const YELLOW: Color = Color { r: 253, g: 249, b: 0, a: 255 }
+pub const ORANGE: Color = Color { r: 255, g: 161, b: 0, a: 255 }
+pub const PINK: Color = Color { r: 255, g: 109, b: 194, a: 255 }
+pub const MAROON: Color = Color { r: 190, g: 33, b: 55, a: 255 }
+pub const LIME: Color = Color { r: 0, g: 158, b: 47, a: 255 }
+pub const DARKGREEN: Color = Color { r: 0, g: 117, b: 44, a: 255 }
+pub const SKYBLUE: Color = Color { r: 102, g: 191, b: 255, a: 255 }
+pub const DARKBLUE: Color = Color { r: 0, g: 82, b: 172, a: 255 }
+pub const PURPLE: Color = Color { r: 200, g: 122, b: 255, a: 255 }
+pub const VIOLET: Color = Color { r: 135, g: 60, b: 190, a: 255 }
+pub const DARKPURPLE: Color = Color { r: 112, g: 31, b: 126, a: 255 }
+pub const BEIGE: Color = Color { r: 211, g: 176, b: 131, a: 255 }
+pub const BROWN: Color = Color { r: 127, g: 106, b: 79, a: 255 }
+pub const DARKBROWN: Color = Color { r: 76, g: 63, b: 47, a: 255 }
+pub const MAGENTA: Color = Color { r: 255, g: 0, b: 255, a: 255 }
+pub const RAYWHITE: Color = Color { r: 245, g: 245, b: 245, a: 255 }
+
+pub fn ColorIsEqual(a: Color, b: Color) -> bool { a == b }
+
+priv fn byte(v: f32) -> u8 { Clamp(v, 0.0, 255.0).to_u8() }
+priv fn unit(v: f32) -> u8 { byte(v*255.0) }
+pub fn ColorAlpha(c: Color, alpha: f32) -> Color { Color { a: unit(alpha), ..c } }
+pub fn Fade(c: Color, alpha: f32) -> Color { ColorAlpha(c, alpha) }
+pub fn GetColor(hex: u32) -> Color {
+    Color { r: (hex >> 24).to_u8(), g: ((hex >> 16) & 255).to_u8(), b: ((hex >> 8) & 255).to_u8(), a: (hex & 255).to_u8() }
+}
+
+pub fn Color.rgba(c: Color) -> u32 {
+    (c.r.to_u32() << 24) | (c.g.to_u32() << 16) | (c.b.to_u32() << 8) | c.a.to_u32()
+}
+pub fn ColorToInt(c: Color) -> i32 {
+    let u = c.rgba().to_i64()
+    if u > 2147483647 { (u-4294967296).to_i32() } else { u.to_i32() }
+}
+pub fn ColorNormalize(c: Color) -> Vector4 {
+    Vector4 { x: c.r.to_f32()/255.0, y: c.g.to_f32()/255.0, z: c.b.to_f32()/255.0, w: c.a.to_f32()/255.0 }
+}
+pub fn ColorFromNormalized(v: Vector4) -> Color {
+    Color { r: unit(v.x), g: unit(v.y), b: unit(v.z), a: unit(v.w) }
+}
+priv fn tint_byte(x: u8, y: u8) -> u8 { (x.to_u32()*y.to_u32()/255).to_u8() }
+pub fn ColorTint(c: Color, tint: Color) -> Color {
+    Color { r: tint_byte(c.r,tint.r), g: tint_byte(c.g,tint.g), b: tint_byte(c.b,tint.b), a: tint_byte(c.a,tint.a) }
+}
+pub fn ColorAlphaBlend(dst: Color, src: Color, tint: Color) -> Color {
+    over(ColorTint(src, tint), dst)
+}
+pub fn ColorLerp(a: Color, b: Color, t: f32) -> Color {
+    let k = Clamp(t,0.0,1.0)
+    Color {
+        r: byte(Lerp(a.r.to_f32(), b.r.to_f32(), k))
+        g: byte(Lerp(a.g.to_f32(), b.g.to_f32(), k))
+        b: byte(Lerp(a.b.to_f32(), b.b.to_f32(), k))
+        a: byte(Lerp(a.a.to_f32(), b.a.to_f32(), k))
+    }
+}
+pub fn ColorBrightness(c: Color, factor: f32) -> Color {
+    let end = if factor < 0.0 { BLACK } else { WHITE }
+    Color { a: c.a, ..ColorLerp(c, end, factor.abs()) }
+}
+pub fn ColorContrast(c: Color, contrast: f32) -> Color {
+    let k = 1.0+Clamp(contrast,-1.0,1.0)
+    let rgb = ColorNormalize(c).sub_value(0.5).scale(k*k).add_value(0.5)
+    Color { a: c.a, ..ColorFromNormalized(rgb) }
+}
+pub fn ColorToHSV(c: Color) -> Vector3 {
+    let p = ColorNormalize(c)
+    let high = std.num.max(p.x,std.num.max(p.y,p.z))
+    let low = std.num.min(p.x,std.num.min(p.y,p.z))
+    let d = high-low
+    if d == 0.0 { return Vector3 { x: 0.0, y: 0.0, z: high } }
+    let sector = if high == p.x { (p.y-p.z)/d }
+        else if high == p.y { 2.0+(p.z-p.x)/d }
+        else { 4.0+(p.x-p.y)/d }
+    Vector3 { x: Wrap(sector*60.0,0.0,360.0), y: d/high, z: high }
+}
+priv fn hsv_channel(h: f32, s: f32, v: f32) -> u8 {
+    let p = Wrap(h,0.0,6.0)
+    unit(v*(1.0-s*Clamp(std.num.min(p,4.0-p),0.0,1.0)))
+}
+pub fn ColorFromHSV(hue: f32, saturation: f32, value: f32) -> Color {
+    let h = hue/60.0
+    Color {
+        r: hsv_channel(h+5.0,saturation,value)
+        g: hsv_channel(h+3.0,saturation,value)
+        b: hsv_channel(h+1.0,saturation,value)
+    }
+}

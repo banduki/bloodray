@@ -1,0 +1,39 @@
+namespace mac
+
+// MTLRegion combines three NSUInteger coordinates and three extents.
+@repr(C) @derive(Copy)
+struct Region { x: u64 = 0, y: u64 = 0, z: u64 = 0, w: u64, h: u64, d: u64 = 1 }
+
+extern service Device {
+    fn default_gpu() -> Option<Obj> = "MTLCreateSystemDefaultDevice"
+    @objc("newLibraryWithSource:options:error:") fn compile(gpu: Obj, source: Obj, options: Option<Obj>, error: u64) -> Option<Obj>
+    @objc_class("MTLTextureDescriptor") fn texture_class() -> Obj
+    @objc("texture2DDescriptorWithPixelFormat:width:height:mipmapped:") fn descriptor(cls: Obj, format: u64, width: u64, height: u64, mip: bool) -> Obj
+    @objc("setStorageMode:") fn storage(desc: Obj, mode: u64)
+    @objc("newTextureWithDescriptor:") fn texture(gpu: Obj, desc: Obj) -> Option<Obj>
+    @objc("replaceRegion:mipmapLevel:withBytes:bytesPerRow:") fn upload(tex: Obj, move area: Region, mip: u64, @ptr pixels: [u8], stride: u64)
+    @objc("getBytes:bytesPerRow:fromRegion:mipmapLevel:") fn readback(tex: Obj, @ptr mut pixels: [u8], stride: u64, move area: Region, mip: u64)
+    @objc_class("GCController") fn controller_class() -> Obj
+    @objc("controllers") fn controllers(cls: Obj) -> Obj
+    @objc("count") fn count(array: Obj) -> u64
+}
+
+fn probe() -> u8 needs { AppKit, Device } {
+    let _controllers = Device.count(Device.controllers(Device.controller_class()))
+    let .Some(gpu) = Device.default_gpu() else { return 10 }
+    defer AppKit.release(gpu)
+    let code = AppKit.string(AppKit.string_class(), c"#include <metal_stdlib>\nusing namespace metal;\nkernel void probe(device float *data [[buffer(0)]], uint i [[thread_position_in_grid]]) { data[i] = 1.0; }")
+    let .Some(shader) = Device.compile(gpu, code, .None, 0) else { return 11 }
+    defer AppKit.release(shader)
+    let desc = Device.descriptor(Device.texture_class(), 70, 2, 1, false)
+    Device.storage(desc, 0)
+    let .Some(tex) = Device.texture(gpu, desc) else { return 12 }
+    defer AppKit.release(tex)
+    let area = Region { w: 2, h: 1 }
+    let src: [u8; 8] = [1, 2, 3, 255, 5, 6, 7, 8]
+    let dst = Vec.filled<u8>(8, 0)
+    Device.upload(tex, area, 0, src, 8)
+    Device.readback(tex, mut dst, 8, area, 0)
+    for i in 0..8 { if src[i] != dst[i] { return 13 } }
+    0
+}

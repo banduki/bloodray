@@ -1,0 +1,762 @@
+namespace reference
+
+@repr(C) @derive(Copy)
+struct Matrix { m0: f32, m4: f32, m8: f32, m12: f32, m1: f32, m5: f32, m9: f32, m13: f32, m2: f32, m6: f32, m10: f32, m14: f32, m3: f32, m7: f32, m11: f32, m15: f32 }
+@repr(C) @derive(Copy)
+struct F16 { m0: f32, m4: f32, m8: f32, m12: f32, m1: f32, m5: f32, m9: f32, m13: f32, m2: f32, m6: f32, m10: f32, m14: f32, m3: f32, m7: f32, m11: f32, m15: f32 }
+@repr(C) @derive(Copy)
+struct F3 { a: f32, b: f32, c: f32 }
+@repr(C) @derive(Copy)
+struct Camera3D { position: Vector3, target: Vector3, up: Vector3, fovy: f32, projection: i32 }
+
+extern service Spatial {
+    fn op_Vector3ToFloatV(move v: Vector3) -> F3 = "Vector3ToFloatV"
+    fn op_Vector3Perpendicular(move v: Vector3) -> Vector3 = "Vector3Perpendicular"
+    fn op_Vector3OrthoNormalize(mut a: Vector3, mut b: Vector3) = "Vector3OrthoNormalize"
+    fn op_Vector3RotateByAxisAngle(move v: Vector3, move axis: Vector3, angle: f32) -> Vector3 = "Vector3RotateByAxisAngle"
+    fn op_Vector3RotateByQuaternion(move v: Vector3, move q: Vector4) -> Vector3 = "Vector3RotateByQuaternion"
+    fn op_Vector3Barycenter(move p: Vector3, move a: Vector3, move b: Vector3, move c: Vector3) -> Vector3 = "Vector3Barycenter"
+    fn op_Vector3CubicHermite(move a: Vector3, move ta: Vector3, move b: Vector3, move tb: Vector3, t: f32) -> Vector3 = "Vector3CubicHermite"
+    fn op_QuaternionIdentity() -> Vector4 = "QuaternionIdentity"
+    fn op_QuaternionAdd(move a: Vector4, move b: Vector4) -> Vector4 = "QuaternionAdd"
+    fn op_QuaternionAddValue(move a: Vector4, b: f32) -> Vector4 = "QuaternionAddValue"
+    fn op_QuaternionSubtract(move a: Vector4, move b: Vector4) -> Vector4 = "QuaternionSubtract"
+    fn op_QuaternionSubtractValue(move a: Vector4, b: f32) -> Vector4 = "QuaternionSubtractValue"
+    fn op_QuaternionScale(move a: Vector4, b: f32) -> Vector4 = "QuaternionScale"
+    fn op_QuaternionLength(move a: Vector4) -> f32 = "QuaternionLength"
+    fn op_QuaternionNormalize(move a: Vector4) -> Vector4 = "QuaternionNormalize"
+    fn op_QuaternionDivide(move a: Vector4, move b: Vector4) -> Vector4 = "QuaternionDivide"
+    fn op_QuaternionInvert(move a: Vector4) -> Vector4 = "QuaternionInvert"
+    fn op_QuaternionMultiply(move a: Vector4, move b: Vector4) -> Vector4 = "QuaternionMultiply"
+    fn op_QuaternionLerp(move a: Vector4, move b: Vector4, t: f32) -> Vector4 = "QuaternionLerp"
+    fn op_QuaternionNlerp(move a: Vector4, move b: Vector4, t: f32) -> Vector4 = "QuaternionNlerp"
+    fn op_QuaternionSlerp(move a: Vector4, move b: Vector4, t: f32) -> Vector4 = "QuaternionSlerp"
+    fn op_QuaternionCubicHermiteSpline(move a: Vector4, move ta: Vector4, move b: Vector4, move tb: Vector4, t: f32) -> Vector4 = "QuaternionCubicHermiteSpline"
+    fn op_QuaternionFromVector3ToVector3(move a: Vector3, move b: Vector3) -> Vector4 = "QuaternionFromVector3ToVector3"
+    fn op_QuaternionFromAxisAngle(move axis: Vector3, angle: f32) -> Vector4 = "QuaternionFromAxisAngle"
+    fn op_QuaternionToAxisAngle(move q: Vector4, mut axis: Vector3, mut angle: f32) = "QuaternionToAxisAngle"
+    fn op_QuaternionFromEuler(pitch: f32, yaw: f32, roll: f32) -> Vector4 = "QuaternionFromEuler"
+    fn op_QuaternionToEuler(move q: Vector4) -> Vector3 = "QuaternionToEuler"
+    fn op_QuaternionTransform(move q: Vector4, move m: Matrix) -> Vector4 = "QuaternionTransform"
+    fn op_QuaternionEquals(move a: Vector4, move b: Vector4) -> i32 = "QuaternionEquals"
+    fn op_QuaternionToMatrix(move q: Vector4) -> Matrix = "QuaternionToMatrix"
+    fn op_QuaternionFromMatrix(move m: Matrix) -> Vector4 = "QuaternionFromMatrix"
+    fn op_MatrixCompose(move translation: Vector3, move rotation: Vector4, move scale: Vector3) -> Matrix = "MatrixCompose"
+    fn op_MatrixDecompose(move m: Matrix, mut translation: Vector3, mut rotation: Vector4, mut scale: Vector3) = "MatrixDecompose"
+    fn op_MatrixToFloatV(move a: Matrix) -> F16 = "MatrixToFloatV"
+    fn op_MatrixIdentity() -> Matrix = "MatrixIdentity"
+    fn op_MatrixTrace(move a: Matrix) -> f32 = "MatrixTrace"
+    fn op_MatrixTranslate(x: f32, y: f32, z: f32) -> Matrix = "MatrixTranslate"
+    fn op_MatrixScale(x: f32, y: f32, z: f32) -> Matrix = "MatrixScale"
+    fn op_MatrixTranspose(move a: Matrix) -> Matrix = "MatrixTranspose"
+    fn op_MatrixAdd(move a: Matrix, move b: Matrix) -> Matrix = "MatrixAdd"
+    fn op_MatrixSubtract(move a: Matrix, move b: Matrix) -> Matrix = "MatrixSubtract"
+    fn op_MatrixMultiplyValue(move a: Matrix, b: f32) -> Matrix = "MatrixMultiplyValue"
+    fn op_MatrixMultiply(move a: Matrix, move b: Matrix) -> Matrix = "MatrixMultiply"
+    fn op_MatrixDeterminant(move m: Matrix) -> f32 = "MatrixDeterminant"
+    fn op_MatrixInvert(move m: Matrix) -> Matrix = "MatrixInvert"
+    fn op_MatrixRotate(move axis: Vector3, angle: f32) -> Matrix = "MatrixRotate"
+    fn op_MatrixRotateX(a: f32) -> Matrix = "MatrixRotateX"
+    fn op_MatrixRotateY(a: f32) -> Matrix = "MatrixRotateY"
+    fn op_MatrixRotateZ(a: f32) -> Matrix = "MatrixRotateZ"
+    fn op_MatrixRotateXYZ(move a: Vector3) -> Matrix = "MatrixRotateXYZ"
+    fn op_MatrixRotateZYX(move a: Vector3) -> Matrix = "MatrixRotateZYX"
+    fn op_MatrixLookAt(move eye: Vector3, move target: Vector3, move up: Vector3) -> Matrix = "MatrixLookAt"
+    fn op_MatrixFrustum(l: f64, r: f64, b: f64, t: f64, n: f64, f: f64) -> Matrix = "MatrixFrustum"
+    fn op_MatrixPerspective(fov: f64, aspect: f64, n: f64, f: f64) -> Matrix = "MatrixPerspective"
+    fn op_MatrixOrtho(l: f64, r: f64, b: f64, t: f64, n: f64, f: f64) -> Matrix = "MatrixOrtho"
+    fn op_Vector2Transform(move v: Vector2, move m: Matrix) -> Vector2 = "Vector2Transform"
+    fn op_Vector3Transform(move v: Vector3, move m: Matrix) -> Vector3 = "Vector3Transform"
+    fn op_Vector3Unproject(move v: Vector3, move projection: Matrix, move camera: Matrix) -> Vector3 = "Vector3Unproject"
+    fn op_GetCameraForward(c: Camera3D) -> Vector3 = "GetCameraForward"
+    fn op_GetCameraUp(c: Camera3D) -> Vector3 = "GetCameraUp"
+    fn op_GetCameraRight(c: Camera3D) -> Vector3 = "GetCameraRight"
+    fn op_CameraMoveForward(mut c: Camera3D, distance: f32, horizontal: bool) = "CameraMoveForward"
+    fn op_CameraMoveRight(mut c: Camera3D, distance: f32, horizontal: bool) = "CameraMoveRight"
+    fn op_CameraMoveUp(mut c: Camera3D, distance: f32) = "CameraMoveUp"
+    fn op_CameraMoveToTarget(mut c: Camera3D, delta: f32) = "CameraMoveToTarget"
+    fn op_CameraYaw(mut c: Camera3D, angle: f32, orbit: bool) = "CameraYaw"
+    fn op_CameraPitch(mut c: Camera3D, angle: f32, lock_view: bool, orbit: bool, rotate_up: bool) = "CameraPitch"
+    fn op_CameraRoll(mut c: Camera3D, angle: f32) = "CameraRoll"
+    fn op_GetCameraViewMatrix(c: Camera3D) -> Matrix = "GetCameraViewMatrix"
+    fn op_GetCameraMatrix(move c: Camera3D) -> Matrix = "GetCameraMatrix"
+    fn op_GetCameraProjectionMatrix(c: Camera3D, aspect: f32) -> Matrix = "GetCameraProjectionMatrix"
+    fn op_GetWorldToScreenEx(move p: Vector3, move camera: Camera3D, width: i32, height: i32) -> Vector2 = "GetWorldToScreenEx"
+}
+
+priv fn verify_Vector2(label: str, v: Vector2) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    emit("    assert reference_close(${label}.x, ${v.x})\n")?
+    emit("    assert reference_close(${label}.y, ${v.y})\n")?
+}
+
+priv fn verify_Vector3(label: str, v: Vector3) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    emit("    assert reference_close(${label}.x, ${v.x})\n")?
+    emit("    assert reference_close(${label}.y, ${v.y})\n")?
+    emit("    assert reference_close(${label}.z, ${v.z})\n")?
+}
+
+priv fn verify_Vector4(label: str, v: Vector4) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    emit("    assert reference_close(${label}.x, ${v.x})\n")?
+    emit("    assert reference_close(${label}.y, ${v.y})\n")?
+    emit("    assert reference_close(${label}.z, ${v.z})\n")?
+    emit("    assert reference_close(${label}.w, ${v.w})\n")?
+}
+
+priv fn verify_Matrix(label: str, v: Matrix) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    emit("    assert reference_close(${label}.m0, ${v.m0})\n")?
+    emit("    assert reference_close(${label}.m4, ${v.m4})\n")?
+    emit("    assert reference_close(${label}.m8, ${v.m8})\n")?
+    emit("    assert reference_close(${label}.m12, ${v.m12})\n")?
+    emit("    assert reference_close(${label}.m1, ${v.m1})\n")?
+    emit("    assert reference_close(${label}.m5, ${v.m5})\n")?
+    emit("    assert reference_close(${label}.m9, ${v.m9})\n")?
+    emit("    assert reference_close(${label}.m13, ${v.m13})\n")?
+    emit("    assert reference_close(${label}.m2, ${v.m2})\n")?
+    emit("    assert reference_close(${label}.m6, ${v.m6})\n")?
+    emit("    assert reference_close(${label}.m10, ${v.m10})\n")?
+    emit("    assert reference_close(${label}.m14, ${v.m14})\n")?
+    emit("    assert reference_close(${label}.m3, ${v.m3})\n")?
+    emit("    assert reference_close(${label}.m7, ${v.m7})\n")?
+    emit("    assert reference_close(${label}.m11, ${v.m11})\n")?
+    emit("    assert reference_close(${label}.m15, ${v.m15})\n")?
+}
+
+priv fn verify_Camera3D(label: str, v: Camera3D) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    emit("    assert reference_close(${label}.position.x, ${v.position.x})\n")?
+    emit("    assert reference_close(${label}.position.y, ${v.position.y})\n")?
+    emit("    assert reference_close(${label}.position.z, ${v.position.z})\n")?
+    emit("    assert reference_close(${label}.target.x, ${v.target.x})\n")?
+    emit("    assert reference_close(${label}.target.y, ${v.target.y})\n")?
+    emit("    assert reference_close(${label}.target.z, ${v.target.z})\n")?
+    emit("    assert reference_close(${label}.up.x, ${v.up.x})\n")?
+    emit("    assert reference_close(${label}.up.y, ${v.up.y})\n")?
+    emit("    assert reference_close(${label}.up.z, ${v.up.z})\n")?
+}
+
+priv fn verify_F3(label: str, v: F3) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    emit("    assert reference_close(${label}[0], ${v.a})\n")?
+    emit("    assert reference_close(${label}[1], ${v.b})\n")?
+    emit("    assert reference_close(${label}[2], ${v.c})\n")?
+}
+
+priv fn verify_F16(label: str, v: F16) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    emit("    assert reference_close(${label}[0], ${v.m0})\n")?
+    emit("    assert reference_close(${label}[1], ${v.m4})\n")?
+    emit("    assert reference_close(${label}[2], ${v.m8})\n")?
+    emit("    assert reference_close(${label}[3], ${v.m12})\n")?
+    emit("    assert reference_close(${label}[4], ${v.m1})\n")?
+    emit("    assert reference_close(${label}[5], ${v.m5})\n")?
+    emit("    assert reference_close(${label}[6], ${v.m9})\n")?
+    emit("    assert reference_close(${label}[7], ${v.m13})\n")?
+    emit("    assert reference_close(${label}[8], ${v.m2})\n")?
+    emit("    assert reference_close(${label}[9], ${v.m6})\n")?
+    emit("    assert reference_close(${label}[10], ${v.m10})\n")?
+    emit("    assert reference_close(${label}[11], ${v.m14})\n")?
+    emit("    assert reference_close(${label}[12], ${v.m3})\n")?
+    emit("    assert reference_close(${label}[13], ${v.m7})\n")?
+    emit("    assert reference_close(${label}[14], ${v.m11})\n")?
+    emit("    assert reference_close(${label}[15], ${v.m15})\n")?
+}
+
+priv fn verify_f32(label: str, v: f32) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    emit("    assert reference_close(${label}, ${v})\n")?
+}
+
+priv fn verify_bool(label: str, v: bool) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    emit("    assert ${label} == ${v}\n")?
+}
+
+fn spatial_cases() needs { std.sys.Stdio, Spatial } fails { std.sys.IoError } {
+    {
+        let v: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+        let actual = Spatial.op_Vector3ToFloatV(v)
+        emit("test \"raylib 6.2 Vector3ToFloatV\" {\n    let v: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }\n    let actual = Vector3ToFloatV(v)\n")?
+        verify_F3("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let v: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+        let actual = Spatial.op_Vector3Perpendicular(v)
+        emit("test \"raylib 6.2 Vector3Perpendicular\" {\n    let v: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }\n    let actual = Vector3Perpendicular(v)\n")?
+        verify_Vector3("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+        let b: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }
+        Spatial.op_Vector3OrthoNormalize(mut a, mut b)
+        emit("test \"raylib 6.2 Vector3OrthoNormalize\" {\n    let a: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }\n    Vector3OrthoNormalize(mut a, mut b)\n")?
+        verify_Vector3("a", a)?
+        verify_Vector3("b", b)?
+        emit("}\n\n")?
+    }
+    {
+        let v: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+        let axis: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }
+        let angle: f32 = 0.4
+        let actual = Spatial.op_Vector3RotateByAxisAngle(v, axis, angle)
+        emit("test \"raylib 6.2 Vector3RotateByAxisAngle\" {\n    let v: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }\n    let axis: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }\n    let angle: f32 = 0.4\n    let actual = Vector3RotateByAxisAngle(v, axis, angle)\n")?
+        verify_Vector3("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let v: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+        let q: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+        let actual = Spatial.op_Vector3RotateByQuaternion(v, q)
+        emit("test \"raylib 6.2 Vector3RotateByQuaternion\" {\n    let v: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }\n    let q: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }\n    let actual = Vector3RotateByQuaternion(v, q)\n")?
+        verify_Vector3("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let p: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+        let a: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }
+        let b: Vector3 = Vector3 { x: -1.0, y: 3.0, z: 2.0 }
+        let c: Vector3 = Vector3 { x: 1.0, y: 1.0, z: 1.0 }
+        let actual = Spatial.op_Vector3Barycenter(p, a, b, c)
+        emit("test \"raylib 6.2 Vector3Barycenter\" {\n    let p: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }\n    let a: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }\n    let b: Vector3 = Vector3 { x: -1.0, y: 3.0, z: 2.0 }\n    let c: Vector3 = Vector3 { x: 1.0, y: 1.0, z: 1.0 }\n    let actual = Vector3Barycenter(p, a, b, c)\n")?
+        verify_Vector3("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+        let ta: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }
+        let b: Vector3 = Vector3 { x: -1.0, y: 3.0, z: 2.0 }
+        let tb: Vector3 = Vector3 { x: 1.0, y: 1.0, z: 1.0 }
+        let t: f32 = 0.4
+        let actual = Spatial.op_Vector3CubicHermite(a, ta, b, tb, t)
+        emit("test \"raylib 6.2 Vector3CubicHermite\" {\n    let a: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }\n    let ta: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }\n    let b: Vector3 = Vector3 { x: -1.0, y: 3.0, z: 2.0 }\n    let tb: Vector3 = Vector3 { x: 1.0, y: 1.0, z: 1.0 }\n    let t: f32 = 0.4\n    let actual = Vector3CubicHermite(a, ta, b, tb, t)\n")?
+        verify_Vector3("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let actual = Spatial.op_QuaternionIdentity()
+        emit("test \"raylib 6.2 QuaternionIdentity\" {\n    let actual = QuaternionIdentity()\n")?
+        verify_Vector4("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+        let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+        let actual = Spatial.op_QuaternionAdd(a, b)
+        emit("test \"raylib 6.2 QuaternionAdd\" {\n    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }\n    let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }\n    let actual = QuaternionAdd(a, b)\n")?
+        verify_Vector4("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+        let b: f32 = 0.4
+        let actual = Spatial.op_QuaternionAddValue(a, b)
+        emit("test \"raylib 6.2 QuaternionAddValue\" {\n    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }\n    let b: f32 = 0.4\n    let actual = QuaternionAddValue(a, b)\n")?
+        verify_Vector4("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+        let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+        let actual = Spatial.op_QuaternionSubtract(a, b)
+        emit("test \"raylib 6.2 QuaternionSubtract\" {\n    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }\n    let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }\n    let actual = QuaternionSubtract(a, b)\n")?
+        verify_Vector4("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+        let b: f32 = 0.4
+        let actual = Spatial.op_QuaternionSubtractValue(a, b)
+        emit("test \"raylib 6.2 QuaternionSubtractValue\" {\n    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }\n    let b: f32 = 0.4\n    let actual = QuaternionSubtractValue(a, b)\n")?
+        verify_Vector4("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+        let b: f32 = 0.4
+        let actual = Spatial.op_QuaternionScale(a, b)
+        emit("test \"raylib 6.2 QuaternionScale\" {\n    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }\n    let b: f32 = 0.4\n    let actual = QuaternionScale(a, b)\n")?
+        verify_Vector4("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+        let actual = Spatial.op_QuaternionLength(a)
+        emit("test \"raylib 6.2 QuaternionLength\" {\n    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }\n    let actual = QuaternionLength(a)\n")?
+        verify_f32("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+        let actual = Spatial.op_QuaternionNormalize(a)
+        emit("test \"raylib 6.2 QuaternionNormalize\" {\n    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }\n    let actual = QuaternionNormalize(a)\n")?
+        verify_Vector4("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+        let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+        let actual = Spatial.op_QuaternionDivide(a, b)
+        emit("test \"raylib 6.2 QuaternionDivide\" {\n    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }\n    let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }\n    let actual = QuaternionDivide(a, b)\n")?
+        verify_Vector4("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+        let actual = Spatial.op_QuaternionInvert(a)
+        emit("test \"raylib 6.2 QuaternionInvert\" {\n    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }\n    let actual = QuaternionInvert(a)\n")?
+        verify_Vector4("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+        let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+        let actual = Spatial.op_QuaternionMultiply(a, b)
+        emit("test \"raylib 6.2 QuaternionMultiply\" {\n    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }\n    let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }\n    let actual = QuaternionMultiply(a, b)\n")?
+        verify_Vector4("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+        let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+        let t: f32 = 0.4
+        let actual = Spatial.op_QuaternionLerp(a, b, t)
+        emit("test \"raylib 6.2 QuaternionLerp\" {\n    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }\n    let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }\n    let t: f32 = 0.4\n    let actual = QuaternionLerp(a, b, t)\n")?
+        verify_Vector4("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+        let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+        let t: f32 = 0.4
+        let actual = Spatial.op_QuaternionNlerp(a, b, t)
+        emit("test \"raylib 6.2 QuaternionNlerp\" {\n    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }\n    let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }\n    let t: f32 = 0.4\n    let actual = QuaternionNlerp(a, b, t)\n")?
+        verify_Vector4("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+        let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+        let t: f32 = 0.4
+        let actual = Spatial.op_QuaternionSlerp(a, b, t)
+        emit("test \"raylib 6.2 QuaternionSlerp\" {\n    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }\n    let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }\n    let t: f32 = 0.4\n    let actual = QuaternionSlerp(a, b, t)\n")?
+        verify_Vector4("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+        let ta: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+        let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+        let tb: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+        let t: f32 = 0.4
+        let actual = Spatial.op_QuaternionCubicHermiteSpline(a, ta, b, tb, t)
+        emit("test \"raylib 6.2 QuaternionCubicHermiteSpline\" {\n    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }\n    let ta: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }\n    let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }\n    let tb: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }\n    let t: f32 = 0.4\n    let actual = QuaternionCubicHermiteSpline(a, ta, b, tb, t)\n")?
+        verify_Vector4("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+        let b: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }
+        let actual = Spatial.op_QuaternionFromVector3ToVector3(a, b)
+        emit("test \"raylib 6.2 QuaternionFromVector3ToVector3\" {\n    let a: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }\n    let b: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }\n    let actual = QuaternionFromVector3ToVector3(a, b)\n")?
+        verify_Vector4("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let axis: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+        let angle: f32 = 0.4
+        let actual = Spatial.op_QuaternionFromAxisAngle(axis, angle)
+        emit("test \"raylib 6.2 QuaternionFromAxisAngle\" {\n    let axis: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }\n    let angle: f32 = 0.4\n    let actual = QuaternionFromAxisAngle(axis, angle)\n")?
+        verify_Vector4("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let q: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+        let axis: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }
+        let angle: f32 = 0.4
+        Spatial.op_QuaternionToAxisAngle(q, mut axis, mut angle)
+        emit("test \"raylib 6.2 QuaternionToAxisAngle\" {\n    let q: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }\n    let axis: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }\n    let angle: f32 = 0.4\n    QuaternionToAxisAngle(q, mut axis, mut angle)\n")?
+        verify_Vector3("axis", axis)?
+        verify_f32("angle", angle)?
+        emit("}\n\n")?
+    }
+    {
+        let pitch: f32 = 0.4
+        let yaw: f32 = 0.4
+        let roll: f32 = 0.4
+        let actual = Spatial.op_QuaternionFromEuler(pitch, yaw, roll)
+        emit("test \"raylib 6.2 QuaternionFromEuler\" {\n    let pitch: f32 = 0.4\n    let yaw: f32 = 0.4\n    let roll: f32 = 0.4\n    let actual = QuaternionFromEuler(pitch, yaw, roll)\n")?
+        verify_Vector4("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let q: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+        let actual = Spatial.op_QuaternionToEuler(q)
+        emit("test \"raylib 6.2 QuaternionToEuler\" {\n    let q: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }\n    let actual = QuaternionToEuler(q)\n")?
+        verify_Vector3("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let q: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+        let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+        let actual = Spatial.op_QuaternionTransform(q, m)
+        emit("test \"raylib 6.2 QuaternionTransform\" {\n    let q: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }\n    let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }\n    let actual = QuaternionTransform(q, m)\n")?
+        verify_Vector4("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+        let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+        let actual = Spatial.op_QuaternionEquals(a, b) != 0
+        emit("test \"raylib 6.2 QuaternionEquals\" {\n    let a: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }\n    let b: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }\n    let actual = QuaternionEquals(a, b)\n")?
+        verify_bool("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let q: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }
+        let actual = Spatial.op_QuaternionToMatrix(q)
+        emit("test \"raylib 6.2 QuaternionToMatrix\" {\n    let q: Vector4 = Vector4 { x: 0.6, y: 0.0, z: 0.0, w: 0.8 }\n    let actual = QuaternionToMatrix(q)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+        let actual = Spatial.op_QuaternionFromMatrix(m)
+        emit("test \"raylib 6.2 QuaternionFromMatrix\" {\n    let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }\n    let actual = QuaternionFromMatrix(m)\n")?
+        verify_Vector4("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let translation: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+        let rotation: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+        let scale: Vector3 = Vector3 { x: -1.0, y: 3.0, z: 2.0 }
+        let actual = Spatial.op_MatrixCompose(translation, rotation, scale)
+        emit("test \"raylib 6.2 MatrixCompose\" {\n    let translation: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }\n    let rotation: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }\n    let scale: Vector3 = Vector3 { x: -1.0, y: 3.0, z: 2.0 }\n    let actual = MatrixCompose(translation, rotation, scale)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+        let translation: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }
+        let rotation: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }
+        let scale: Vector3 = Vector3 { x: 1.0, y: 1.0, z: 1.0 }
+        Spatial.op_MatrixDecompose(m, mut translation, mut rotation, mut scale)
+        emit("test \"raylib 6.2 MatrixDecompose\" {\n    let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }\n    let translation: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }\n    let rotation: Vector4 = Vector4 { x: 0.5, y: 0.5, z: 0.5, w: 0.5 }\n    let scale: Vector3 = Vector3 { x: 1.0, y: 1.0, z: 1.0 }\n    MatrixDecompose(m, mut translation, mut rotation, mut scale)\n")?
+        verify_Vector3("translation", translation)?
+        verify_Vector4("rotation", rotation)?
+        verify_Vector3("scale", scale)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+        let actual = Spatial.op_MatrixToFloatV(a)
+        emit("test \"raylib 6.2 MatrixToFloatV\" {\n    let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }\n    let actual = MatrixToFloatV(a)\n")?
+        verify_F16("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let actual = Spatial.op_MatrixIdentity()
+        emit("test \"raylib 6.2 MatrixIdentity\" {\n    let actual = MatrixIdentity()\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+        let actual = Spatial.op_MatrixTrace(a)
+        emit("test \"raylib 6.2 MatrixTrace\" {\n    let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }\n    let actual = MatrixTrace(a)\n")?
+        verify_f32("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let x: f32 = 0.4
+        let y: f32 = 0.4
+        let z: f32 = 0.4
+        let actual = Spatial.op_MatrixTranslate(x, y, z)
+        emit("test \"raylib 6.2 MatrixTranslate\" {\n    let x: f32 = 0.4\n    let y: f32 = 0.4\n    let z: f32 = 0.4\n    let actual = MatrixTranslate(x, y, z)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let x: f32 = 0.4
+        let y: f32 = 0.4
+        let z: f32 = 0.4
+        let actual = Spatial.op_MatrixScale(x, y, z)
+        emit("test \"raylib 6.2 MatrixScale\" {\n    let x: f32 = 0.4\n    let y: f32 = 0.4\n    let z: f32 = 0.4\n    let actual = MatrixScale(x, y, z)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+        let actual = Spatial.op_MatrixTranspose(a)
+        emit("test \"raylib 6.2 MatrixTranspose\" {\n    let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }\n    let actual = MatrixTranspose(a)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+        let b: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+        let actual = Spatial.op_MatrixAdd(a, b)
+        emit("test \"raylib 6.2 MatrixAdd\" {\n    let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }\n    let b: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }\n    let actual = MatrixAdd(a, b)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+        let b: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+        let actual = Spatial.op_MatrixSubtract(a, b)
+        emit("test \"raylib 6.2 MatrixSubtract\" {\n    let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }\n    let b: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }\n    let actual = MatrixSubtract(a, b)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+        let b: f32 = 0.4
+        let actual = Spatial.op_MatrixMultiplyValue(a, b)
+        emit("test \"raylib 6.2 MatrixMultiplyValue\" {\n    let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }\n    let b: f32 = 0.4\n    let actual = MatrixMultiplyValue(a, b)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+        let b: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+        let actual = Spatial.op_MatrixMultiply(a, b)
+        emit("test \"raylib 6.2 MatrixMultiply\" {\n    let a: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }\n    let b: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }\n    let actual = MatrixMultiply(a, b)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+        let actual = Spatial.op_MatrixDeterminant(m)
+        emit("test \"raylib 6.2 MatrixDeterminant\" {\n    let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }\n    let actual = MatrixDeterminant(m)\n")?
+        verify_f32("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+        let actual = Spatial.op_MatrixInvert(m)
+        emit("test \"raylib 6.2 MatrixInvert\" {\n    let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }\n    let actual = MatrixInvert(m)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let axis: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+        let angle: f32 = 0.4
+        let actual = Spatial.op_MatrixRotate(axis, angle)
+        emit("test \"raylib 6.2 MatrixRotate\" {\n    let axis: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }\n    let angle: f32 = 0.4\n    let actual = MatrixRotate(axis, angle)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: f32 = 0.4
+        let actual = Spatial.op_MatrixRotateX(a)
+        emit("test \"raylib 6.2 MatrixRotateX\" {\n    let a: f32 = 0.4\n    let actual = MatrixRotateX(a)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: f32 = 0.4
+        let actual = Spatial.op_MatrixRotateY(a)
+        emit("test \"raylib 6.2 MatrixRotateY\" {\n    let a: f32 = 0.4\n    let actual = MatrixRotateY(a)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: f32 = 0.4
+        let actual = Spatial.op_MatrixRotateZ(a)
+        emit("test \"raylib 6.2 MatrixRotateZ\" {\n    let a: f32 = 0.4\n    let actual = MatrixRotateZ(a)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+        let actual = Spatial.op_MatrixRotateXYZ(a)
+        emit("test \"raylib 6.2 MatrixRotateXYZ\" {\n    let a: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }\n    let actual = MatrixRotateXYZ(a)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let a: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+        let actual = Spatial.op_MatrixRotateZYX(a)
+        emit("test \"raylib 6.2 MatrixRotateZYX\" {\n    let a: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }\n    let actual = MatrixRotateZYX(a)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let eye: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+        let target: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }
+        let up: Vector3 = Vector3 { x: -1.0, y: 3.0, z: 2.0 }
+        let actual = Spatial.op_MatrixLookAt(eye, target, up)
+        emit("test \"raylib 6.2 MatrixLookAt\" {\n    let eye: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }\n    let target: Vector3 = Vector3 { x: 1.0, y: 2.0, z: 4.0 }\n    let up: Vector3 = Vector3 { x: -1.0, y: 3.0, z: 2.0 }\n    let actual = MatrixLookAt(eye, target, up)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let l: f64 = -1.0
+        let r: f64 = 2.0
+        let b: f64 = -2.0
+        let t: f64 = 3.0
+        let n: f64 = 0.1
+        let f: f64 = 100.0
+        let actual = Spatial.op_MatrixFrustum(l, r, b, t, n, f)
+        emit("test \"raylib 6.2 MatrixFrustum\" {\n    let l: f64 = -1.0\n    let r: f64 = 2.0\n    let b: f64 = -2.0\n    let t: f64 = 3.0\n    let n: f64 = 0.1\n    let f: f64 = 100.0\n    let actual = MatrixFrustum(l, r, b, t, n, f)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let fov: f64 = 0.9
+        let aspect: f64 = 1.6
+        let n: f64 = 0.1
+        let f: f64 = 100.0
+        let actual = Spatial.op_MatrixPerspective(fov, aspect, n, f)
+        emit("test \"raylib 6.2 MatrixPerspective\" {\n    let fov: f64 = 0.9\n    let aspect: f64 = 1.6\n    let n: f64 = 0.1\n    let f: f64 = 100.0\n    let actual = MatrixPerspective(fov, aspect, n, f)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let l: f64 = -1.0
+        let r: f64 = 2.0
+        let b: f64 = -2.0
+        let t: f64 = 3.0
+        let n: f64 = 0.1
+        let f: f64 = 100.0
+        let actual = Spatial.op_MatrixOrtho(l, r, b, t, n, f)
+        emit("test \"raylib 6.2 MatrixOrtho\" {\n    let l: f64 = -1.0\n    let r: f64 = 2.0\n    let b: f64 = -2.0\n    let t: f64 = 3.0\n    let n: f64 = 0.1\n    let f: f64 = 100.0\n    let actual = MatrixOrtho(l, r, b, t, n, f)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let v: Vector2 = Vector2 { x: 2.0, y: 1.0 }
+        let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+        let actual = Spatial.op_Vector2Transform(v, m)
+        emit("test \"raylib 6.2 Vector2Transform\" {\n    let v: Vector2 = Vector2 { x: 2.0, y: 1.0 }\n    let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }\n    let actual = Vector2Transform(v, m)\n")?
+        verify_Vector2("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let v: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+        let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+        let actual = Spatial.op_Vector3Transform(v, m)
+        emit("test \"raylib 6.2 Vector3Transform\" {\n    let v: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }\n    let m: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }\n    let actual = Vector3Transform(v, m)\n")?
+        verify_Vector3("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let v: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+        let projection: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+        let camera: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }
+        let actual = Spatial.op_Vector3Unproject(v, projection, camera)
+        emit("test \"raylib 6.2 Vector3Unproject\" {\n    let v: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }\n    let projection: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }\n    let camera: Matrix = Matrix { m0: 2.0, m4: 0.0, m8: 0.0, m12: 3.0, m1: 0.0, m5: 3.0, m9: 0.0, m13: -1.0, m2: 0.0, m6: 0.0, m10: 4.0, m14: 2.0, m3: 0.0, m7: 0.0, m11: 0.0, m15: 1.0 }\n    let actual = Vector3Unproject(v, projection, camera)\n")?
+        verify_Vector3("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+        let actual = Spatial.op_GetCameraForward(c)
+        emit("test \"raylib 6.2 GetCameraForward\" {\n    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }\n    let actual = GetCameraForward(c)\n")?
+        verify_Vector3("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+        let actual = Spatial.op_GetCameraUp(c)
+        emit("test \"raylib 6.2 GetCameraUp\" {\n    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }\n    let actual = GetCameraUp(c)\n")?
+        verify_Vector3("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+        let actual = Spatial.op_GetCameraRight(c)
+        emit("test \"raylib 6.2 GetCameraRight\" {\n    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }\n    let actual = GetCameraRight(c)\n")?
+        verify_Vector3("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+        let distance: f32 = 0.4
+        let horizontal: bool = true
+        Spatial.op_CameraMoveForward(mut c, distance, horizontal)
+        emit("test \"raylib 6.2 CameraMoveForward\" {\n    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }\n    let distance: f32 = 0.4\n    let horizontal: bool = true\n    CameraMoveForward(mut c, distance, horizontal)\n")?
+        verify_Camera3D("c", c)?
+        emit("}\n\n")?
+    }
+    {
+        let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+        let distance: f32 = 0.4
+        let horizontal: bool = true
+        Spatial.op_CameraMoveRight(mut c, distance, horizontal)
+        emit("test \"raylib 6.2 CameraMoveRight\" {\n    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }\n    let distance: f32 = 0.4\n    let horizontal: bool = true\n    CameraMoveRight(mut c, distance, horizontal)\n")?
+        verify_Camera3D("c", c)?
+        emit("}\n\n")?
+    }
+    {
+        let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+        let distance: f32 = 0.4
+        Spatial.op_CameraMoveUp(mut c, distance)
+        emit("test \"raylib 6.2 CameraMoveUp\" {\n    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }\n    let distance: f32 = 0.4\n    CameraMoveUp(mut c, distance)\n")?
+        verify_Camera3D("c", c)?
+        emit("}\n\n")?
+    }
+    {
+        let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+        let delta: f32 = 0.4
+        Spatial.op_CameraMoveToTarget(mut c, delta)
+        emit("test \"raylib 6.2 CameraMoveToTarget\" {\n    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }\n    let delta: f32 = 0.4\n    CameraMoveToTarget(mut c, delta)\n")?
+        verify_Camera3D("c", c)?
+        emit("}\n\n")?
+    }
+    {
+        let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+        let angle: f32 = 0.4
+        let orbit: bool = true
+        Spatial.op_CameraYaw(mut c, angle, orbit)
+        emit("test \"raylib 6.2 CameraYaw\" {\n    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }\n    let angle: f32 = 0.4\n    let orbit: bool = true\n    CameraYaw(mut c, angle, orbit)\n")?
+        verify_Camera3D("c", c)?
+        emit("}\n\n")?
+    }
+    {
+        let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+        let angle: f32 = 0.4
+        let lock_view: bool = true
+        let orbit: bool = false
+        let rotate_up: bool = true
+        Spatial.op_CameraPitch(mut c, angle, lock_view, orbit, rotate_up)
+        emit("test \"raylib 6.2 CameraPitch\" {\n    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }\n    let angle: f32 = 0.4\n    let lock_view: bool = true\n    let orbit: bool = false\n    let rotate_up: bool = true\n    CameraPitch(mut c, angle, lock_view, orbit, rotate_up)\n")?
+        verify_Camera3D("c", c)?
+        emit("}\n\n")?
+    }
+    {
+        let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+        let angle: f32 = 0.4
+        Spatial.op_CameraRoll(mut c, angle)
+        emit("test \"raylib 6.2 CameraRoll\" {\n    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }\n    let angle: f32 = 0.4\n    CameraRoll(mut c, angle)\n")?
+        verify_Camera3D("c", c)?
+        emit("}\n\n")?
+    }
+    {
+        let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+        let actual = Spatial.op_GetCameraViewMatrix(c)
+        emit("test \"raylib 6.2 GetCameraViewMatrix\" {\n    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }\n    let actual = GetCameraViewMatrix(c)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+        let actual = Spatial.op_GetCameraMatrix(c)
+        emit("test \"raylib 6.2 GetCameraMatrix\" {\n    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }\n    let actual = GetCameraMatrix(c)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+        let aspect: f32 = 0.4
+        let actual = Spatial.op_GetCameraProjectionMatrix(c, aspect)
+        emit("test \"raylib 6.2 GetCameraProjectionMatrix\" {\n    let c: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }\n    let aspect: f32 = 0.4\n    let actual = GetCameraProjectionMatrix(c, aspect)\n")?
+        verify_Matrix("actual", actual)?
+        emit("}\n\n")?
+    }
+    {
+        let p: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }
+        let camera: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }
+        let width: i32 = 640
+        let height: i32 = 400
+        let actual = Spatial.op_GetWorldToScreenEx(p, camera, width, height)
+        emit("test \"raylib 6.2 GetWorldToScreenEx\" {\n    let p: Vector3 = Vector3 { x: 2.0, y: 1.0, z: -3.0 }\n    let camera: Camera3D = Camera3D { position: Vector3 { x: 2.0, y: 3.0, z: 6.0 }, target: Vector3 { x: 0.0, y: 0.0, z: 0.0 }, up: Vector3 { x: 0.0, y: 1.0, z: 0.0 }, fovy: 60.0, projection: 0 }\n    let width: i32 = 640\n    let height: i32 = 400\n    let actual = GetWorldToScreenEx(p, camera, width, height)\n")?
+        verify_Vector2("actual", actual)?
+        emit("}\n\n")?
+    }
+}

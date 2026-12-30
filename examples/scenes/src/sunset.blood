@@ -1,0 +1,77 @@
+namespace scenes
+
+priv fn render(image_rules: bool) -> bloodray.Image {
+    let night = bloodray.Color { r: 23, g: 18, b: 55 }
+    let scene = bloodray.gen_image_color(640, 400, night)
+    for y in 0i32..240 {
+        scene.draw_line(0, y, 639, y, bloodray.Color {
+            r: (24 + y*9/10).to_u8(), g: (19 + y/4).to_u8(), b: (60 + y/5).to_u8()
+        })
+    }
+    for i in 0i32..90 {
+        scene.draw_pixel((i*137)%640, (i*i*17)%145, bloodray.WHITE)
+    }
+    if image_rules { bloodray.ImageDrawCircle(mut scene,320,178,86,bloodray.GOLD) }
+    else { scene.draw_circle(320,178,86,bloodray.GOLD) }
+    scene.draw_rectangle(0, 240, 640, 160, night)
+    for i in 0i32..40 {
+        let half = 85 - i*2
+        let x = 320 + (i*23)%29 - 14
+        scene.draw_line(x - half, 240 + i*4, x + half, 240 + i*4, bloodray.GOLD)
+    }
+    for x in 0i32..640 {
+        let ridge = (x.to_f32()*0.037).sin()*14.0 + (x.to_f32()*0.09).cos()*5.0
+        let h = ((x - 320).abs()/3 + ridge.to_i32()) - 25
+        scene.draw_rectangle(x, 240 - h, 1, h, night)
+    }
+    scene
+}
+
+pub fn sunset() -> bloodray.Image { render(false) }
+pub fn sunset_image() -> bloodray.Image { render(true) }
+
+pub fn scoped_sunset() -> bloodray.Image {
+    let night = bloodray.Color { r: 23, g: 18, b: 55 }
+    let ctx = bloodray.Context.new(bloodray.GenImageColor(640,400,night))
+    defer bloodray.Context.close(move ctx)
+    provide { bloodray.Target(ctx) } {
+        draw_sunset()
+    }
+    ctx.snapshot()
+}
+
+pub fn draw_sunset() needs { bloodray.Drawing } {
+    let night = bloodray.Color { r: 23, g: 18, b: 55 }
+    bloodray.ClearBackground(night)
+    for y in 0i32..240 {
+        bloodray.DrawLine(0, y, 639, y, bloodray.Color {
+            r: (24 + y*9/10).to_u8(), g: (19 + y/4).to_u8(), b: (60 + y/5).to_u8()
+        })
+    }
+    for i in 0i32..90 {
+        bloodray.DrawPixel((i*137)%640, (i*i*17)%145, bloodray.WHITE)
+    }
+    bloodray.DrawCircle(320, 178, 86.0, bloodray.GOLD)
+    bloodray.DrawRectangle(0, 240, 640, 160, night)
+    for i in 0i32..40 {
+        let half = 85 - i*2
+        let x = 320 + (i*23)%29 - 14
+        bloodray.DrawLine(x - half, 240 + i*4, x + half, 240 + i*4, bloodray.GOLD)
+    }
+    for x in 0i32..640 {
+        let ridge = (x.to_f32()*0.037).sin()*14.0 + (x.to_f32()*0.09).cos()*5.0
+        let h = ((x - 320).abs()/3 + ridge.to_i32()) - 25
+        bloodray.DrawRectangle(x, 240 - h, 1, h, night)
+    }
+}
+
+test "recorded sunset batches and replays exactly" {
+    let r = bloodray.Recorder.new(640,400)
+    defer bloodray.Recorder.close(move r)
+    provide { bloodray.Record(r) } { draw_sunset() }
+    let frame = r.take()
+    assert frame.batches.len() == 1
+    let actual = frame.replay()
+    let expected = sunset()
+    for i in 0..actual.pixels().len() { assert actual.pixels()[i] == expected.pixels()[i] }
+}

@@ -1,0 +1,65 @@
+# Development guide
+
+Implement behavior independently in Blood. Keep C and third-party native middleware out of bloodray. Put native OS calls in platform packages. Use the Blood browser host on the web. Document missing toolchain features instead of introducing handwritten adapters.
+
+## Test a change
+
+Run these commands from the root with Blood 0.0.26.
+
+```sh
+blood check
+blood lint
+blood test
+blood test --release
+blood run coverage.main
+blood run portable.main
+blood run sunset.main
+```
+
+The original 640 × 400 sunset TGA has SHA-256 `b7102e61334b1a821ca63d15ca277a8b40b53b15603bcf9b4578f651b6c9f45f`. Check intentional visual differences before updating it.
+
+On macOS with a graphical login, GPU and audio device, also run
+
+```sh
+blood run mac.main -- --smoke
+blood run mac.main -- --city --smoke
+MTL_DEBUG_LAYER=1 blood run mac.main -- --verify
+blood run glprobe.main
+blood run mac.main -- --audio-probe
+```
+
+The two smoke runs exercise window presentation and reopening. The validation run checks Metal output and resource lifetime. The standalone OpenGL probe checks two framebuffer pixels. The audio probe plays a silent PCM buffer and waits up to two seconds for its callback. Each exits zero on success. See the [Metal qualification guide](docs/metal.md) for release benchmarks and comparison captures.
+
+## Reproduce fixtures
+
+Only [tools/reference](tools/reference) links raylib. It has a separate workspace. The checked-in fixtures came from Homebrew raylib 6.2.0 on macOS ARM64. The local installation targets macOS 27 and may produce a deployment target warning. Check the header hashes before regenerating.
+
+```sh
+root="$PWD"
+(cd /opt/homebrew/include && shasum -a 256 -c "$root/compat/headers.sha256")
+capture=$(mktemp)
+(cd tools/reference && blood run) > "$capture" && diff -u src/reference_tests.blood "$capture"
+```
+
+Review changes before accepting a capture. Keep generated output outside both workspaces until then. Integer and pixel comparisons are exact. For floats the allowed error is one millionth times the larger of one and the absolute reference value. Record a rationale for any new tolerance. Add edge cases in separate test files so regeneration does not erase them.
+
+## Portability probes
+
+```sh
+blood build portable.main --target wasm32-unknown -o /tmp/bloodray.wasm
+blood build mobile --emit staticlib --target ios-arm64 -o /tmp/libbloodray.a
+blood build mobile --emit staticlib --target ios-sim-arm64 -o /tmp/libbloodray-sim.a
+```
+
+The Wasm build requires wasm-ld on PATH. The mobile libraries export a sample pixel function for a host to call. These probes do not establish window or device support.
+
+Licensing is pending. Resolve it before soliciting external contributions or publishing a release.
+
+The scene comparison uses a separate run-length encoded fixture. From the repository root run
+
+```sh
+scene=$(mktemp)
+(cd tools/reference && blood run -- --sunset) > "$scene" && diff -u examples/scenes/src/reference_tests.blood "$scene"
+```
+
+The image fixture checks every pixel. The canvas comparison checks scoped rendering against explicit drawing independently. The reference uses the integer circle rules of ImageDrawCircle, while the original canvas uses continuous circle geometry.

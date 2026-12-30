@@ -1,0 +1,21 @@
+namespace scenes
+
+priv fn check_runs(img: bloodray.Image,y: i32,runs: [u32]) {
+    let start: i32 = 0
+    assert runs.len()%2 == 0
+    for i in 0..runs.len()/2 {
+        let end = runs[i*2].to_i32()
+        assert end > start && end <= img.width()
+        for x in start..end { assert img.get_pixel(x,y).rgba() == runs[i*2+1] }
+        start = end
+    }
+    assert start == img.width()
+}
+
+test "both canvas APIs render the same sunset" {
+    let explicit = sunset()
+    let scoped = scoped_sunset()
+    for i in 0..explicit.pixels().len() {
+        assert explicit.pixels()[i] == scoped.pixels()[i]
+    }
+}

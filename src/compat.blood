@@ -1,0 +1,17 @@
+namespace bloodray
+
+pub fn GenImageColor(width: i32, height: i32, c: Color) -> Image {
+    gen_image_color(width, height, c)
+}
+pub fn GetImageColor(img: Image, x: i32, y: i32) -> Color { img.get_pixel(x, y) }
+pub fn ImageClearBackground(mut img: Image, c: Color) { img.clear_background(c) }
+pub fn ImageDrawPixel(mut img: Image, x: i32, y: i32, c: Color) { img.set_pixel(x, y, c) }
+pub fn ImageDrawRectangle(mut img: Image, x: i32, y: i32, w: i32, h: i32, c: Color) {
+    img.fill_rectangle(x, y, w, h, c)
+}
+pub fn ImageDrawLine(mut img: Image, x: i32, y: i32, x2: i32, y2: i32, c: Color) {
+    img.stroke_line(x, y, x2, y2, c)
+}
+pub fn ImageDrawCircle(mut img: Image, x: i32, y: i32, radius: i32, c: Color) {
+    img.fill_circle(x, y, radius, c)
+}
