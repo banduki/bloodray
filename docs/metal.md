@@ -186,3 +186,15 @@ The [vertex comparison](../examples/scenes/src/vertices.blood) uses interleaved 
 ```sh
 (cd tools/reference && blood run -- --vertex-state) | diff -u examples/scenes/src/vertex_reference_tests.blood -
 ```
+
+## Framebuffer targets
+
+Use `Record(r)` and `Targets(r,width,height)` with the same recorder, a texture library and matrix state. Provide `MetalPass(renderer)` on macOS or `SoftwarePass` for headless tests. A target change, clear or readback flushes pending geometry. Call `rlDrawRenderBatchActive()` to flush before directly inspecting an attached texture. Screen readback returns opaque RGBA in top-down order. Texture storage retains alpha and starts at the bottom. Unloading a framebuffer releases its depth attachment and leaves color textures with the caller.
+
+The [target comparison](../examples/scenes/src/targets.blood) uses scissored and masked clears, draws geometry, changes just the draw binding and mirrors the source into a second texture. The native run also verifies that the macOS reference leaves the copy destination and framebuffer width unchanged for the software-only copy and resize calls. Enhanced mode implements both operations. Another test switches away and back before drawing farther geometry and checks the retained depth.
+
+```sh
+(cd tools/reference && blood run -- --framebuffer) | diff -u examples/scenes/src/target_reference.blood -
+```
+
+The compatibility pass synchronizes color and depth through host memory at flush boundaries. Geometry renders on Metal. Clears and blits use shared Blood operations. Use prepared Metal passes for asynchronous submissions. The compatibility path currently composites through RGBA8 and uses the first color output for geometry. Multiple draw buffers receive clears and blits. Stencil attachments and depth-only targets remain unsupported.

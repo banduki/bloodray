@@ -1,0 +1,77 @@
+namespace reference
+
+extern service TargetRef {
+    fn create() -> u32 = "rlLoadFramebuffer"
+    fn remove(id:u32) = "rlUnloadFramebuffer"
+    fn attach(id:u32,texture:u32,channel:i32,kind:i32,mip:i32) = "rlFramebufferAttach"
+    fn complete(id:u32) -> bool = "rlFramebufferComplete"
+    fn active() -> u32 = "rlGetActiveFramebuffer"
+    fn bind(kind:u32,id:u32) = "rlBindFramebuffer"
+    fn buffers(n:i32) = "rlActiveDrawBuffers"
+    fn blit(x:i32,y:i32,w:i32,h:i32,dx:i32,dy:i32,dw:i32,dh:i32,mask:i32) = "rlBlitFramebuffer"
+    fn copy(x:i32,y:i32,w:i32,h:i32,format:i32,@ptr mut data:[u8]) = "rlCopyFramebuffer"
+    fn resize(w:i32,h:i32) = "rlResizeFramebuffer"
+    fn width() -> i32 = "rlGetFramebufferWidth"
+    fn screen(w:i32,h:i32) -> std.ffi.Ptr<u8> = "rlReadScreenPixels"
+}
+priv fn target_capture() needs { TargetRef,TextureRef,DataRef,RlProfile,NativeBench,RasterProfile,Spatial,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(32,16,c"framebuffer state")
+    assert NativeBench.ready()
+    defer NativeBench.close()
+    let src = TargetRef.create()
+    defer TargetRef.remove(src)
+    let dst = TargetRef.create()
+    defer TargetRef.remove(dst)
+    let seed = Vec.filled<u8>(64,0)
+    let a = TextureRef.load(seed,4,4,7,1)
+    defer TextureRef.drop(a)
+    let b = TextureRef.load(seed,4,4,7,1)
+    defer TextureRef.drop(b)
+    assert !TargetRef.complete(src)
+    TargetRef.attach(src,a,0,100,0)
+    TargetRef.attach(dst,b,0,100,0)
+    assert TargetRef.complete(src) && TargetRef.complete(dst)
+    assert TargetRef.active() == 0
+    NativeBench.bind(src)
+    TargetRef.buffers(1)
+    NativeBench.viewport(0,0,4,4)
+    NativeBench.clear_color(20,30,40,50)
+    NativeBench.clear()
+    RasterProfile.clip()
+    RasterProfile.scissor(0,0,2,4)
+    RasterProfile.channels(true,false,true,false)
+    NativeBench.clear_color(90,100,110,120)
+    NativeBench.clear()
+    RasterProfile.channels(true,true,true,true)
+    RasterProfile.scissor(0,2,4,2)
+    RasterProfile.projection(Spatial.op_MatrixIdentity())
+    RasterProfile.view(Spatial.op_MatrixIdentity())
+    NativeBench.no_cull()
+    tile(0.0,51,102,153)
+    RasterProfile.unclip()
+    let before = TargetRef.width()
+    TargetRef.resize(17,19)
+    assert TargetRef.width() == before
+    let copy = Vec.filled<u8>(64,23)
+    TargetRef.copy(0,0,4,4,7,mut copy)
+    for value in copy { assert value == 23 }
+    TargetRef.bind(0x8ca9,dst)
+    assert TargetRef.active() == dst
+    TargetRef.blit(0,0,4,4,4,0,0,4,0x4000)
+    TargetRef.bind(0x8ca8,dst)
+    assert RlProfile.error() == 0
+    let screen = TargetRef.screen(4,4)
+    defer DataRef.free(screen)
+    let bytes = Vec.filled<u8>(64,0)
+    for i in 0u64..64 { bytes[i] = screen.add(i).read() }
+    NativeBench.unbind()
+    let texture = TextureRef.read(b,4,4,7)
+    defer DataRef.free(texture)
+    let pixels = Vec.filled<u8>(64,0)
+    for i in 0u64..64 { pixels[i] = texture.add(i).read() }
+    emit("namespace scenes\n\n// Generated with tools/reference --framebuffer.\n")?
+    emit("pub fn expected_target() -> Vec<u8> { ${literal(bytes)} }\n")?
+    emit("pub fn expected_texture() -> Vec<u8> { ${literal(pixels)} }\n")?
+}

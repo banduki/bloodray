@@ -109,3 +109,14 @@ pub fn Image.set_pixel(mut img: Image, x: i32, y: i32, c: Color) {
         img.data[i] = c
     }
 }
+
+// The software clipper keeps depth in normalized device coordinates.
+pub fn Image.depth_at(img:Image,x:i32,y:i32) -> f32 {
+    if img.depth.is_empty() || !inside(img,x,y) { return 1.0 }
+    img.depth[index_of(img,x,y)]
+}
+pub fn Image.set_depth(mut img:Image,x:i32,y:i32,value:f32) {
+    if !inside(img,x,y) { return }
+    if img.depth.is_empty() { img.depth = Vec.filled<f32>(img.data.len(),1.0) }
+    img.depth[index_of(img,x,y)] = value
+}

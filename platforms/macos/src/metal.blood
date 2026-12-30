@@ -10,6 +10,11 @@ struct Viewport { x:f64,y:f64,width:f64,height:f64,near:f64=0.0,far:f64=1.0 }
 @repr(C) @derive(Copy)
 struct Scissor { x:u64,y:u64,width:u64,height:u64 }
 extern service Metal {
+    @objc("blitCommandEncoder") fn blit(cmd:Obj) -> Option<Obj>
+    @objc("copyFromBuffer:sourceOffset:sourceBytesPerRow:sourceBytesPerImage:sourceSize:toTexture:destinationSlice:destinationLevel:destinationOrigin:")
+    fn load_plane(enc:Obj,buffer:Obj,start:u64,pitch:u64,size:u64,move extent:Grid,texture:Obj,slice:u64,level:u64,move origin:Grid)
+    @objc("copyFromTexture:sourceSlice:sourceLevel:sourceOrigin:sourceSize:toBuffer:destinationOffset:destinationBytesPerRow:destinationBytesPerImage:")
+    fn store_plane(enc:Obj,texture:Obj,slice:u64,level:u64,move origin:Grid,move extent:Grid,buffer:Obj,start:u64,pitch:u64,size:u64)
     @objc("width") fn width(texture:Obj) -> u64
     @objc("height") fn height(texture:Obj) -> u64
     @objc("setFrontFacingWinding:") fn winding(encoder:Obj,order:u64)
@@ -282,6 +287,10 @@ priv fn encode(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf:Opti
 }
 priv fn encode_pass(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf:Option<Obj>,cmd:Obj,
     pass_options:Option<bloodray.Pass>) -> bool needs { AppKit,Metal } {
+    encode_surface(g,frame,slot,target,depth,buf,cmd,pass_options,false)
+}
+priv fn encode_surface(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf:Option<Obj>,cmd:Obj,
+    pass_options:Option<bloodray.Pass>,preserve_depth:bool) -> bool needs { AppKit,Metal } {
     if !g.precomputed && frame.instances is .Some(_) {
         let .Some(kernel) = Metal.kernel(cmd) else { return false }
         Metal.select_kernel(kernel,g.compute)
@@ -301,8 +310,8 @@ priv fn encode_pass(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf
     Metal.clear(color,Clear { r:c.x.to_f64(),g:c.y.to_f64(),b:c.z.to_f64(),a:c.w.to_f64() })
     let z = Metal.depth_attachment(pass)
     Metal.bind(z,depth)
-    Metal.load(z,2)
-    Metal.store(z,0)
+    Metal.load(z,if preserve_depth { 1 } else { 2 })
+    Metal.store(z,if preserve_depth { 1 } else { 0 })
     let .Some(enc) = Metal.encoder(cmd,pass) else { return false }
     let full = bloodray.full_region(Metal.width(target).to_i32(),Metal.height(target).to_i32())
     let base = pass_options ?? bloodray.Pass { viewport:full,scissor:full }

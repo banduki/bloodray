@@ -1,0 +1,69 @@
+namespace mac
+
+// Synchronous compatibility path. Keep the depth attachment private and
+// transfer it through an aligned staging buffer across target changes.
+pub layer MetalPass(owner:view Renderer): bloodray.TargetBackend needs { AppKit,Device,Metal,std.Unsafe } {
+    fn paint(f:bloodray.Frame,mut image:bloodray.Image,depth:bool) -> bool {
+        if !f.valid() || f.vertices.is_empty() || f.reuse || f.instances is .Some(_) { return false }
+        let g = owner.bindings
+        let w = image.width().to_u64()
+        let h = image.height().to_u64()
+        let .Some(target) = attachment(g,w,h,false) else { return false }
+        defer AppKit.release(target)
+        let .Some(z) = attachment(g,w,h,true) else { return false }
+        defer AppKit.release(z)
+        let .Some(vertices) = Metal.buffer(g.device,f.vertices,f.vertices.len()*20,0) else { return false }
+        defer AppKit.release(vertices)
+        let .Some(cmd) = Metal.command(g.queue) else { return false }
+        let bytes = Vec.filled<u8>(w*h*4,0)
+        for i in 0..w*h {
+            let c = image.pixels()[i]
+            bytes[i*4] = c.b
+            bytes[i*4+1] = c.g
+            bytes[i*4+2] = c.r
+            bytes[i*4+3] = c.a
+        }
+        Device.upload(target,Region { w,h },0,bytes,w*4)
+        let pitch = (w*4+255)/256*256
+        let origin = Grid { x:0,y:0,z:0 }
+        let extent = Grid { x:w,y:h }
+        let full = bloodray.full_region(w.to_i32(),h.to_i32())
+        let pass = bloodray.Pass { viewport:full,scissor:full }
+        if depth {
+            let .Some(staging) = Metal.allocate(g.device,pitch*h,0) else { return false }
+            defer AppKit.release(staging)
+            let ptr = Metal.mapped(staging)
+            for y in 0..h {
+                for x in 0..w {
+                    ptr.add(y*(pitch/4)+x).write((image.depth_at(x.to_i32(),y.to_i32())+1.0)*0.5)
+                }
+            }
+            let .Some(upload) = Metal.blit(cmd) else { return false }
+            Metal.load_plane(upload,staging,0,pitch,pitch*h,extent,z,0,0,origin)
+            Metal.end(upload)
+            if !encode_surface(g,f,0,target,z,.Some(vertices),cmd,.Some(pass),true) { return false }
+            let .Some(download) = Metal.blit(cmd) else { return false }
+            Metal.store_plane(download,z,0,0,origin,extent,staging,0,pitch,pitch*h)
+            Metal.end(download)
+            Metal.commit(cmd)
+            Metal.wait(cmd)
+            if Metal.status(cmd) != 4 { return false }
+            for y in 0..h {
+                for x in 0..w {
+                    image.set_depth(x.to_i32(),y.to_i32(),ptr.add(y*(pitch/4)+x).read()*2.0-1.0)
+                }
+            }
+        } else {
+            if !encode_pass(g,f,0,target,z,.Some(vertices),cmd,.Some(pass)) { return false }
+            Metal.commit(cmd)
+            Metal.wait(cmd)
+            if Metal.status(cmd) != 4 { return false }
+        }
+        Device.readback(target,mut bytes,w*4,Region { w,h },0)
+        for i in 0..w*h {
+            image.set_pixel((i%w).to_i32(),(i/w).to_i32(),bloodray.Color {
+                r:bytes[i*4+2],g:bytes[i*4+1],b:bytes[i*4],a:bytes[i*4+3] })
+        }
+        true
+    }
+}

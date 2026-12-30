@@ -1,0 +1,89 @@
+namespace scenes
+
+pub fn target_scene() needs { bloodray.TargetBackend } {
+    let recorder = bloodray.Recorder.new(4,4)
+    defer bloodray.Recorder.close(move recorder)
+    provide { bloodray.TextureLibrary,bloodray.Targets(recorder,4,4),bloodray.Record(recorder),
+        bloodray.Matrices(4,4),bloodray.Profile(false) } {
+        let src = bloodray.rlLoadFramebuffer()
+        let dst = bloodray.rlLoadFramebuffer()
+        let a = bloodray.rlLoadTexture([],4,4,7,1)
+        let b = bloodray.rlLoadTexture([],4,4,7,1)
+        assert !bloodray.rlFramebufferComplete(src)
+        bloodray.rlFramebufferAttach(src,a,0,100,0)
+        bloodray.rlFramebufferAttach(dst,b,0,100,0)
+        assert bloodray.rlFramebufferComplete(src) && bloodray.rlFramebufferComplete(dst)
+        assert bloodray.rlGetActiveFramebuffer() == 0
+        bloodray.rlEnableFramebuffer(src)
+        bloodray.rlActiveDrawBuffers(1)
+        bloodray.rlViewport(0,0,4,4)
+        bloodray.rlClearColor(20,30,40,50)
+        bloodray.rlClearScreenBuffers()
+        bloodray.rlEnableScissorTest()
+        bloodray.rlScissor(0,0,2,4)
+        bloodray.rlColorMask(true,false,true,false)
+        bloodray.rlClearColor(90,100,110,120)
+        bloodray.rlClearScreenBuffers()
+        bloodray.rlColorMask(true,true,true,true)
+        bloodray.rlScissor(0,2,4,2)
+        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity())
+        bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+        bloodray.rlDisableBackfaceCulling()
+        tile(0.0,51,102,153)
+        bloodray.rlDisableScissorTest()
+        bloodray.rlResizeFramebuffer(17,19)
+        assert bloodray.rlGetFramebufferWidth() == 4
+        let copy = Vec.filled<u8>(64,23)
+        bloodray.rlCopyFramebuffer(0,0,4,4,7,mut copy)
+        for value in copy { assert value == 23 }
+        bloodray.rlBindFramebuffer(bloodray.RL_DRAW_FRAMEBUFFER,dst)
+        assert bloodray.rlGetActiveFramebuffer() == dst
+        bloodray.rlBlitFramebuffer(0,0,4,4,4,0,0,4,bloodray.RL_COLOR_BUFFER_BIT)
+        bloodray.rlBindFramebuffer(bloodray.RL_READ_FRAMEBUFFER,dst)
+        assert !bloodray.rlCheckErrors()
+        let screen = bloodray.rlReadScreenPixels(4,4)
+        bloodray.rlDisableFramebuffer()
+        let texture = bloodray.rlReadTexturePixels(b,4,4,7) ?? []
+        let expected = expected_target()
+        let raw = expected_texture()
+        assert screen.len() == 64 && texture.len() == 64
+        for i in 0..64 { assert screen[i] == expected[i] && texture[i] == raw[i] }
+        bloodray.rlUnloadFramebuffer(src)
+        bloodray.rlUnloadFramebuffer(dst)
+        assert bloodray.Textures.info(b) is .Some(_)
+        bloodray.rlUnloadTexture(a)
+        bloodray.rlUnloadTexture(b)
+    }
+}
+test "framebuffer clears, reversed blit and both readback orientations" {
+    provide { bloodray.SoftwarePass } { target_scene() }
+}
+
+pub fn depth_scene() needs { bloodray.TargetBackend } {
+    let r = bloodray.Recorder.new(7,5)
+    defer bloodray.Recorder.close(move r)
+    provide { bloodray.TextureLibrary,bloodray.Targets(r,7,5),bloodray.Record(r),bloodray.Matrices(7,5) } {
+        let f = bloodray.rlLoadFramebuffer()
+        let tex = bloodray.rlLoadTexture([],7,5,7,1)
+        let z = bloodray.rlLoadTextureDepth(7,5,true)
+        bloodray.rlFramebufferAttach(f,tex,0,100,0)
+        bloodray.rlFramebufferAttach(f,z,100,200,0)
+        assert bloodray.rlFramebufferComplete(f)
+        bloodray.rlEnableFramebuffer(f)
+        bloodray.rlClearColor(0,0,0,255)
+        bloodray.rlClearScreenBuffers()
+        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity())
+        bloodray.rlEnableDepthTest()
+        tile(-0.5,255,0,0)
+        bloodray.rlDisableFramebuffer()
+        bloodray.rlEnableFramebuffer(f)
+        tile(0.5,0,255,0)
+        let bytes = bloodray.rlReadScreenPixels(7,5)
+        assert !bloodray.rlCheckErrors() && bytes.len() == 140
+        for i in 0..35 { assert bytes[4*i] == 255 && bytes[4*i+1] == 0 }
+        bloodray.rlUnloadFramebuffer(f)
+        assert bloodray.Textures.info(z) is .None
+        assert bloodray.Textures.info(tex) is .Some(_)
+    }
+}
+test "depth survives target switching" { provide { bloodray.SoftwarePass } { depth_scene() } }

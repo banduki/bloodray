@@ -1,0 +1,398 @@
+namespace bloodray
+
+pub const RL_READ_FRAMEBUFFER:u32 = 0x8ca8
+pub const RL_DRAW_FRAMEBUFFER:u32 = 0x8ca9
+pub const RL_FRAMEBUFFER:u32 = 0x8d40
+pub const RL_COLOR_BUFFER_BIT:i32 = 0x4000
+pub const RL_DEPTH_BUFFER_BIT:i32 = 0x0100
+pub const RL_ATTACHMENT_COLOR_CHANNEL0:i32 = 0
+pub const RL_ATTACHMENT_COLOR_CHANNEL1:i32 = 1
+pub const RL_ATTACHMENT_COLOR_CHANNEL2:i32 = 2
+pub const RL_ATTACHMENT_COLOR_CHANNEL3:i32 = 3
+pub const RL_ATTACHMENT_COLOR_CHANNEL4:i32 = 4
+pub const RL_ATTACHMENT_COLOR_CHANNEL5:i32 = 5
+pub const RL_ATTACHMENT_COLOR_CHANNEL6:i32 = 6
+pub const RL_ATTACHMENT_COLOR_CHANNEL7:i32 = 7
+pub const RL_ATTACHMENT_DEPTH:i32 = 100
+pub const RL_ATTACHMENT_STENCIL:i32 = 200
+pub const RL_ATTACHMENT_TEXTURE2D:i32 = 100
+pub const RL_ATTACHMENT_RENDERBUFFER:i32 = 200
+pub const RL_ATTACHMENT_CUBEMAP_POSITIVE_X:i32 = 0
+pub const RL_ATTACHMENT_CUBEMAP_NEGATIVE_X:i32 = 1
+pub const RL_ATTACHMENT_CUBEMAP_POSITIVE_Y:i32 = 2
+pub const RL_ATTACHMENT_CUBEMAP_NEGATIVE_Y:i32 = 3
+pub const RL_ATTACHMENT_CUBEMAP_POSITIVE_Z:i32 = 4
+pub const RL_ATTACHMENT_CUBEMAP_NEGATIVE_Z:i32 = 5
+
+@derive(Copy)
+pub struct Attachment { id:u32 = 0,kind:i32 = 100,level:i32 = 0 }
+@derive(Copy)
+pub struct Framebuffer {
+    id:u32
+    colors:[Attachment;8] = [Attachment {};8]
+    depth:Attachment = Attachment {}
+    outputs:i32 = 1
+}
+fn Attachment.face(a:Attachment) -> i32 { if a.kind < 6 { a.kind } else { 0 } }
+fn Attachment.extent(a:Attachment,depth:bool) -> Option<PixelRegion> needs { Textures } {
+    let .Some(t) = Textures.info(a.id) else { return .None }
+    if t.depth != depth || t.format >= 14 || a.level < 0 || a.level >= t.levels { return .None }
+    if t.cube {
+        if a.kind < 0 || a.kind > 5 { return .None }
+    } else if (t.renderbuffer && a.kind != 200) || (!t.renderbuffer && a.kind != 100) { return .None }
+    .Some(full_region(std.num.max(1i32,t.width >> a.level),std.num.max(1i32,t.height >> a.level)))
+}
+pub fn Framebuffer.extent(f:Framebuffer) -> Option<PixelRegion> needs { Textures } {
+    let .Some(size) = f.colors[0].extent(false) else { return .None }
+    for i in 1..8 {
+        if f.colors[i].id != 0 && f.colors[i].extent(false) != .Some(size) { return .None }
+    }
+    if f.depth.id != 0 && f.depth.extent(true) != .Some(size) { return .None }
+    .Some(size)
+}
+struct SurfaceTable {
+    next:u32 = 1
+    entries:Vec<Framebuffer> = []
+    read:u32 = 0
+    draw:u32 = 0
+    screen:Image
+    color:Color = BLANK
+    failed:bool = false
+}
+fn SurfaceTable.index(t:SurfaceTable,id:u32) -> Option<u64> {
+    if id != 0 { for i in 0..t.entries.len() { if t.entries[i].id == id { return .Some(i) } } }
+    .None
+}
+pub service TargetBackend {
+    fn paint(f:Frame,mut image:Image,depth:bool) -> bool
+}
+pub layer SoftwarePass: TargetBackend {
+    fn paint(f:Frame,mut image:Image,depth:bool) -> bool {
+        if !f.valid() || f.reuse || f.instances is .Some(_) { return false }
+        if !depth { image.depth.clear() }
+        render_batches(f,Program {},mut image,image.width().to_f32()/f.width.to_f32(),image.height().to_f32()/f.height.to_f32())
+        true
+    }
+}
+pub service Framebuffers {
+    fn create() -> u32
+    fn get(id:u32) -> Option<Framebuffer>
+    fn put(f:Framebuffer)
+    fn remove(id:u32)
+    fn bind(target:u32,id:u32)
+    fn active(read:bool) -> u32
+    fn screen() -> Image
+    fn present(img:Image)
+    fn take() -> Frame
+    fn clear_color(c:Color)
+    fn color() -> Color
+    fn error()
+    fn check() -> bool
+}
+priv fn new_table(width:i32,height:i32) -> std.sync.Shared<std.sync.Mutex<SurfaceTable>> {
+    std.sync.Shared.new_mutex<SurfaceTable>(SurfaceTable { screen:GenImageColor(width,height,BLANK) })
+}
+pub layer Targets(recorder:view Recorder,width:i32,height:i32): Framebuffers {
+    let table:std.sync.Shared<std.sync.Mutex<SurfaceTable>> = new_table(width,height)
+    fn create() -> u32 {
+        table.with_mutex(|mut t:SurfaceTable| {
+            if t.next == std.u32.MAX { return 0u32 }
+            let id = t.next
+            t.next += 1
+            for i in 0..t.entries.len() {
+                if t.entries[i].id == 0 { t.entries[i] = Framebuffer { id }; return id }
+            }
+            t.entries.push(Framebuffer { id })
+            id
+        })
+    }
+    fn get(id:u32) -> Option<Framebuffer> {
+        table.with_mutex(|mut t:SurfaceTable| {
+            if t.index(id) is .Some(i) { .Some(t.entries[i]) } else { .None }
+        })
+    }
+    fn put(f:Framebuffer) {
+        table.with_mutex(|mut t:SurfaceTable| { if t.index(f.id) is .Some(i) { t.entries[i] = f } })
+    }
+    fn remove(id:u32) {
+        table.with_mutex(|mut t:SurfaceTable| { if t.index(id) is .Some(i) { t.entries[i].id = 0 } })
+    }
+    fn bind(target:u32,id:u32) {
+        table.with_mutex(|mut t:SurfaceTable| {
+            if id != 0 && t.index(id) is .None { t.failed = true; return }
+            if target == RL_READ_FRAMEBUFFER || target == RL_FRAMEBUFFER { t.read = id }
+            if target == RL_DRAW_FRAMEBUFFER || target == RL_FRAMEBUFFER { t.draw = id }
+            if target != RL_READ_FRAMEBUFFER && target != RL_DRAW_FRAMEBUFFER && target != RL_FRAMEBUFFER { t.failed = true }
+        })
+    }
+    fn active(read:bool) -> u32 { table.with_mutex(|mut t:SurfaceTable| { if read { t.read } else { t.draw } }) }
+    fn screen() -> Image { table.with_mutex(|mut t:SurfaceTable| { t.screen.clone() }) }
+    fn present(img:Image) { table.with_mutex(|mut t:SurfaceTable| { t.screen = img.clone() }) }
+    fn take() -> Frame { recorder.take() }
+    fn clear_color(c:Color) { table.with_mutex(|mut t:SurfaceTable| { t.color = c }) }
+    fn color() -> Color { table.with_mutex(|mut t:SurfaceTable| { t.color }) }
+    fn error() { table.with_mutex(|mut t:SurfaceTable| { t.failed = true }) }
+    fn check() -> bool { table.with_mutex(|mut t:SurfaceTable| { std.mem.replace(mut t.failed,false) }) }
+}
+
+// Attachment rows use the lower-left convention. Images and render passes
+// are top-left, including the depth plane.
+priv fn load_surface(id:u32,slot:u64) -> Option<Image> needs { Framebuffers,Textures } {
+    if id == 0 { return .Some(Framebuffers.screen()) }
+    let .Some(f) = Framebuffers.get(id) else { return .None }
+    let .Some(size) = f.extent() else { return .None }
+    let a = f.colors[slot]
+    let .Some(t) = Textures.info(a.id) else { return .None }
+    let .Some(bytes) = Textures.attachment(a.id,a.level,a.face()) else { return .None }
+    let img = GenImageColor(size.width,size.height,BLANK)
+    let stride = level_size(1,1,t.format)
+    let w = size.width.to_u64()
+    let h = size.height.to_u64()
+    for y in 0..h {
+        for x in 0..w {
+            let value = unpack_texel(bytes,(y*w+x)*stride,t.format)
+            img.data[(h-1-y)*w+x] = vertex_color(value)
+        }
+    }
+    if f.depth.id != 0 {
+        let .Some(z) = Textures.attachment(f.depth.id,0,0) else { return .None }
+        img.depth = Vec.filled<f32>(w*h,1.0)
+        for i in 0..w*h { img.depth[i] = f32.from_bits(read_word(z,i*4,4)) }
+    }
+    .Some(move img)
+}
+priv fn save_surface(id:u32,slot:u64,img:Image) -> bool needs { Framebuffers,Textures } {
+    if id == 0 { Framebuffers.present(img); return true }
+    let .Some(f) = Framebuffers.get(id) else { return false }
+    let a = f.colors[slot]
+    let .Some(t) = Textures.info(a.id) else { return false }
+    let stride = level_size(1,1,t.format)
+    let w = img.width().to_u64()
+    let h = img.height().to_u64()
+    let bytes = Vec.filled<u8>(w*h*stride,0)
+    for y in 0..h {
+        for x in 0..w {
+            pack_texel(mut bytes,(y*w+x)*stride,t.format,ColorNormalize(img.data[(h-1-y)*w+x]))
+        }
+    }
+    if !Textures.store(a.id,a.level,a.face(),bytes) { return false }
+    if f.depth.id != 0 {
+        let z = Vec.filled<u8>(w*h*4,0)
+        for i in 0..w*h {
+            let depth = if img.depth.is_empty() { 1.0f32 } else { img.depth[i] }
+            write_word(mut z,i*4,4,depth.to_bits())
+        }
+        return Textures.store(f.depth.id,0,0,z)
+    }
+    true
+}
+fn submit_target() -> bool needs { Framebuffers,Textures,TargetBackend } {
+    let frame = Framebuffers.take()
+    if frame.vertices.is_empty() && !frame.cleared && frame.instances is .None { return true }
+    let id = Framebuffers.active(false)
+    let .Some(img) = load_surface(id,0) else { return false }
+    if frame.cleared { img.clear_background(frame.background) }
+    let depth = id == 0 || (Framebuffers.get(id) is .Some(f) && f.depth.id != 0)
+    if !depth {
+        for i in 0..frame.batches.len() { frame.batches[i].raster.depth_test = false }
+    }
+    if !frame.vertices.is_empty() && !TargetBackend.paint(frame,mut img,depth) { return false }
+    save_surface(id,0,img)
+}
+pub fn rlDrawRenderBatchActive() needs { Framebuffers,Textures,TargetBackend } {
+    if !submit_target() { Framebuffers.error() }
+}
+pub fn rlCheckErrors() -> bool needs { Framebuffers } { Framebuffers.check() }
+pub fn rlGetActiveFramebuffer() -> u32 needs { Framebuffers } { Framebuffers.active(false) }
+pub fn rlBindFramebuffer(target:u32,id:u32) needs { Framebuffers,Textures,TargetBackend } {
+    rlDrawRenderBatchActive()
+    Framebuffers.bind(target,id)
+}
+pub fn rlEnableFramebuffer(id:u32) needs { Framebuffers,Textures,TargetBackend } { rlBindFramebuffer(RL_FRAMEBUFFER,id) }
+pub fn rlDisableFramebuffer() needs { Framebuffers,Textures,TargetBackend } { rlEnableFramebuffer(0) }
+pub fn rlLoadFramebuffer() -> u32 needs { Framebuffers,Textures,TargetBackend } {
+    rlDisableFramebuffer()
+    Framebuffers.create()
+}
+pub fn rlUnloadFramebuffer(id:u32) needs { Framebuffers,Textures,TargetBackend } {
+    rlDisableFramebuffer()
+    if Framebuffers.get(id) is .Some(f) {
+        if f.depth.id != 0 { Textures.release(f.depth.id) }
+        Framebuffers.remove(id)
+    }
+}
+pub fn rlFramebufferAttach(id:u32,texId:u32,channel:i32,kind:i32,level:i32) needs { Framebuffers,Textures,TargetBackend } {
+    rlDisableFramebuffer()
+    let .Some(f) = Framebuffers.get(id) else { Framebuffers.error(); return }
+    let a = Attachment { id:texId,kind,level }
+    if texId != 0 && a.extent(channel == RL_ATTACHMENT_DEPTH) is .None { Framebuffers.error(); return }
+    if channel >= 0 && channel < 8 { f.colors[channel.to_u64()] = a }
+    else if channel == RL_ATTACHMENT_DEPTH { f.depth = a }
+    else { Framebuffers.error(); return }
+    Framebuffers.put(f)
+}
+pub fn rlFramebufferComplete(id:u32) -> bool needs { Framebuffers,Textures,TargetBackend } {
+    rlDisableFramebuffer()
+    if id == 0 { return true }
+    if Framebuffers.get(id) is .Some(f) { return f.extent() is .Some(_) }
+    false
+}
+pub fn rlActiveDrawBuffers(count:i32) needs { Framebuffers,Textures,TargetBackend } {
+    if count <= 0 || count > 8 { return }
+    rlDrawRenderBatchActive()
+    if Framebuffers.get(rlGetActiveFramebuffer()) is .Some(f) {
+        let updated = Framebuffer { outputs:count,..f }
+        Framebuffers.put(updated)
+    }
+}
+pub fn rlClearColor(r:u8,g:u8,b:u8,a:u8) needs { Framebuffers } { Framebuffers.clear_color(Color { r,g,b,a }) }
+priv fn output_count(id:u32) -> u64 needs { Framebuffers } {
+    if Framebuffers.get(id) is .Some(f) { f.outputs.to_u64() } else { 1u64 }
+}
+priv fn surface_clip(img:Image,s:RasterState) -> PixelRegion {
+    let full = full_region(img.width(),img.height())
+    s.resolve(img.width(),img.height(),full,full).scissor
+}
+pub fn rlClearScreenBuffers() needs { Framebuffers,Textures,TargetBackend,RenderState } {
+    rlDrawRenderBatchActive()
+    let state = RenderState.raster()
+    let mask = BlendState { enabled:false,mask:state.blend.mask }
+    let id = rlGetActiveFramebuffer()
+    let clear = Framebuffers.color()
+    for slot in 0..output_count(id) {
+        let .Some(img) = load_surface(id,slot) else { if slot == 0 { Framebuffers.error() }; continue }
+        let r = surface_clip(img,state)
+        for y in r.y..(r.y+r.height) {
+            for x in r.x..(r.x+r.width) {
+                let i = index_of(img,x,y)
+                img.data[i] = mask.apply(clear,img.data[i])
+                if state.depth_write && !img.depth.is_empty() { img.depth[i] = 1.0 }
+            }
+        }
+        if !save_surface(id,slot,img) { Framebuffers.error() }
+    }
+}
+pub fn rlReadScreenPixels(w:i32,h:i32) -> Vec<u8> needs { Framebuffers,Textures,TargetBackend } {
+    rlDrawRenderBatchActive()
+    let .Some(img) = load_surface(Framebuffers.active(true),0) else { Framebuffers.error(); return [] }
+    if w < 1 || h < 1 || w > img.width() || h > img.height() { Framebuffers.error(); return [] }
+    let bytes = Vec.filled<u8>(level_size(w,h,7),255)
+    for y in 0i32..h {
+        for x in 0i32..w {
+            let c = img.get_pixel(x,img.height()-h+y)
+            let i = (y*w+x).to_u64()*4
+            bytes[i] = c.r
+            bytes[i+1] = c.g
+            bytes[i+2] = c.b
+        }
+    }
+    bytes
+}
+
+// Blit arguments are endpoint pairs. Reversing either pair mirrors the
+// image. Clip destination pixels without changing the sampling transform.
+priv fn mapped(pixel:i32,a:i32,b:i32,c:i32,d:i32,limit:i32) -> i32 {
+    let t = (pixel.to_f64()+0.5-c.to_f64())/(d.to_f64()-c.to_f64())
+    let v = a.to_f64()+(b.to_f64()-a.to_f64())*t
+    if v < 0.0 || v >= limit.to_f64() { -1 } else { v.to_i32() }
+}
+pub fn rlBlitFramebuffer(sx:i32,sy:i32,sx1:i32,sy1:i32,dx:i32,dy:i32,dx1:i32,dy1:i32,mask:i32)
+    needs { Framebuffers,Textures,TargetBackend,RenderState } {
+    rlDrawRenderBatchActive()
+    if dx == dx1 || dy == dy1 || sx == sx1 || sy == sy1 { return }
+    let .Some(src) = load_surface(Framebuffers.active(true),0) else { Framebuffers.error(); return }
+    let id = rlGetActiveFramebuffer()
+    let state = RenderState.raster()
+    for slot in 0..output_count(id) {
+        let .Some(dst) = load_surface(id,slot) else { if slot == 0 { Framebuffers.error() }; continue }
+        let clip = surface_clip(dst,state)
+        let copy_depth = (mask & RL_DEPTH_BUFFER_BIT) != 0 && !src.depth.is_empty()
+        if copy_depth && dst.depth.is_empty() { dst.depth = Vec.filled<f32>(dst.data.len(),1.0) }
+        for y in clip.y..(clip.y+clip.height) {
+            let row = dst.height()-1-y
+            if row < std.num.min(dy,dy1) || row >= std.num.max(dy,dy1) { continue }
+            let v = mapped(row,sy,sy1,dy,dy1,src.height())
+            if v < 0 { continue }
+            for x in clip.x..(clip.x+clip.width) {
+                if x < std.num.min(dx,dx1) || x >= std.num.max(dx,dx1) { continue }
+                let u = mapped(x,sx,sx1,dx,dx1,src.width())
+                if u < 0 { continue }
+                let i = index_of(dst,x,y)
+                let j = index_of(src,u,src.height()-1-v)
+                if (mask & RL_COLOR_BUFFER_BIT) != 0 { dst.data[i] = src.data[j] }
+                if copy_depth { dst.depth[i] = src.depth[j] }
+            }
+        }
+        if !save_surface(id,slot,dst) { Framebuffers.error() }
+    }
+}
+// These two software-only entry points have no effect on the macOS
+// reference profile. Enhanced mode opts into explicit copy and resize.
+pub fn rlCopyFramebuffer(x:i32,y:i32,w:i32,h:i32,format:i32,mut pixels:[u8])
+    needs { GraphicsProfile,Framebuffers,Textures,TargetBackend } {
+    if !GraphicsProfile.enhanced() { return }
+    rlDrawRenderBatchActive()
+    let .Some(img) = load_surface(Framebuffers.active(true),0) else { Framebuffers.error(); return }
+    let r = PixelRegion { x,y,width:w,height:h }
+    if !r.fits(img.width(),img.height()) || format < 1 || format > 13 { Framebuffers.error(); return }
+    let stride = level_size(1,1,format)
+    if pixels.len() < w.to_u64()*h.to_u64()*stride { Framebuffers.error(); return }
+    for j in 0i32..h {
+        for i in 0i32..w {
+            let value = ColorNormalize(img.get_pixel(x+i,img.height()-1-y-j))
+            pack_texel(mut pixels,(j*w+i).to_u64()*stride,format,value)
+        }
+    }
+}
+pub fn rlResizeFramebuffer(w:i32,h:i32) needs { GraphicsProfile,Framebuffers,Textures,TargetBackend,RenderState } {
+    if !GraphicsProfile.enhanced() { return }
+    if w <= 0 || h <= 0 || w.to_i64()*h.to_i64() > 67108864 { Framebuffers.error(); return }
+    rlDrawRenderBatchActive()
+    Framebuffers.present(GenImageColor(w,h,BLANK))
+    RenderState.resize(w,h)
+}
+
+test "framebuffer multiple clear targets, mip selection and retired IDs" {
+    let r = Recorder.new(2,2)
+    defer Recorder.close(move r)
+    provide { Targets(r,2,2),SoftwarePass,TextureLibrary,Matrices(2,2) } {
+        let f = rlLoadFramebuffer()
+        let cube = rlLoadTextureCubemap([],4,7,2)
+        let second = rlLoadTexture([],2,2,7,1)
+        rlFramebufferAttach(f,cube,0,RL_ATTACHMENT_CUBEMAP_NEGATIVE_Z,1)
+        rlFramebufferAttach(f,second,1,RL_ATTACHMENT_TEXTURE2D,0)
+        assert rlFramebufferComplete(f)
+        rlEnableFramebuffer(f)
+        rlActiveDrawBuffers(2)
+        rlClearColor(23,42,61,80)
+        rlClearScreenBuffers()
+        let color = Textures.read(cube,1,5) ?? []
+        let other = Textures.read(cube,1,4) ?? []
+        let channel = Textures.read(second,0,0) ?? []
+        assert color.len() == 16 && channel.len() == 16 && other.len() == 16
+        for i in 0..16 { assert color[i] == channel[i] && other[i] == 0 }
+        assert color[0] == 23 && channel[3] == 80
+        rlUnloadFramebuffer(f)
+        let next = rlLoadFramebuffer()
+        assert next != f && !rlFramebufferComplete(next)
+        rlEnableFramebuffer(f)
+        assert rlGetActiveFramebuffer() == 0
+        assert rlCheckErrors() && !rlCheckErrors()
+    }
+}
+test "enhanced framebuffer copy and resize preserve bounds" {
+    let r = Recorder.new(2,2)
+    defer Recorder.close(move r)
+    provide { Targets(r,2,2),SoftwarePass,TextureLibrary,Matrices(2,2),Profile(true) } {
+        rlResizeFramebuffer(5,3)
+        assert rlGetFramebufferWidth() == 5 && rlGetFramebufferHeight() == 3
+        rlClearColor(12,34,56,78)
+        rlClearScreenBuffers()
+        let data:[u8;4] = [0;4]
+        rlCopyFramebuffer(4,2,1,1,7,mut data)
+        assert data[0] == 12 && data[3] == 78
+        rlCopyFramebuffer(4,2,2,1,7,mut data)
+        assert rlCheckErrors() && data[0] == 12
+        assert rlReadScreenPixels(5,3).len() == 60
+    }
+}

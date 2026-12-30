@@ -123,10 +123,12 @@ pub fn TexturePool.info(p:TexturePool,id:u32) -> Option<TextureInfo> {
     .Some(p.slots[i].info)
 }
 pub fn TexturePool.read(p:TexturePool,id:u32,level:i32,face:i32) -> Option<Vec<u8>> {
-    let .Some(i) = p.find(id) else { return .None }
-    let t = p.slots[i].info
+    if p.info(id) is .Some(t) && t.renderbuffer { return .None }
+    p.attachment(id,level,face)
+}
+fn TextureInfo.range(t:TextureInfo,level:i32,face:i32) -> Option<(u64,u64)> {
     let faces:i32 = if t.cube { 6 } else { 1 }
-    if t.renderbuffer || level < 0 || level >= t.levels || face < 0 || face >= faces { return .None }
+    if level < 0 || level >= t.levels || face < 0 || face >= faces { return .None }
     let offset:u64 = 0
     let w = t.width
     let h = t.height
@@ -137,6 +139,12 @@ pub fn TexturePool.read(p:TexturePool,id:u32,level:i32,face:i32) -> Option<Vec<u
     }
     let size = level_size(w,h,t.format)
     offset += face.to_u64()*size
+    .Some((offset,size))
+}
+fn TexturePool.attachment(p:TexturePool,id:u32,level:i32,face:i32) -> Option<Vec<u8>> {
+    let .Some(i) = p.find(id) else { return .None }
+    let t = p.slots[i].info
+    let .Some((offset,size)) = t.range(level,face) else { return .None }
     .Some(p.slots[i].data.slice(offset,offset+size))
 }
 pub fn TexturePool.update(mut p:TexturePool,id:u32,r:PixelRegion,format:i32,data:[u8]) -> bool {
@@ -219,7 +227,17 @@ pub fn TexturePool.parameter(mut p:TexturePool,id:u32,cube:bool,param:i32,value:
     p.slots[i].info.sampler.set(param,value)
 }
 
+fn TexturePool.store(mut p:TexturePool,id:u32,level:i32,face:i32,data:[u8]) -> bool {
+    let .Some(i) = p.find(id) else { return false }
+    let t = p.slots[i].info
+    let .Some((offset,size)) = t.range(level,face) else { return false }
+    if size != data.len() { return false }
+    p.slots[i].data.copy_from_slice(offset,data,0,size)
+    true
+}
 pub service Textures {
+    fn attachment(id:u32,level:i32,face:i32) -> Option<Vec<u8>>
+    fn store(id:u32,level:i32,face:i32,data:[u8]) -> bool
     fn create(info:TextureInfo,data:[u8]) -> u32
     fn release(id:u32)
     fn update(id:u32,r:PixelRegion,format:i32,data:[u8]) -> bool
@@ -237,6 +255,12 @@ pub service Textures {
 
 pub layer TextureLibrary: Textures {
     let resources:std.sync.Shared<std.sync.Mutex<TexturePool>> = std.sync.Shared.new_mutex<TexturePool>(TexturePool.new())
+    fn attachment(id:u32,level:i32,face:i32) -> Option<Vec<u8>> {
+        resources.with_mutex(|mut p:TexturePool| { p.attachment(id,level,face) })
+    }
+    fn store(id:u32,level:i32,face:i32,data:[u8]) -> bool {
+        resources.with_mutex(|mut p:TexturePool| { p.store(id,level,face,data) })
+    }
     fn create(info:TextureInfo,data:[u8]) -> u32 {
         resources.with_mutex(|mut p:TexturePool| { p.create(info,data) })
     }

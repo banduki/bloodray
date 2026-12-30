@@ -4,6 +4,7 @@ Package {
     deps: [Dep { name: "scenes" }, Dep { name: "bloodray", caps: [] }]
     ffi: Ffi {
         symbols: [
+            "blitCommandEncoder", "copyFromBuffer:sourceOffset:sourceBytesPerRow:sourceBytesPerImage:sourceSize:toTexture:destinationSlice:destinationLevel:destinationOrigin:", "copyFromTexture:sourceSlice:sourceLevel:sourceOrigin:sourceSize:toBuffer:destinationOffset:destinationBytesPerRow:destinationBytesPerImage:",
             "drawPrimitives:vertexStart:vertexCount:instanceCount:",
             "getBytes:bytesPerRow:bytesPerImage:fromRegion:mipmapLevel:slice:", "replaceRegion:mipmapLevel:slice:withBytes:bytesPerRow:bytesPerImage:", "setMipmapLevelCount:", "setTextureType:",
             "supportsBCTextureCompression",

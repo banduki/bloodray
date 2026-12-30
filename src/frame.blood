@@ -15,6 +15,7 @@ pub struct Frame {
     reuse: bool = false
     width: i32
     height: i32
+    cleared:bool = false
     background: Color = BLANK
     vertices: Vec<ClipVertex> = []
     batches: Vec<Batch> = []
@@ -28,6 +29,7 @@ pub fn Frame.clear(mut f: Frame,c: Color) {
     f.reuse = false
     f.vertices.clear()
     f.batches.clear()
+    f.cleared = true
     f.background = c
 }
 priv fn batch(mut f: Frame,m: Matrix,n: u64,lines: bool,depth: bool,raster:RasterState) {
@@ -158,7 +160,7 @@ pub fn Recorder.submit(r:view Recorder,move frame:Frame) {
 }
 pub fn Recorder.take(r: view Recorder) -> Frame {
     r.pending.with_mutex(|mut f: Frame| {
-        Frame { instances:std.mem.replace(mut f.instances,.None),reuse:std.mem.replace(mut f.reuse,false),width:f.width,height:f.height,background:f.background,
+        Frame { cleared:std.mem.replace(mut f.cleared,false),instances:std.mem.replace(mut f.instances,.None),reuse:std.mem.replace(mut f.reuse,false),width:f.width,height:f.height,background:f.background,
             vertices:std.mem.take(mut f.vertices),batches:std.mem.take(mut f.batches) }
     })
 }
