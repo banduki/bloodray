@@ -1,0 +1,51 @@
+namespace bloodray
+
+priv fn controller_start() -> Camera3D {
+    Camera3D { position:Vector3 { x:2.0,y:3.0,z:6.0 },target:Vector3Zero(),fovy:60.0 }
+}
+priv fn controller_step(mut c:Camera3D,mut explicit:Camera3D,pitch:f32) {
+    let movement = Vector3 { x:0.5,y:-0.25,z:1.0 }
+    let rotation = Vector3 { x:25.0,y:pitch,z:-5.0 }
+    UpdateCameraPro(mut c,movement,rotation,0.25)
+    explicit.update_pro(movement,rotation,0.25)
+    assert c == explicit
+}
+priv fn controller_mode(input:Input,mode:i32) -> Camera3D {
+    let a = controller_start()
+    let b = a
+    provide { CameraReplay(input,0.0) } { UpdateCamera(mut a,mode) }
+    b.update(mode,input,0.0)
+    assert a == b
+    a
+}
+test "camera modes preserve target or eye according to mode" {
+    let start = controller_start()
+    let c = start
+    let input = Input.new()
+    input.position = Vector2 { x:20.0,y:35.0 }
+    input.wheel.y = 2.0
+    c.update(CAMERA_CUSTOM,input,1.0)
+    assert c == start
+    c.update(CAMERA_FIRST_PERSON,input,0.25)
+    assert c.position == start.position && c.target != start.target
+    c = start
+    c.update(CAMERA_THIRD_PERSON,input,0.25)
+    assert c.target == start.target && reference_close(c.position.length(),5.0)
+    c = start
+    c.update(CAMERA_ORBITAL,Input.new(),1.0)
+    assert c.position != start.position && reference_close(c.position.length(),7.0)
+}
+test "walk and free camera movement scale with frame time" {
+    let input = Input.new()
+    input.key(KEY_W,true)
+    input.key(KEY_SPACE,true)
+    let c = controller_start()
+    let base = c
+    c.update(CAMERA_FIRST_PERSON,input,0.5)
+    assert c.position.y == base.position.y
+    assert reference_close(c.position.distance(base.position),2.7)
+    c = base
+    input.key(KEY_W,false)
+    c.update(CAMERA_FREE,input,0.5)
+    assert reference_close(c.position.y,5.7)
+}

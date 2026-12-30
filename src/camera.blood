@@ -35,7 +35,8 @@ pub fn CameraMoveUp(mut c: Camera3D, distance: f32) {
     shift(mut c, dir, distance, false)
 }
 pub fn CameraMoveToTarget(mut c: Camera3D, delta: f32) {
-    let d = std.num.max(0.001, c.target.distance(c.position)+delta)
+    let requested = c.target.distance(c.position)+delta
+    let d = if requested <= 0.0 { 0.001 } else { requested }
     c.position = c.target.sub(GetCameraForward(c).scale(d))
 }
 priv fn turn(mut c: Camera3D, axis: Vector3, radians: f32, orbit: bool) {

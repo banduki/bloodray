@@ -54,10 +54,10 @@ Explicit `ctx.draw` callbacks borrow the image under a lock. Do not reenter the 
 | --- | --- |
 | Core services | [Data and checksums](src/data.blood), [paths](src/paths.blood), [file access](src/files.blood) |
 | Vectors, matrices and rotations | [Vectors](src/vectors.blood), [matrices](src/matrix.blood), [quaternions](src/rotation.blood) |
-| Cameras and picking | [2D](src/geometry.blood), [3D](src/camera.blood), [rays](src/ray.blood) |
+| Cameras and picking | [2D](src/geometry.blood), [3D](src/camera.blood), [controllers](src/controllers.blood), [rays](src/ray.blood) |
 | CPU drawing | [Shapes](src/draw.blood), [triangles](src/triangles.blood), [splines](src/splines.blood) |
 | Image processing | [Pixels](src/image.blood), [transforms](src/transform.blood), [colors](src/color.blood) |
-| Window and input | [Window host](src/window.blood), [event state](src/input.blood), [macOS](platforms/macos/src/main.blood) |
+| Window and input | [Window host](src/window.blood), [frame timing](src/timing.blood), [event state](src/input.blood), [macOS](platforms/macos/src/main.blood) |
 | Graphics state | [Portable matrix stack](src/rlgl.blood), [shared frames](src/frame.blood), [Blood shaders](src/shader.blood), [Metal](platforms/macos/src/metal.blood) |
 
 The compatibility API follows raylib names where supported. Blood slices carry their own lengths, output parameters use `mut`, and quaternions use `Vector4`. C ABI compatibility is outside this package's current scope.

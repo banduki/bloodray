@@ -1,0 +1,47 @@
+namespace reference
+
+@repr(C) @derive(Copy)
+struct Event { frame:u32 = 0, kind:u32, x:i32, y:i32, z:i32 = 0, w:i32 = 0 }
+
+extern service ControlRef {
+    fn quiet(level:i32) = "SetTraceLogLevel"
+    fn manual(mut camera:Camera3D,move movement:Vector3,move rotation:Vector3,zoom:f32) = "UpdateCameraPro"
+    fn step(mut camera:Camera3D,mode:i32) = "UpdateCamera"
+    fn play(move event:Event) = "PlayAutomationEvent"
+    fn delta() -> Vector2 = "GetMouseDelta"
+    fn wheel() -> f32 = "GetMouseWheelMove"
+    fn duration() -> f32 = "GetFrameTime"
+}
+
+priv fn control_capture() needs { ControlRef,std.sys.Stdio } fails { std.sys.IoError } {
+    ControlRef.quiet(7)
+    let base = Camera3D { position:Vector3 { x:2.0,y:3.0,z:6.0 },target:Vector3 { x:0.0,y:0.0,z:0.0 },
+        up:Vector3 { x:0.0,y:1.0,z:0.0 },fovy:60.0,projection:0 }
+    emit("namespace bloodray\n\n// Captured with tools/reference --controllers on macOS ARM64.\n")?
+    emit("test \"raylib 6.2 UpdateCameraPro\" {\n")?
+    let c = base
+    emit("    let c = controller_start()\n    let explicit = c\n")?
+    for pitch in [12.0f32,-110.0,185.0] {
+        let movement = Vector3 { x:0.5,y:-0.25,z:1.0 }
+        let rotation = Vector3 { x:25.0,y:pitch,z:-5.0 }
+        ControlRef.manual(mut c,movement,rotation,0.25)
+        emit("    controller_step(mut c,mut explicit,${pitch})\n")?
+        verify_Camera3D("c",c)?
+    }
+    emit("}\n\ntest \"raylib 6.2 UpdateCamera\" {\n")?
+    // Force a deterministic input snapshot without moving the system cursor.
+    ControlRef.play(Event { kind:7,x:12,y:8 })
+    ControlRef.play(Event { kind:8,x:0,y:1 })
+    let d = ControlRef.delta()
+    let wheel = ControlRef.wheel()
+    let dt = ControlRef.duration()
+    assert dt == 0.0
+    emit("    let input = Input.new()\n    input.position = Vector2 { x:${d.x},y:${d.y} }\n    input.wheel.y = ${wheel}\n")?
+    for mode in 0i32..5 {
+        c = base
+        ControlRef.step(mut c,mode)
+        emit("    let camera${mode} = controller_mode(input,${mode})\n")?
+        verify_Camera3D("camera${mode}",c)?
+    }
+    emit("}\n")?
+}

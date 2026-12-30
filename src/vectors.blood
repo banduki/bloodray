@@ -128,7 +128,11 @@ pub fn Vector3Negate(a: Vector3) -> Vector3 { Vector3.negate(a) }
 pub fn Vector3.invert(a: Vector3) -> Vector3 { Vector3 { x: 1.0 / a.x, y: 1.0 / a.y, z: 1.0 / a.z } }
 pub fn Vector3Invert(a: Vector3) -> Vector3 { Vector3.invert(a) }
 
-pub fn Vector3.dot(a: Vector3, b: Vector3) -> f32 { a.x*b.x + a.y*b.y + a.z*b.z }
+// The arm64 reference contracts products with their sums. Preserve that
+// order when small changes in direction are amplified near a camera pole.
+pub fn Vector3.dot(a: Vector3, b: Vector3) -> f32 {
+    std.f32.fma(a.z,b.z,std.f32.fma(a.x,b.x,a.y*b.y))
+}
 pub fn Vector3DotProduct(a: Vector3, b: Vector3) -> f32 { Vector3.dot(a, b) }
 
 pub fn Vector3.length_sqr(a: Vector3) -> f32 { a.dot(a) }
@@ -187,7 +191,13 @@ pub fn Vector3.refract(a: Vector3, b: Vector3, k: f32) -> Vector3 {
 }
 pub fn Vector3Refract(a: Vector3, b: Vector3, k: f32) -> Vector3 { Vector3.refract(a, b, k) }
 
-pub fn Vector3.cross_product(a: Vector3, b: Vector3) -> Vector3 { Vector3 { x: a.y*b.z - a.z*b.y, y: a.z*b.x - a.x*b.z, z: a.x*b.y - a.y*b.x } }
+pub fn Vector3.cross_product(a: Vector3, b: Vector3) -> Vector3 {
+    Vector3 {
+        x:std.f32.fma(a.y,b.z,-a.z*b.y)
+        y:std.f32.fma(a.z,b.x,-a.x*b.z)
+        z:std.f32.fma(a.x,b.y,-a.y*b.x)
+    }
+}
 pub fn Vector3CrossProduct(a: Vector3, b: Vector3) -> Vector3 { Vector3.cross_product(a, b) }
 
 pub fn Vector3.angle(a: Vector3, b: Vector3) -> f32 { a.cross_product(b).length().atan2(a.dot(b)) }

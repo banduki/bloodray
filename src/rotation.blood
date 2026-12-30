@@ -17,9 +17,12 @@ pub fn Vector3OrthoNormalize(mut a: Vector3, mut b: Vector3) {
     b = z.cross_product(x)
 }
 pub fn Vector3RotateByAxisAngle(v: Vector3, axis: Vector3, angle: f32) -> Vector3 {
-    let n = axis.normalize()
-    let cross = n.cross_product(v)
-    v.add(cross.scale(angle.sin())).add(n.cross_product(cross).scale(1.0-angle.cos()))
+    // Use the half-angle quaternion form to avoid cancellation in
+    // 1 - cos(angle) and preserve rounding in repeated camera rotations.
+    let half = angle*0.5
+    let q = axis.normalize().scale(half.sin())
+    let tangent = q.cross_product(v)
+    v.add(tangent.scale(2.0*half.cos())).add(q.cross_product(tangent).scale(2.0))
 }
 pub fn Vector3RotateByQuaternion(v: Vector3, q: Vector4) -> Vector3 {
     let axis = Vector3 { x: q.x, y: q.y, z: q.z }

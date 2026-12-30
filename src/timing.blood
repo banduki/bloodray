@@ -1,0 +1,79 @@
+namespace bloodray
+
+// One monotonic timeline per window. Sleep is supplied by the caller's Clock.
+pub struct FrameClock {
+    priv origin:u64
+    priv last:u64
+    priv interval:u64 = 0
+    priv duration:u64 = 0
+    priv samples:[u64;30] = [0;30]
+    priv sample_time:u64 = 0
+    priv count:u64 = 0
+    priv cursor:u64 = 0
+    priv sum:u64 = 0
+}
+pub fn FrameClock.start() -> FrameClock needs { std.sys.Clock } {
+    let now = std.sys.Clock.now()
+    FrameClock { origin:now,last:now,sample_time:now }
+}
+pub fn FrameClock.limit(mut clock:FrameClock,fps:i32) {
+    clock.interval = if fps <= 0 { 0 } else { 1000000000u64/fps.to_u64() }
+}
+pub fn FrameClock.elapsed(clock:FrameClock) -> f64 needs { std.sys.Clock } {
+    (std.sys.Clock.now()-clock.origin).to_f64()/1000000000.0
+}
+pub fn FrameClock.delta(clock:FrameClock) -> f32 { clock.duration.to_f32()/1000000000.0 }
+pub fn FrameClock.fps(clock:FrameClock) -> i32 {
+    if clock.sum == 0 { return 0 }
+    (clock.count.to_f64()*1000000000.0/clock.sum.to_f64()).round().to_i32()
+}
+pub fn FrameClock.finish(mut clock:FrameClock) needs { std.sys.Clock } {
+    let now = std.sys.Clock.now()
+    let spent = now-clock.last
+    if spent < clock.interval {
+        std.sys.Clock.sleep(std.time.Duration { ns:(clock.interval-spent).to_i64() })
+        now = std.sys.Clock.now()
+    }
+    clock.duration = now-clock.last
+    clock.last = now
+    if clock.duration > 0 && (clock.count == 0 || now-clock.sample_time >= 16666667) {
+        clock.sample_time = now
+        clock.sum -= clock.samples[clock.cursor]
+        clock.samples[clock.cursor] = clock.duration
+        clock.sum += clock.duration
+        clock.cursor = (clock.cursor+1)%30
+        clock.count = std.num.min(clock.count+1,30u64)
+    }
+}
+pub fn wait_time(seconds:f64) needs { std.sys.Clock } {
+    if !seconds.is_finite() || seconds <= 0.0 || seconds >= 9223372036.0 { return }
+    std.sys.Clock.sleep(std.time.Duration { ns:(seconds*1000000000.0).round().to_i64() })
+}
+pub fn WaitTime(seconds:f64) needs { std.sys.Clock } { wait_time(seconds) }
+pub fn GetTime() -> f64 needs { WindowHost } { WindowHost.elapsed() }
+pub fn GetFrameTime() -> f32 needs { WindowHost } { WindowHost.delta() }
+pub fn SetTargetFPS(fps:i32) needs { WindowHost } { WindowHost.limit(fps) }
+pub fn GetFPS() -> i32 needs { WindowHost } { WindowHost.fps() }
+
+test "frame timing sleeps only for the remaining budget and isolates windows" {
+    provide { std.sys.Clock.Test } {
+        let a = FrameClock.start()
+        assert a.fps() == 0 && a.delta() == 0.0
+        a.limit(50)
+        WaitTime(0.005)
+        let b = FrameClock.start()
+        a.finish()
+        assert a.delta() == 0.02 && a.fps() == 50
+        assert a.elapsed() == 0.02 && b.elapsed() == 0.015
+        WaitTime(0.04)
+        a.finish()
+        assert a.delta() == 0.04 && a.fps() == 33
+        a.limit(0)
+        wait_time(-1.0)
+        a.finish()
+        assert a.delta() == 0.0 && a.elapsed() == 0.06
+        b.limit(100)
+        for i in 0..80 { b.finish() }
+        assert b.fps() == 100 && a.fps() == 33
+    }
+}

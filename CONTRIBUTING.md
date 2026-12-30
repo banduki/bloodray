@@ -75,3 +75,9 @@ After checking the four header hashes, run the following from the workspace root
 ```
 
 The digest fixtures compare every numeric word exactly, including inputs around a 64-byte block boundary. Path strings, binary file contents and byte offsets use exact comparisons. The macOS profile is the only native reference tested here.
+
+The camera generator uses a synthetic mouse wheel and zero frame duration for all five automatic modes. It also captures three successive manual updates, including pitch clamping. Nonzero frame durations use controlled inputs in Blood tests. The floating-point tolerance remains one part per million with a scale floor of one.
+
+```sh
+(cd tools/reference && blood run -- --controllers) | diff -u src/controller_reference_tests.blood -
+```

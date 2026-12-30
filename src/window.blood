@@ -6,6 +6,10 @@ pub service WindowHost {
     fn close()
     fn ready() -> bool
     fn should_close() -> bool
+    fn limit(fps:i32)
+    fn elapsed() -> f64
+    fn delta() -> f32
+    fn fps() -> i32
     fn size() -> (i32, i32)
     fn focused() -> bool
     fn minimized() -> bool

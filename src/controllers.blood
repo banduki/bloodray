@@ -1,0 +1,81 @@
+namespace bloodray
+
+pub const CAMERA_CUSTOM:i32 = 0
+pub const CAMERA_FREE:i32 = 1
+pub const CAMERA_ORBITAL:i32 = 2
+pub const CAMERA_FIRST_PERSON:i32 = 3
+pub const CAMERA_THIRD_PERSON:i32 = 4
+
+// Capture input and the duration of the same completed frame together.
+pub service CameraControls {
+    fn sample() -> (Input,f32)
+}
+pub layer CameraReplay(input:Input,seconds:f32): CameraControls {
+    fn sample() -> (Input,f32) { (input.clone(),seconds) }
+}
+
+pub fn Camera3D.update_pro(mut c:Camera3D,movement:Vector3,rotation:Vector3,zoom:f32) {
+    let radians = rotation.scale(0.017453293)
+    CameraPitch(mut c,-radians.y,true,false,false)
+    CameraYaw(mut c,-radians.x,false)
+    CameraRoll(mut c,radians.z)
+    CameraMoveForward(mut c,movement.x,true)
+    CameraMoveRight(mut c,movement.y,true)
+    CameraMoveUp(mut c,movement.z)
+    CameraMoveToTarget(mut c,zoom)
+}
+
+priv fn travel(mut c:Camera3D,input:Input,mode:i32,dt:f32) {
+    let ground = mode == CAMERA_FIRST_PERSON || mode == CAMERA_THIRD_PERSON
+    let orbit = mode == CAMERA_THIRD_PERSON
+    let turn = 0.03*dt
+    let speed = 5.4*dt
+    for key in [KEY_DOWN,KEY_UP,KEY_RIGHT,KEY_LEFT,KEY_Q,KEY_E] {
+        if !input.key_down(key) { continue }
+        let angle = if key == KEY_DOWN || key == KEY_RIGHT || key == KEY_Q { -turn } else { turn }
+        if key == KEY_UP || key == KEY_DOWN { CameraPitch(mut c,angle,true,orbit,false) }
+        else if key == KEY_LEFT || key == KEY_RIGHT { CameraYaw(mut c,angle,orbit) }
+        else { CameraRoll(mut c,angle) }
+    }
+    let mouse = input.position.sub(input.previous)
+    if mode == CAMERA_FREE && input.button_down(MOUSE_BUTTON_MIDDLE) {
+        let pan = dt*2.0
+        if mouse.x != 0.0 { CameraMoveRight(mut c,if mouse.x > 0.0 { pan } else { -pan },false) }
+        if mouse.y != 0.0 { CameraMoveUp(mut c,if mouse.y > 0.0 { -pan } else { pan }) }
+    } else {
+        CameraYaw(mut c,-0.003*mouse.x,orbit)
+        CameraPitch(mut c,-0.003*mouse.y,true,orbit,false)
+    }
+    for key in [KEY_W,KEY_A,KEY_S,KEY_D] {
+        if !input.key_down(key) { continue }
+        let step = if key == KEY_S || key == KEY_A { -speed } else { speed }
+        if key == KEY_W || key == KEY_S { CameraMoveForward(mut c,step,ground) }
+        else { CameraMoveRight(mut c,step,ground) }
+    }
+    if mode == CAMERA_FREE {
+        if input.key_down(KEY_SPACE) { CameraMoveUp(mut c,speed) }
+        if input.key_down(KEY_LEFT_CONTROL) { CameraMoveUp(mut c,-speed) }
+    }
+}
+pub fn Camera3D.update(mut c:Camera3D,mode:i32,input:Input,seconds:f32) {
+    if mode < CAMERA_FREE || mode > CAMERA_THIRD_PERSON { return }
+    if mode == CAMERA_ORBITAL {
+        let offset = c.position.sub(c.target)
+        let rotation = MatrixRotate(GetCameraUp(c),seconds*0.5)
+        c.position = c.target.add(Vector3Transform(offset,rotation))
+    } else { travel(mut c,input,mode,seconds) }
+    if mode != CAMERA_FIRST_PERSON {
+        let wheel = input.wheel
+        let amount = if wheel.x.abs() > wheel.y.abs() { wheel.x } else { wheel.y }
+        CameraMoveToTarget(mut c,-amount)
+        if input.key_pressed(KEY_KP_SUBTRACT) { CameraMoveToTarget(mut c,2.0) }
+        if input.key_pressed(KEY_KP_ADD) { CameraMoveToTarget(mut c,-2.0) }
+    }
+}
+pub fn UpdateCamera(mut camera:Camera3D,mode:i32) needs { CameraControls } {
+    let (input,dt) = CameraControls.sample()
+    camera.update(mode,input,dt)
+}
+pub fn UpdateCameraPro(mut camera:Camera3D,movement:Vector3,rotation:Vector3,zoom:f32) {
+    camera.update_pro(movement,rotation,zoom)
+}

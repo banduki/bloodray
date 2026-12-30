@@ -59,6 +59,7 @@ priv fn title_string(title: str) -> Obj needs { AppKit } {
 }
 
 priv struct Session {
+    clock:bloodray.FrameClock
     win: Obj
     surface: Obj
     metal_layer: Obj
@@ -80,7 +81,7 @@ priv struct Session {
     focused: bool = false
 }
 
-priv fn open_session(g:Gpu,w: i32, h: i32, title: str) -> Session needs { AppKit,Metal } {
+priv fn open_session(g:Gpu,w: i32, h: i32, title: str) -> Session needs { AppKit,Metal,std.sys.Clock } {
     assert w > 0 && h > 0
     let app = AppKit.shared(AppKit.app_class())
     let frame = Rect { x: 0.0, y: 0.0, w: w.to_f64(), h: h.to_f64() }
@@ -100,7 +101,7 @@ priv fn open_session(g:Gpu,w: i32, h: i32, title: str) -> Session needs { AppKit
     AppKit.release(label)
     AppKit.center(win)
     AppKit.show(win,app)
-    Session { input: bloodray.Input.new(), win, surface: v, metal_layer:layer_obj, app, width: w, height: h }
+    Session { clock:bloodray.FrameClock.start(),input: bloodray.Input.new(), win, surface: v, metal_layer:layer_obj, app, width: w, height: h }
 }
 
 priv fn poll_session(mut s: Session) needs { AppKit,Metal } {
@@ -172,7 +173,7 @@ priv fn release_window(state: view std.sync.Shared<std.sync.Mutex<Vec<Session>>>
     }
 }
 
-pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.WindowHost needs { AppKit,Metal,Device } {
+pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.WindowHost,bloodray.CameraControls needs { AppKit,Metal,Device,std.sys.Clock } {
     let state: std.sync.Shared<std.sync.Mutex<Vec<Session>>> = std.sync.Shared.new_mutex<Vec<Session>>([])
     defer release_window(state)
     fn open(width: i32, height: i32, title: str) {
@@ -185,6 +186,14 @@ pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.W
     }
     fn close() { release_window(state) }
     fn should_close() -> bool { session(state).closing }
+    fn limit(fps:i32) {
+        let s = session(state)
+        s.clock.limit(fps)
+        save(state,[move s])
+    }
+    fn elapsed() -> f64 { session(state).clock.elapsed() }
+    fn delta() -> f32 { session(state).clock.delta() }
+    fn fps() -> i32 { session(state).clock.fps() }
     fn size() -> (i32,i32) { let s = session(state); (s.width,s.height) }
     fn focused() -> bool { AppKit.focused(session(state).win) }
     fn minimized() -> bool { AppKit.minimized(session(state).win) }
@@ -211,6 +220,7 @@ pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.W
             s.failed = true
             s.closing = true
         }
+        s.clock.finish()
         poll_session(mut s)
         save(state,[move s])
     }
@@ -218,6 +228,10 @@ pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.W
         let s = session(state)
         poll_session(mut s)
         save(state,[move s])
+    }
+    fn sample() -> (bloodray.Input,f32) {
+        let s = session(state)
+        (s.input.clone(),s.clock.delta())
     }
     fn input() -> bloodray.Input { session(state).input }
     fn pop_key() -> i32 {
@@ -337,6 +351,7 @@ priv fn run(renderer:view Renderer,smoke:bool,city:bool,pace:bool) -> u8 needs {
     provide { Native(r,renderer) } {
         bloodray.InitWindow(w,h,if city { "bloodray | City" } else { "bloodray | Sunset" })
         defer bloodray.CloseWindow()
+        if smoke { bloodray.SetTargetFPS(60) }
         let lights = false
         let frames:u64 = 0
         let samples = Vec.new<u64>()
@@ -368,6 +383,8 @@ priv fn run(renderer:view Renderer,smoke:bool,city:bool,pace:bool) -> u8 needs {
                 }
             }
             if smoke && frames == 3 {
+                assert bloodray.GetTime() > 0.0 && bloodray.GetFrameTime() > 0.0 && bloodray.GetFPS() > 0
+                bloodray.SetTargetFPS(0)
                 if AppKit.key_window(app) is .Some(win) {
                     AppKit.resize(win,Point { x:w.to_f64()+42.0,y:h.to_f64()+32.0 })
                 }
