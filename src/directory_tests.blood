@@ -1,0 +1,100 @@
+namespace bloodray
+
+priv fn seed_tree() needs { std.sys.Fs } {
+    assert make_directory("assets/sub") == 0
+    let f = FileContext {}
+    for name in ["sprite.PNG","notes.txt","plain",".hidden","sub/map.png","sub/tune.wav"] {
+        assert f.save_text("assets/${name}","one two one")
+    }
+}
+priv fn expect_paths(move list:FilePathList,expected:[str]) {
+    assert list.paths.len() == expected.len() && list.count.to_u64() == expected.len()
+    list.paths.sort()
+    for i in 0..expected.len() { assert list.paths[i] == expected[i] }
+    UnloadDirectoryFiles(move list)
+}
+priv fn check_listing(expected:[str]) {
+    provide { std.sys.MemFs() } {
+        seed_tree()
+        expect_paths(LoadDirectoryFiles("assets"),expected)
+        expect_paths(directory_files("assets","*.*",false),expected)
+    }
+}
+priv fn check_count(n:u32) {
+    provide { std.sys.MemFs() } {
+        seed_tree()
+        assert GetDirectoryFileCount("assets") == n
+        assert directory_file_count("assets","*.*",false) == n
+    }
+}
+priv fn check_scan(filter:str,deep:bool,expected:[str]) {
+    provide { std.sys.MemFs() } {
+        seed_tree()
+        expect_paths(LoadDirectoryFilesEx("assets",filter,deep),expected)
+        expect_paths(directory_files("assets",filter,deep),expected)
+    }
+}
+priv fn check_count_ex(filter:str,deep:bool,n:u32) {
+    provide { std.sys.MemFs() } {
+        seed_tree()
+        assert GetDirectoryFileCountEx("assets",filter,deep) == n
+        assert directory_file_count("assets",filter,deep) == n
+    }
+}
+priv fn check_hidden(path:str,hidden:bool) {
+    assert IsFileHidden(path) == hidden && is_file_hidden(path) == hidden
+}
+priv fn check_timestamp(absent:i64) {
+    provide { std.sys.MemFs() } {
+        seed_tree()
+        assert GetFileModTime("missing") == absent && file_mod_time("missing") == absent
+        let info = metadata("assets/plain")
+        assert info is .Some(_)
+        if info is .Some(stat) { assert GetFileModTime("assets/plain") == stat.modified.ns/1000000000 }
+    }
+}
+priv fn check_replace(ok:i32,content:str,unchanged:i32,missing:i32) {
+    provide { std.sys.MemFs() } {
+        let files = FileContext {}
+        assert files.save_text("a","cat dog cat")
+        assert FileTextReplace("a","cat","bird") == ok
+        assert replace_file_text("a","absent","none") == unchanged
+        assert (files.load_text("a") ?? "") == content
+        assert FileTextReplace("missing","cat","bird") == missing
+    }
+}
+priv fn check_copy(ok:i32,found:bool,missing:i32) {
+    provide { std.sys.MemFs() } {
+        seed_tree()
+        let files = FileContext {}
+        assert FileCopy("assets/plain","copy/new") == ok
+        assert FileExists("copy/new") == found
+        assert copy_file("absent","copy/new") == missing
+        assert (files.load_text("copy/new") ?? "") == "one two one"
+        let failure = try copy_checked("absent","copy/new")
+        assert failure is .Err(_)
+    }
+}
+priv fn check_rename(ok:i32,missing:i32) {
+    provide { std.sys.MemFs() } {
+        seed_tree()
+        assert FileRename("assets/plain","assets/new") == ok
+        assert rename_file("missing","assets/new") == missing
+        assert !FileExists("assets/plain") && FileExists("assets/new")
+    }
+}
+priv fn check_move(ok:i32,found:bool,missing:i32) {
+    provide { std.sys.MemFs() } {
+        seed_tree()
+        assert FileMove("assets/plain","moved/new") == ok
+        assert FileExists("moved/new") == found && !FileExists("assets/plain")
+        assert move_file("missing","moved/new") == missing
+    }
+}
+priv fn check_remove(ok:i32,missing:i32) {
+    provide { std.sys.MemFs() } {
+        seed_tree()
+        assert FileRemove("assets/plain") == ok && !FileExists("assets/plain")
+        assert remove_file("missing") == missing
+    }
+}

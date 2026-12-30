@@ -108,6 +108,10 @@ priv fn emit(s: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys
 
 pub fn main() fails { std.sys.IoError, std.Malformed } {
     provide { std.sys.Host, Ref, Spatial, Pixels, Raster, NativeBench } {
+        if std.os.args().contains("--directories") {
+            provide { std.Unsafe } { provide { std.mem.Arena, DirRef } { dir_capture()? } }
+            return
+        }
         if std.os.args().contains("--compression") {
             provide { std.Unsafe } { provide { DeflateRef } { compression_capture()? } }
             return

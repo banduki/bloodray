@@ -52,7 +52,7 @@ Explicit `ctx.draw` callbacks borrow the image under a lock. Do not reenter the 
 
 | Area | Implementation |
 | --- | --- |
-| Core services | [Data and checksums](src/data.blood), [random streams](src/random.blood), [DEFLATE](src/compression.blood), [paths](src/paths.blood), [file access](src/files.blood) |
+| Core services | [Data and checksums](src/data.blood), [random streams](src/random.blood), [DEFLATE](src/compression.blood), [paths](src/paths.blood), [file access](src/files.blood), [directory operations](src/directories.blood) |
 | Vectors, matrices and rotations | [Vectors](src/vectors.blood), [matrices](src/matrix.blood), [quaternions](src/rotation.blood) |
 | Cameras and picking | [2D](src/geometry.blood), [3D](src/camera.blood), [controllers](src/controllers.blood), [rays](src/ray.blood) |
 | CPU drawing | [Shapes](src/draw.blood), [triangles](src/triangles.blood), [splines](src/splines.blood) |
@@ -77,6 +77,8 @@ provide { std.sys.MemFs() } {
 ```
 
 The four file callback setters take a mutable file context first. Configure it before entering the scope. Pass `.None` to restore filesystem access. A callback failure is returned directly. Leaving a nested scope restores the previous table. File loads return owned optional values, saves return booleans, and explicit unload functions consume their argument. Blood file replacement uses atomic writes. Text must be UTF-8. In the macOS fixtures `IsPathDirectory` returns true for a missing path. Use `DirectoryExists` to check existence.
+
+Directory scans skip recursion through symbolic links. Compare paths independently of filesystem order. On the pinned macOS build an empty filter lists files but counts zero. `FileCopy` returns zero even for a missing source. Use `copy_checked` to receive filesystem errors.
 
 Base64 strings omit the C terminator. The decoder returns `.None` for malformed or noncanonical input. This strict behavior has separate Blood tests. Digest results are owned arrays of raylib numeric words. Missing file extensions return an empty string.
 

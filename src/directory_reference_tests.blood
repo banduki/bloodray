@@ -1,0 +1,84 @@
+namespace bloodray
+
+// Generated with tools/reference --directories. Entries sorted for comparison.
+test "raylib 6.2 MakeDirectory" {
+    provide { std.sys.MemFs() } {
+        assert MakeDirectory("assets/sub") == 0
+        assert make_directory("assets") == 0
+    }
+}
+test "raylib 6.2 LoadDirectoryFiles" {
+    check_listing(["assets/.hidden","assets/notes.txt","assets/plain","assets/sprite.PNG","assets/sub"])
+}
+test "raylib 6.2 GetDirectoryFileCount" {
+    check_count(5)
+}
+test "raylib 6.2 LoadDirectoryFilesEx" {
+    check_scan("",false,["assets/.hidden","assets/notes.txt","assets/plain","assets/sprite.PNG"])
+    check_scan("",true,["assets/.hidden","assets/notes.txt","assets/plain","assets/sprite.PNG","assets/sub/map.png","assets/sub/tune.wav"])
+    check_scan("*.*",false,["assets/.hidden","assets/notes.txt","assets/plain","assets/sprite.PNG","assets/sub"])
+    check_scan("*.*",true,["assets/.hidden","assets/notes.txt","assets/plain","assets/sprite.PNG","assets/sub","assets/sub/map.png","assets/sub/tune.wav"])
+    check_scan("FILES*",false,["assets/.hidden","assets/notes.txt","assets/plain","assets/sprite.PNG"])
+    check_scan("FILES*",true,["assets/.hidden","assets/notes.txt","assets/plain","assets/sprite.PNG","assets/sub/map.png","assets/sub/tune.wav"])
+    check_scan("DIRS*",false,["assets/sub"])
+    check_scan("DIRS*",true,["assets/sub"])
+    check_scan("DIR",false,[])
+    check_scan("DIR",true,[])
+    check_scan(".png",false,["assets/sprite.PNG"])
+    check_scan(".png",true,["assets/sprite.PNG","assets/sub/map.png"])
+    check_scan("png",false,["assets/sprite.PNG"])
+    check_scan("png",true,["assets/sprite.PNG","assets/sub/map.png"])
+    check_scan(".txt;.png",false,["assets/notes.txt","assets/sprite.PNG"])
+    check_scan(".txt;.png",true,["assets/notes.txt","assets/sprite.PNG","assets/sub/map.png"])
+    check_scan(".png;DIR",false,["assets/sprite.PNG"])
+    check_scan(".png;DIR",true,["assets/sprite.PNG","assets/sub/map.png"])
+    check_scan(".missing",false,[])
+    check_scan(".missing",true,[])
+}
+test "raylib 6.2 GetDirectoryFileCountEx" {
+    check_count_ex("",false,0)
+    check_count_ex("",true,0)
+    check_count_ex("*.*",false,5)
+    check_count_ex("*.*",true,7)
+    check_count_ex("FILES*",false,4)
+    check_count_ex("FILES*",true,6)
+    check_count_ex("DIRS*",false,1)
+    check_count_ex("DIRS*",true,1)
+    check_count_ex("DIR",false,0)
+    check_count_ex("DIR",true,0)
+    check_count_ex(".png",false,1)
+    check_count_ex(".png",true,2)
+    check_count_ex("png",false,1)
+    check_count_ex("png",true,2)
+    check_count_ex(".txt;.png",false,2)
+    check_count_ex(".txt;.png",true,3)
+    check_count_ex(".png;DIR",false,1)
+    check_count_ex(".png;DIR",true,2)
+    check_count_ex(".missing",false,0)
+    check_count_ex(".missing",true,0)
+}
+test "raylib 6.2 IsFileHidden" {
+    check_hidden("assets/.hidden",true)
+    check_hidden("assets/plain",false)
+    check_hidden("assets/sub/map.png",false)
+    check_hidden("assets/.absent",true)
+}
+test "raylib 6.2 GetFileModTime" {
+    check_timestamp(0)
+}
+test "raylib 6.2 FileTextReplace" {
+    check_replace(0,"bird dog bird",0,-1)
+}
+// Missing source to a new destination returned 0. Existing destination preserved: true.
+test "raylib 6.2 FileCopy" {
+    check_copy(0,true,0)
+}
+test "raylib 6.2 FileRename" {
+    check_rename(0,-1)
+}
+test "raylib 6.2 FileMove" {
+    check_move(0,true,-1)
+}
+test "raylib 6.2 FileRemove" {
+    check_remove(0,-1)
+}

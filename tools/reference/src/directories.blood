@@ -1,0 +1,122 @@
+namespace reference
+
+@repr(C) @derive(Copy)
+struct Listing { count:u32, paths:u64 }
+
+extern service DirRef {
+    fn quiet(level:i32) = "SetTraceLogLevel"
+    fn list(dir:std.ffi.CStr) -> Listing = "LoadDirectoryFiles"
+    fn scan(dir:std.ffi.CStr,filter:std.ffi.CStr,recursive:bool) -> Listing = "LoadDirectoryFilesEx"
+    fn release(move list:Listing) = "UnloadDirectoryFiles"
+    fn count(dir:std.ffi.CStr) -> u32 = "GetDirectoryFileCount"
+    fn count_ex(dir:std.ffi.CStr,filter:std.ffi.CStr,recursive:bool) -> u32 = "GetDirectoryFileCountEx"
+    fn mkdir(dir:std.ffi.CStr) -> i32 = "MakeDirectory"
+    fn hidden(path:std.ffi.CStr) -> bool = "IsFileHidden"
+    fn copy(src:std.ffi.CStr,dst:std.ffi.CStr) -> i32 = "FileCopy"
+    fn rename(src:std.ffi.CStr,dst:std.ffi.CStr) -> i32 = "FileRename"
+    fn relocate(src:std.ffi.CStr,dst:std.ffi.CStr) -> i32 = "FileMove"
+    fn remove(path:std.ffi.CStr) -> i32 = "FileRemove"
+    fn replace(path:std.ffi.CStr,needle:std.ffi.CStr,replacement:std.ffi.CStr) -> i32 = "FileTextReplace"
+    fn modified(path:std.ffi.CStr) -> i64 = "GetFileModTime"
+}
+
+priv fn paths(list:Listing,root:str) -> str needs { DirRef,std.Unsafe } fails { std.Malformed } {
+    defer DirRef.release(list)
+    let entries = Vec.new<str>()
+    if list.count > 0 {
+        let pointers = std.ffi.Ptr.from_raw<u64>(list.paths)
+        for i in 0..list.count.to_u64() {
+            let path = copy_path(std.ffi.Ptr.from_raw<u8>(pointers.add(i).read()))?
+            assert path.starts_with(root)
+            let leaf = path[root.len()..path.len()]
+            entries.push(quoted("assets${leaf}"))
+        }
+    }
+    entries.sort()
+    let out = "["
+    for i in 0..entries.len() {
+        if i > 0 { out.push(",") }
+        out.push(entries[i])
+    }
+    out.push("]")
+    out
+}
+
+priv fn dir_capture() needs { DirRef,std.Unsafe,std.mem.Arena,std.sys.Fs,std.sys.Clock,std.sys.Stdio }
+    fails { std.Malformed,std.sys.IoError } {
+    DirRef.quiet(7)
+    let id = std.sys.Clock.now()
+    let parent = ".bloodray-tree-${id}"
+    std.sys.Fs.create_dir_mode(parent,448)?
+    let root = "${parent}/assets"
+    let base = std.ffi.CStr.from_str(root)?
+    let mkdir = DirRef.mkdir(std.ffi.CStr.from_str("${root}/sub")?)
+    let again = DirRef.mkdir(base)
+    for name in ["sprite.PNG","notes.txt","plain",".hidden","sub/map.png","sub/tune.wav"] {
+        std.sys.write_text("${root}/${name}","one two one")?
+    }
+    emit("namespace bloodray\n\n// Generated with tools/reference --directories. Entries sorted for comparison.\n")?
+    emit("test \"raylib 6.2 MakeDirectory\" {\n    provide { std.sys.MemFs() } {\n        assert MakeDirectory(\"assets/sub\") == ${mkdir}\n        assert make_directory(\"assets\") == ${again}\n    }\n}\n")?
+    let simple = paths(DirRef.list(base),root)?
+    let count = DirRef.count(base)
+    emit("test \"raylib 6.2 LoadDirectoryFiles\" {\n    check_listing(${simple})\n}\n")?
+    emit("test \"raylib 6.2 GetDirectoryFileCount\" {\n    check_count(${count})\n}\n")?
+    let counts = "test \"raylib 6.2 GetDirectoryFileCountEx\" {\n"
+    emit("test \"raylib 6.2 LoadDirectoryFilesEx\" {\n")?
+    for filter in ["","*.*","FILES*","DIRS*","DIR",".png","png",".txt;.png",".png;DIR",".missing"] {
+        let ext = std.ffi.CStr.from_str(filter)?
+        for recursive in [false,true] {
+            let files = paths(DirRef.scan(base,ext,recursive),root)?
+            let n = DirRef.count_ex(base,ext,recursive)
+            emit("    check_scan(\"${filter}\",${recursive},${files})\n")?
+            counts.push("    check_count_ex(\"${filter}\",${recursive},${n})\n")
+        }
+    }
+    emit("}\n${counts}}\n")?
+    emit("test \"raylib 6.2 IsFileHidden\" {\n")?
+    for name in [".hidden","plain","sub/map.png",".absent"] {
+        let value = DirRef.hidden(std.ffi.CStr.from_str("${root}/${name}")?)
+        emit("    check_hidden(\"assets/${name}\",${value})\n")?
+    }
+    emit("}\n")?
+    mutation_capture(parent)?
+    std.sys.Fs.remove_tree(parent)?
+}
+
+priv fn mutation_capture(parent:str) needs { DirRef,std.mem.Arena,std.sys.Fs,std.sys.Stdio }
+    fails { std.Malformed,std.sys.IoError } {
+    let source_path = "${parent}/file.txt"
+    let src = std.ffi.CStr.from_str(source_path)?
+    let renamed = std.ffi.CStr.from_str("${parent}/renamed.txt")?
+    let missing = std.ffi.CStr.from_str("${parent}/missing")?
+    let copy = std.ffi.CStr.from_str("${parent}/copy/asset.txt")?
+    let moved = std.ffi.CStr.from_str("${parent}/moved/data.txt")?
+    std.sys.write_text(source_path,"cat dog cat")?
+    let t = DirRef.modified(src)
+    let info = std.sys.Fs.stat(source_path)?
+    assert t == info.modified.ns/1000000000
+    let absent = DirRef.modified(missing)
+    emit("test \"raylib 6.2 GetFileModTime\" {\n    check_timestamp(${absent})\n}\n")?
+    let replace = DirRef.replace(src,c"cat",c"bird")
+    let content = std.sys.Fs.read_text(source_path)?
+    let no_match = DirRef.replace(src,c"absent",c"none")
+    let no_file = DirRef.replace(missing,c"cat",c"bird")
+    emit("test \"raylib 6.2 FileTextReplace\" {\n    check_replace(${replace},\"${content}\",${no_match},${no_file})\n}\n")?
+    let copied = DirRef.copy(src,copy)
+    let found = std.sys.Fs.exists("${parent}/copy/asset.txt")?
+    let copy_missing = DirRef.copy(missing,copy)
+    let missing_new = DirRef.copy(missing,std.ffi.CStr.from_str("${parent}/absent-dest")?)
+    let preserved = std.sys.Fs.read_text("${parent}/copy/asset.txt")? == content
+    emit("// Missing source to a new destination returned ${missing_new}. Existing destination preserved: ${preserved}.\n")?
+    emit("test \"raylib 6.2 FileCopy\" {\n    check_copy(${copied},${found},${copy_missing})\n}\n")?
+    let rename = DirRef.rename(src,renamed)
+    let rename_missing = DirRef.rename(missing,renamed)
+    emit("test \"raylib 6.2 FileRename\" {\n    check_rename(${rename},${rename_missing})\n}\n")?
+    let moved_ok = DirRef.relocate(renamed,moved)
+    let exists = std.sys.Fs.exists("${parent}/moved/data.txt")?
+    let move_missing = DirRef.relocate(missing,moved)
+    emit("test \"raylib 6.2 FileMove\" {\n    check_move(${moved_ok},${exists},${move_missing})\n}\n")?
+    let removed = DirRef.remove(std.ffi.CStr.from_str("${parent}/assets/plain")?)
+    let remove_missing = DirRef.remove(missing)
+    emit("test \"raylib 6.2 FileRemove\" {\n    check_remove(${removed},${remove_missing})\n}\n")?
+}
