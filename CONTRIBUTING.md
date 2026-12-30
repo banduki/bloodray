@@ -80,6 +80,7 @@ The camera generator uses a synthetic mouse wheel and zero frame duration for al
 
 ```sh
 (cd tools/reference && blood run -- --controllers) | diff -u src/controller_reference_tests.blood -
+(cd tools/reference && blood run -- --mouse) | diff -u src/mouse_reference_tests.blood -
 ```
 
 Use `RandomStream.new(seed)` or `provide { RandomScope(seed) }` for reproducible simulation. The sequence API follows the reference's first-endpoint convention even for reversed ranges. Invalid counts return `.None` without advancing the stream. The scalar API normalizes reversed bounds.

@@ -32,3 +32,36 @@ test "key and mouse bitsets stay disjoint and rapid taps are observable" {
     for k in 1i32..16 { assert s.pop_key() == k }
     assert s.pop_key() == 0
 }
+
+test "Unicode text is separate from physical keys and repeats" {
+    let s = Input.new()
+    s.key(KEY_A,true)
+    s.character(0xe1)
+    s.repeat_key(KEY_A)
+    s.character(0xe1)
+    s.character(0x1f642)
+    assert s.pop_key() == KEY_A && s.pop_key() == 0
+    assert s.pop_char() == 0xe1 && s.pop_char() == 0xe1
+    assert s.pop_char() == 0x1f642 && s.pop_char() == 0
+}
+test "text ignores controls and invalid scalars and expires after one frame" {
+    let s = Input.new()
+    for n in [-1i32,0,31,127,159,0xd800,0xdfff,0x110000] { s.character(n) }
+    for n in 32i32..52 { s.character(n) }
+    for n in 32i32..48 { assert s.pop_char() == n }
+    assert s.pop_char() == 0
+    s.next_frame()
+    s.character(0x10ffff)
+    assert s.pop_char() == 0x10ffff
+    s.character(65)
+    s.next_frame()
+    assert s.pop_char() == 0
+}
+
+priv fn mouse_sample(ox:i32,sx:f32,sy:f32) -> Input {
+    let s = Input.new()
+    s.position = Vector2 { x:13.0,y:9.0 }
+    s.set_mouse_offset(ox,2)
+    s.set_mouse_scale(sx,sy)
+    s
+}

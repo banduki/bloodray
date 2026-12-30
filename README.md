@@ -91,3 +91,9 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) for fixture reproduction, test commands 
 Run `blood run city.main` to render [a field of 121 towers](examples/scenes/src/city.blood) to `city.tga`. The example uses an orthographic camera, triangle strips, clipping and depth testing.
 
 ![Software-rendered city](docs/city.png)
+
+### macOS input
+
+Use `GetKeyPressed` for physical keys and `GetCharPressed` for Unicode scalar values. Drain each queue until it returns zero. Each accepts up to 16 entries per frame. AppKit key events supply text, including repeats. Command shortcuts and function keys do not emit text. Full input method composition remains open.
+
+`Input.position` holds the raw pointer position. `mouse_position()` and `GetMousePosition()` apply the offset before scaling. Movement and camera controls use the scaled delta without the offset.

@@ -21,6 +21,9 @@ pub service WindowHost {
     fn finish()
     fn poll()
     fn input() -> Input
+    fn mouse_offset(x:i32,y:i32)
+    fn mouse_scale(x:f32,y:f32)
+    fn pop_char() -> i32
     fn pop_key() -> i32
     fn exit_key(key: i32)
 }

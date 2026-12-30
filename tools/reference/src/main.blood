@@ -120,6 +120,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
             provide { std.Unsafe } { provide { RandomRef } { random_capture()? } }
             return
         }
+        if std.os.args().contains("--mouse") { provide { ControlRef } { mouse_capture()? }; return }
         if std.os.args().contains("--controllers") { provide { ControlRef } { control_capture()? }; return }
         if std.os.args().contains("--files") {
             provide { std.Unsafe } { provide { std.mem.Arena, FileRef } { file_capture()? } }

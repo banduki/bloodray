@@ -4,6 +4,8 @@ Package {
     deps: [Dep { name: "scenes" }, Dep { name: "bloodray", caps: [] }]
     ffi: Ffi {
         symbols: [
+            "NSEvent", "keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:",
+            "characters", "length", "characterAtIndex:", "modifierFlags",
             "setScissorRect:", "setViewport:",
             "AudioQueue*", "CAMetalLayer", "GCController", "GPUEndTime",
             "GPUStartTime", "MTLCreateSystemDefaultDevice", "MTLDepthStencilDescriptor", "MTLRenderPassDescriptor",

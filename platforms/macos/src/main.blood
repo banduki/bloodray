@@ -10,6 +10,9 @@ struct Rect { x: f64, y: f64, w: f64, h: f64 }
 struct Point { x: f64, y: f64 }
 
 extern service AppKit {
+    @objc_class("NSEvent") fn event_class() -> Obj
+    @objc("keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:")
+    fn key_event(cls:Obj,kind:u64,move location:Point,flags:u64,time:f64,window:i64,context:u64,text:Obj,plain:Obj,repeated:bool,code:u16) -> Obj
     @objc("setContentSize:") fn resize(win:Obj,move size:Point)
     @objc("keyWindow") fn key_window(app:Obj) -> Option<Obj>
     @objc("mouseLocationOutsideOfEventStream") fn mouse(win: Obj) -> Point
@@ -43,6 +46,10 @@ extern service AppKit {
     @objc("dateWithTimeIntervalSinceNow:") fn later(cls: Obj, seconds: f64) -> Obj
     @objc("nextEventMatchingMask:untilDate:inMode:dequeue:") fn next(app: Obj, mask: u64, date: Obj, mode: Obj, dequeue: bool) -> Option<Obj>
     @objc("type") fn kind(event: Obj) -> u64
+    @objc("characters") fn characters(event: Obj) -> Option<Obj>
+    @objc("length") fn length(text: Obj) -> u64
+    @objc("characterAtIndex:") fn unit(text: Obj, index: u64) -> u16
+    @objc("modifierFlags") fn flags(event: Obj) -> u64
     @objc("keyCode") fn key(event: Obj) -> u16
     @objc("sendEvent:") fn send(app: Obj, event: Obj)
     @objc("initWithBytes:length:encoding:") fn utf8(obj: Obj, bytes: [u8], encoding: u64) -> Obj
@@ -114,11 +121,9 @@ priv fn poll_session(mut s: Session) needs { AppKit,Metal } {
         let until = AppKit.later(AppKit.date_class(),timeout)
         let .Some(event) = AppKit.next(s.app,std.u64.MAX,until,mode,true) else { break }
         let kind = AppKit.kind(event)
-        if kind == 10 || kind == 11 {
-            let key = map_key(AppKit.key(event))
-            if kind == 10 && AppKit.repeated(event) { s.input.repeat_key(key) }
-            else { s.input.key(key,kind == 10) }
-            if key != 0 && key == s.exit_key && kind == 10 { s.closing = true }
+        if kind == 10 || kind == 11 || kind == 12 {
+            let pressed = keyboard_event(mut s.input,event,kind)
+            if pressed != 0 && pressed == s.exit_key { s.closing = true }
         }
         if kind == 1 || kind == 2 || kind == 3 || kind == 4 || kind == 25 || kind == 26 {
             s.input.button(AppKit.button_number(event).to_i32(),kind == 1 || kind == 3 || kind == 25)
@@ -234,6 +239,22 @@ pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.W
         (s.input.clone(),s.clock.delta())
     }
     fn input() -> bloodray.Input { session(state).input }
+    fn mouse_offset(x:i32,y:i32) {
+        let s = session(state)
+        s.input.set_mouse_offset(x,y)
+        save(state,[move s])
+    }
+    fn mouse_scale(x:f32,y:f32) {
+        let s = session(state)
+        s.input.set_mouse_scale(x,y)
+        save(state,[move s])
+    }
+    fn pop_char() -> i32 {
+        let s = session(state)
+        let scalar = s.input.pop_char()
+        save(state,[move s])
+        scalar
+    }
     fn pop_key() -> i32 {
         let s = session(state)
         let key = s.input.pop_key()
@@ -340,6 +361,7 @@ priv fn run(renderer:view Renderer,smoke:bool,city:bool,pace:bool) -> u8 needs {
     let _ok = AppKit.policy(app,0)
     AppKit.launch(app)
     if smoke {
+        probe_keyboard()
         let status = probe()
         if status != 0 { return status }
     }
@@ -351,7 +373,16 @@ priv fn run(renderer:view Renderer,smoke:bool,city:bool,pace:bool) -> u8 needs {
     provide { Native(r,renderer) } {
         bloodray.InitWindow(w,h,if city { "bloodray | City" } else { "bloodray | Sunset" })
         defer bloodray.CloseWindow()
-        if smoke { bloodray.SetTargetFPS(60) }
+        if smoke {
+            bloodray.SetTargetFPS(60)
+            let p = bloodray.GetMousePosition()
+            bloodray.SetMouseOffset(-16,2)
+            bloodray.SetMouseScale(0.5,1.75)
+            assert bloodray.GetMousePosition().x == (p.x-16.0)*0.5
+            assert bloodray.GetMouseY() == ((p.y+2.0)*1.75).to_i32()
+            bloodray.SetMouseOffset(0,0)
+            bloodray.SetMouseScale(1.0,1.0)
+        }
         let lights = false
         let frames:u64 = 0
         let samples = Vec.new<u64>()

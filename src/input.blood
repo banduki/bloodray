@@ -139,9 +139,14 @@ pub struct Input {
     priv released: Bits = Bits {}
     priv repeated: Bits = Bits {}
     priv queue: [i32; 16] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    priv chars: [i32; 16] = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    priv char_head: u64 = 0
+    priv char_tail: u64 = 0
     priv head: u64 = 0
     priv tail: u64 = 0
     position: Vector2 = Vector2 { x: 0.0, y: 0.0 }
+    priv offset: Vector2 = Vector2 { x: 0.0, y: 0.0 }
+    priv scale: Vector2 = Vector2 { x: 1.0, y: 1.0 }
     priv previous: Vector2 = Vector2 { x: 0.0, y: 0.0 }
     wheel: Vector2 = Vector2 { x: 0.0, y: 0.0 }
 }
@@ -152,6 +157,8 @@ pub fn Input.next_frame(mut s: Input) {
     s.repeated = Bits {}
     s.previous = s.position
     s.wheel = Vector2.zero()
+    s.char_head = 0
+    s.char_tail = 0
     s.head = 0
     s.tail = 0
 }
@@ -174,6 +181,20 @@ pub fn Input.key(mut s: Input, code: i32, down: bool) {
         s.tail += 1
     }
     change(mut s,code,down)
+}
+pub fn Input.character(mut s: Input, scalar: i32) {
+    if scalar < 32 || (scalar >= 127 && scalar < 160) { return }
+    if scalar > 0x10ffff || (scalar >= 0xd800 && scalar <= 0xdfff) { return }
+    if s.char_tail < 16 {
+        s.chars[s.char_tail] = scalar
+        s.char_tail += 1
+    }
+}
+pub fn Input.pop_char(mut s: Input) -> i32 {
+    if s.char_head == s.char_tail { return 0 }
+    let scalar = s.chars[s.char_head]
+    s.char_head += 1
+    scalar
 }
 pub fn Input.repeat_key(mut s: Input, code: i32) {
     if code > 0 && code < 360 { s.repeated.set(code,true) }
@@ -199,19 +220,29 @@ pub fn IsKeyPressedRepeat(k: i32) -> bool needs { WindowHost } { WindowHost.inpu
 pub fn IsKeyDown(k: i32) -> bool needs { WindowHost } { WindowHost.input().key_down(k) }
 pub fn IsKeyUp(k: i32) -> bool needs { WindowHost } { !IsKeyDown(k) }
 pub fn IsKeyReleased(k: i32) -> bool needs { WindowHost } { WindowHost.input().key_released(k) }
+pub fn GetCharPressed() -> i32 needs { WindowHost } { WindowHost.pop_char() }
 pub fn GetKeyPressed() -> i32 needs { WindowHost } { WindowHost.pop_key() }
 pub fn SetExitKey(k: i32) needs { WindowHost } { WindowHost.exit_key(k) }
 pub fn IsMouseButtonPressed(b: i32) -> bool needs { WindowHost } { WindowHost.input().button_pressed(b) }
 pub fn IsMouseButtonDown(b: i32) -> bool needs { WindowHost } { WindowHost.input().button_down(b) }
 pub fn IsMouseButtonUp(b: i32) -> bool needs { WindowHost } { !IsMouseButtonDown(b) }
 pub fn IsMouseButtonReleased(b: i32) -> bool needs { WindowHost } { WindowHost.input().button_released(b) }
-pub fn GetMousePosition() -> Vector2 needs { WindowHost } { WindowHost.input().position }
-pub fn GetMouseX() -> i32 needs { WindowHost } { GetMousePosition().x.to_i32() }
-pub fn GetMouseY() -> i32 needs { WindowHost } { GetMousePosition().y.to_i32() }
-pub fn GetMouseDelta() -> Vector2 needs { WindowHost } {
-    let s = WindowHost.input()
-    s.position.sub(s.previous)
+pub fn Input.set_mouse_offset(mut s: Input, x:i32, y:i32) {
+    s.offset = Vector2 { x:x.to_f32(),y:y.to_f32() }
 }
+pub fn Input.set_mouse_scale(mut s: Input, x:f32, y:f32) {
+    s.scale = Vector2 { x:x,y:y }
+}
+pub fn Input.mouse_position(s: Input) -> Vector2 { s.position.add(s.offset).multiply(s.scale) }
+pub fn Input.mouse_x(s: Input) -> i32 { s.mouse_position().x.to_i32() }
+pub fn Input.mouse_y(s: Input) -> i32 { s.mouse_position().y.to_i32() }
+pub fn Input.mouse_delta(s: Input) -> Vector2 { s.position.sub(s.previous).multiply(s.scale) }
+pub fn SetMouseOffset(x:i32,y:i32) needs { WindowHost } { WindowHost.mouse_offset(x,y) }
+pub fn SetMouseScale(x:f32,y:f32) needs { WindowHost } { WindowHost.mouse_scale(x,y) }
+pub fn GetMousePosition() -> Vector2 needs { WindowHost } { WindowHost.input().mouse_position() }
+pub fn GetMouseX() -> i32 needs { WindowHost } { WindowHost.input().mouse_x() }
+pub fn GetMouseY() -> i32 needs { WindowHost } { WindowHost.input().mouse_y() }
+pub fn GetMouseDelta() -> Vector2 needs { WindowHost } { WindowHost.input().mouse_delta() }
 pub fn GetMouseWheelMoveV() -> Vector2 needs { WindowHost } { WindowHost.input().wheel }
 pub fn GetMouseWheelMove() -> f32 needs { WindowHost } {
     let v = GetMouseWheelMoveV()

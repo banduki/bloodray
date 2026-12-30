@@ -4,6 +4,11 @@ namespace reference
 struct Event { frame:u32 = 0, kind:u32, x:i32, y:i32, z:i32 = 0, w:i32 = 0 }
 
 extern service ControlRef {
+    fn scale(x:f32,y:f32) = "SetMouseScale"
+    fn offset(x:i32,y:i32) = "SetMouseOffset"
+    fn position() -> Vector2 = "GetMousePosition"
+    fn x() -> i32 = "GetMouseX"
+    fn y() -> i32 = "GetMouseY"
     fn quiet(level:i32) = "SetTraceLogLevel"
     fn manual(mut camera:Camera3D,move movement:Vector3,move rotation:Vector3,zoom:f32) = "UpdateCameraPro"
     fn step(mut camera:Camera3D,mode:i32) = "UpdateCamera"
@@ -44,4 +49,34 @@ priv fn control_capture() needs { ControlRef,std.sys.Stdio } fails { std.sys.IoE
         verify_Camera3D("camera${mode}",c)?
     }
     emit("}\n")?
+}
+
+priv fn mouse_capture() needs { ControlRef,std.sys.Stdio } fails { std.sys.IoError } {
+    ControlRef.quiet(7)
+    ControlRef.play(Event { kind:7,x:13,y:9 })
+    emit("namespace bloodray\n\n// Captured with tools/reference --mouse using a replayed pointer event.\n")?
+    for name in ["SetMouseOffset","SetMouseScale","GetMousePosition","GetMouseX","GetMouseY","GetMouseDelta"] {
+        emit("test \"raylib 6.2 ${name}\" {\n")?
+        for x in [1.0f32,0.5,-1.25,0.0] {
+            let ox:i32 = if name == "SetMouseOffset" { (x*10.0).to_i32() } else { -16 }
+            let sx:f32 = if name == "SetMouseOffset" { 1.0 } else { x }
+            let sy:f32 = if name == "SetMouseScale" { x } else { 1.75 }
+            ControlRef.offset(ox,2)
+            ControlRef.scale(sx,sy)
+            let p = ControlRef.position()
+            let d = ControlRef.delta()
+            let px = ControlRef.x()
+            let py = ControlRef.y()
+            if name == "GetMouseDelta" {
+                emit("    assert mouse_sample(${ox},${sx},${sy}).mouse_delta() == Vector2 { x:${d.x},y:${d.y} }\n")?
+            } else if name == "GetMouseX" {
+                emit("    assert mouse_sample(${ox},${sx},${sy}).mouse_x() == ${px}\n")?
+            } else if name == "GetMouseY" {
+                emit("    assert mouse_sample(${ox},${sx},${sy}).mouse_y() == ${py}\n")?
+            } else {
+                emit("    assert mouse_sample(${ox},${sx},${sy}).mouse_position() == Vector2 { x:${p.x},y:${p.y} }\n")?
+            }
+        }
+        emit("}\n")?
+    }
 }

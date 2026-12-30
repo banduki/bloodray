@@ -37,7 +37,7 @@ priv fn travel(mut c:Camera3D,input:Input,mode:i32,dt:f32) {
         else if key == KEY_LEFT || key == KEY_RIGHT { CameraYaw(mut c,angle,orbit) }
         else { CameraRoll(mut c,angle) }
     }
-    let mouse = input.position.sub(input.previous)
+    let mouse = input.mouse_delta()
     if mode == CAMERA_FREE && input.button_down(MOUSE_BUTTON_MIDDLE) {
         let pan = dt*2.0
         if mouse.x != 0.0 { CameraMoveRight(mut c,if mouse.x > 0.0 { pan } else { -pan },false) }

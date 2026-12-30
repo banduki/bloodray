@@ -1,0 +1,39 @@
+namespace bloodray
+
+// Captured with tools/reference --mouse using a replayed pointer event.
+test "raylib 6.2 SetMouseOffset" {
+    assert mouse_sample(10,1.0,1.75).mouse_position() == Vector2 { x:23.0,y:19.25 }
+    assert mouse_sample(5,1.0,1.75).mouse_position() == Vector2 { x:18.0,y:19.25 }
+    assert mouse_sample(-12,1.0,1.75).mouse_position() == Vector2 { x:1.0,y:19.25 }
+    assert mouse_sample(0,1.0,1.75).mouse_position() == Vector2 { x:13.0,y:19.25 }
+}
+test "raylib 6.2 SetMouseScale" {
+    assert mouse_sample(-16,1.0,1.0).mouse_position() == Vector2 { x:-3.0,y:11.0 }
+    assert mouse_sample(-16,0.5,0.5).mouse_position() == Vector2 { x:-1.5,y:5.5 }
+    assert mouse_sample(-16,-1.25,-1.25).mouse_position() == Vector2 { x:3.75,y:-13.75 }
+    assert mouse_sample(-16,0.0,0.0).mouse_position() == Vector2 { x:-0.0,y:0.0 }
+}
+test "raylib 6.2 GetMousePosition" {
+    assert mouse_sample(-16,1.0,1.75).mouse_position() == Vector2 { x:-3.0,y:19.25 }
+    assert mouse_sample(-16,0.5,1.75).mouse_position() == Vector2 { x:-1.5,y:19.25 }
+    assert mouse_sample(-16,-1.25,1.75).mouse_position() == Vector2 { x:3.75,y:19.25 }
+    assert mouse_sample(-16,0.0,1.75).mouse_position() == Vector2 { x:-0.0,y:19.25 }
+}
+test "raylib 6.2 GetMouseX" {
+    assert mouse_sample(-16,1.0,1.75).mouse_x() == -3
+    assert mouse_sample(-16,0.5,1.75).mouse_x() == -1
+    assert mouse_sample(-16,-1.25,1.75).mouse_x() == 3
+    assert mouse_sample(-16,0.0,1.75).mouse_x() == 0
+}
+test "raylib 6.2 GetMouseY" {
+    assert mouse_sample(-16,1.0,1.75).mouse_y() == 19
+    assert mouse_sample(-16,0.5,1.75).mouse_y() == 19
+    assert mouse_sample(-16,-1.25,1.75).mouse_y() == 19
+    assert mouse_sample(-16,0.0,1.75).mouse_y() == 19
+}
+test "raylib 6.2 GetMouseDelta" {
+    assert mouse_sample(-16,1.0,1.75).mouse_delta() == Vector2 { x:13.0,y:15.75 }
+    assert mouse_sample(-16,0.5,1.75).mouse_delta() == Vector2 { x:6.5,y:15.75 }
+    assert mouse_sample(-16,-1.25,1.75).mouse_delta() == Vector2 { x:-16.25,y:15.75 }
+    assert mouse_sample(-16,0.0,1.75).mouse_delta() == Vector2 { x:0.0,y:15.75 }
+}
