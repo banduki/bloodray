@@ -1,0 +1,51 @@
+namespace reference
+
+@repr(C) @derive(Copy)
+struct BatchRef { count:i32,current:i32,vertices:u64,draws:u64,n:i32,depth:f32 }
+extern service BindingRef {
+    fn locations() -> std.ffi.Ptr<i32> = "rlGetShaderLocsDefault"
+    fn attribute(id:u32,name:std.ffi.CStr) -> i32 = "rlGetLocationAttrib"
+    fn limit(n:i32) -> bool = "rlCheckRenderBatchLimit"
+    fn batch(n:i32,size:i32) -> BatchRef = "rlLoadRenderBatch"
+    fn draw(mut b:BatchRef) = "rlDrawRenderBatch"
+    fn discard(move b:BatchRef) = "rlUnloadRenderBatch"
+    fn proc(name:std.ffi.CStr) -> u64 = "rlGetProcAddress"
+}
+priv fn binding_capture() needs { BindingRef,RlProfile,NativeBench,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError,std.Malformed } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(32,16,c"rlgl bindings")
+    assert NativeBench.ready()
+    defer NativeBench.close()
+    let program = RlProfile.default_shader()
+    let locations = BindingRef.locations()
+    let list = ""
+    for i in 0u64..32 {
+        let v = locations.add(i).read()
+        if i != 0 { list.push(",") }
+        list.push("${v}")
+    }
+    emit("namespace bloodray\n\n// Generated with tools/reference --bindings.\n")?
+    emit("test \"raylib 6.2 rlGetShaderLocsDefault\" {\n    let expected:[i32;32] = [${list}]\n    let actual = rlGetShaderLocsDefault()\n    for i in 0..32 { assert actual[i] == expected[i] }\n}\n")?
+    emit("test \"raylib 6.2 rlGetLocationAttrib\" {\n    provide { ShaderLibrary } {\n")?
+    for name in [c"vertexPosition",c"vertexTexCoord",c"vertexNormal",c"vertexColor",c"missing"] {
+        let loc = BindingRef.attribute(program,name)
+        let key = name.to_str()?
+        emit("        assert rlGetLocationAttrib(${program},\"${key}\") == ${loc}\n")?
+    }
+    emit("    }\n}\ntest \"raylib 6.2 rlGetLocationUniform\" {\n    provide { ShaderLibrary } {\n")?
+    for name in [c"mvp",c"colDiffuse",c"texture0",c"missing"] {
+        let loc = NativeBench.uniform(program,name)
+        let key = name.to_str()?
+        emit("        assert rlGetLocationUniform(${program},\"${key}\") == ${loc}\n")?
+    }
+    let below = BindingRef.limit(32767)
+    let full = BindingRef.limit(32768)
+    let batch = BindingRef.batch(3,8)
+    BindingRef.draw(mut batch)
+    let slot = batch.current
+    BindingRef.discard(batch)
+    let clear = BindingRef.proc(c"glClear") != 0
+    let missing = BindingRef.proc(c"bloodrayMissingProcedure") != 0
+    emit("    }\n}\ntest \"raylib 6.2 rlCheckRenderBatchLimit\" { check_batch_reference(${below},${full},${slot},${clear},${missing}) }\n")?
+}

@@ -1,0 +1,52 @@
+namespace bloodray
+
+priv fn resolver(name:str) -> u64 { if name == "glClear" { 1234 } else { 0 } }
+priv fn check_batch_reference(below:bool,full:bool,slot:i32,found:bool,missing:bool) {
+    let r = Recorder.new(8,8)
+    defer Recorder.close(move r)
+    provide { Targets(r,8,8),SoftwarePass,TextureLibrary,Matrices(8,8),Record(r) } {
+        rlLoadExtensions(resolver,["glClear","bloodrayMissingProcedure"])
+        rlglInit(8,8)
+        assert (rlGetProcAddress("glClear") != 0) == found
+        assert (rlGetProcAddress("bloodrayMissingProcedure") != 0) == missing
+        assert rlCheckRenderBatchLimit(32767) == below
+        assert rlCheckRenderBatchLimit(32768) == full
+        let batch = rlLoadRenderBatch(3,8)
+        assert batch != 0
+        rlDrawRenderBatch(batch)
+        assert Framebuffers.batch(batch) is .Some(b) && b.current == slot
+        rlUnloadRenderBatch(batch)
+        rlglClose()
+    }
+}
+test "batch capacity, frame visibility, disposal and reinitialization" {
+    let r = Recorder.new(4,4)
+    defer Recorder.close(move r)
+    provide { Targets(r,4,4),SoftwarePass,TextureLibrary,Matrices(4,4),Record(r) } {
+        rlglInit(4,4)
+        let batch = rlLoadRenderBatch(2,2)
+        rlSetRenderBatchActive(batch)
+        rlSetMatrixProjection(MatrixIdentity())
+        rlBegin(RL_QUADS)
+        rlColor4ub(51,102,153,255)
+        rlVertex2i(-1,-1)
+        rlVertex2i(1,-1)
+        rlVertex2i(1,1)
+        rlVertex2i(-1,1)
+        rlEnd()
+        assert Framebuffers.pending() == 4 && !rlCheckRenderBatchLimit(3)
+        assert rlCheckRenderBatchLimit(4) && Framebuffers.pending() == 0
+        assert Framebuffers.screen().get_pixel(1,1) == Color { r:51,g:102,b:153 }
+        rlUnloadRenderBatch(batch)
+        assert Framebuffers.active_batch() == 0
+        rlSetRenderBatchActive(batch)
+        assert rlCheckErrors()
+        rlglClose()
+        assert !Framebuffers.ready() && rlLoadRenderBatch(1,2) == 0 && rlLoadFramebuffer() == 0
+        rlglInit(8,4)
+        assert rlGetFramebufferWidth() == 8
+        assert rlLoadRenderBatch(1,2) > batch
+        assert !rlCheckErrors()
+        rlglClose()
+    }
+}

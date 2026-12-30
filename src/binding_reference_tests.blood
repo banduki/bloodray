@@ -1,0 +1,26 @@
+namespace bloodray
+
+// Generated with tools/reference --bindings.
+test "raylib 6.2 rlGetShaderLocsDefault" {
+    let expected:[i32;32] = [0,1,-1,-1,-1,3,1,-1,-1,-1,-1,-1,5,-1,-1,0,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1,-1]
+    let actual = rlGetShaderLocsDefault()
+    for i in 0..32 { assert actual[i] == expected[i] }
+}
+test "raylib 6.2 rlGetLocationAttrib" {
+    provide { ShaderLibrary } {
+        assert rlGetLocationAttrib(3,"vertexPosition") == 0
+        assert rlGetLocationAttrib(3,"vertexTexCoord") == 1
+        assert rlGetLocationAttrib(3,"vertexNormal") == -1
+        assert rlGetLocationAttrib(3,"vertexColor") == 3
+        assert rlGetLocationAttrib(3,"missing") == -1
+    }
+}
+test "raylib 6.2 rlGetLocationUniform" {
+    provide { ShaderLibrary } {
+        assert rlGetLocationUniform(3,"mvp") == 1
+        assert rlGetLocationUniform(3,"colDiffuse") == 5
+        assert rlGetLocationUniform(3,"texture0") == 0
+        assert rlGetLocationUniform(3,"missing") == -1
+    }
+}
+test "raylib 6.2 rlCheckRenderBatchLimit" { check_batch_reference(false,true,1,true,false) }

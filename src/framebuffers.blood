@@ -51,6 +51,7 @@ pub fn Framebuffer.extent(f:Framebuffer) -> Option<PixelRegion> needs { Textures
     .Some(size)
 }
 struct SurfaceTable {
+    batches:BatchRegistry = BatchRegistry {}
     next:u32 = 1
     entries:Vec<Framebuffer> = []
     read:u32 = 0
@@ -75,6 +76,17 @@ pub layer SoftwarePass: TargetBackend {
     }
 }
 pub service Framebuffers {
+    fn ready() -> bool
+    fn reset(w:i32,h:i32,ready:bool)
+    fn loader(value:[Procedure])
+    fn resolve(name:str) -> u64
+    fn pending() -> u64
+    fn allocate_batch(n:i32,elements:i32) -> u32
+    fn free_batch(id:u32)
+    fn active_batch() -> u32
+    fn batch(id:u32) -> Option<RenderBatch>
+    fn select_batch(id:u32) -> bool
+    fn rotate(id:u32) -> bool
     fn create() -> u32
     fn get(id:u32) -> Option<Framebuffer>
     fn put(f:Framebuffer)
@@ -94,6 +106,57 @@ priv fn new_table(width:i32,height:i32) -> std.sync.Shared<std.sync.Mutex<Surfac
 }
 pub layer Targets(recorder:view Recorder,width:i32,height:i32): Framebuffers {
     let table:std.sync.Shared<std.sync.Mutex<SurfaceTable>> = new_table(width,height)
+    fn ready() -> bool { table.with_mutex(|mut t:SurfaceTable| { t.batches.ready }) }
+    fn reset(w:i32,h:i32,ready:bool) {
+        recorder.pending.with_mutex(|mut frame:Frame| { frame = Frame.new(w,h) })
+        table.with_mutex(|mut t:SurfaceTable| {
+            let registry = BatchRegistry { next:t.batches.next,ready,loader:if ready { t.batches.loader.clone() } else { [] } }
+            t = SurfaceTable { next:t.next,screen:GenImageColor(w,h,BLANK),batches:registry }
+        })
+    }
+    fn loader(value:[Procedure]) {
+        table.with_mutex(|mut t:SurfaceTable| { t.batches.loader = value.to_vec() })
+    }
+    fn resolve(name:str) -> u64 {
+        table.with_mutex(|mut t:SurfaceTable| {
+            for entry in t.batches.loader { if entry.name == name { return entry.address } }
+            0u64
+        })
+    }
+    fn pending() -> u64 { recorder.pending.with_mutex(|mut f:Frame| { f.submitted }) }
+    fn allocate_batch(n:i32,elements:i32) -> u32 {
+        table.with_mutex(|mut t:SurfaceTable| { t.batches.create(n,elements) })
+    }
+    fn free_batch(id:u32) {
+        table.with_mutex(|mut t:SurfaceTable| {
+            if t.batches.find(id) is .Some(i) { t.batches.entries[i].id = 0 }
+        })
+    }
+    fn active_batch() -> u32 { table.with_mutex(|mut t:SurfaceTable| { t.batches.selected }) }
+    fn batch(id:u32) -> Option<RenderBatch> {
+        table.with_mutex(|mut t:SurfaceTable| {
+            if !t.batches.ready { return .None }
+            if id == 0 { return .Some(RenderBatch {}) }
+            if t.batches.find(id) is .Some(i) { .Some(t.batches.entries[i]) } else { .None }
+        })
+    }
+    fn select_batch(id:u32) -> bool {
+        table.with_mutex(|mut t:SurfaceTable| {
+            if !t.batches.ready || (id != 0 && t.batches.find(id) is .None) { return false }
+            t.batches.selected = id
+            true
+        })
+    }
+    fn rotate(id:u32) -> bool {
+        table.with_mutex(|mut t:SurfaceTable| {
+            if !t.batches.ready { return false }
+            if id == 0 { return true }
+            let .Some(i) = t.batches.find(id) else { return false }
+            let b = t.batches.entries[i]
+            t.batches.entries[i].current = (b.current+1)%b.buffers
+            true
+        })
+    }
     fn create() -> u32 {
         table.with_mutex(|mut t:SurfaceTable| {
             if t.next == std.u32.MAX { return 0u32 }
@@ -200,7 +263,7 @@ fn submit_target() -> bool needs { Framebuffers,Textures,TargetBackend } {
     save_surface(id,0,img)
 }
 pub fn rlDrawRenderBatchActive() needs { Framebuffers,Textures,TargetBackend } {
-    if !submit_target() { Framebuffers.error() }
+    if !Framebuffers.rotate(Framebuffers.active_batch()) || !submit_target() { Framebuffers.error() }
 }
 pub fn rlCheckErrors() -> bool needs { Framebuffers,RenderState } {
     let rejected = RenderState.check()
@@ -214,6 +277,7 @@ pub fn rlBindFramebuffer(target:u32,id:u32) needs { Framebuffers,Textures,Target
 pub fn rlEnableFramebuffer(id:u32) needs { Framebuffers,Textures,TargetBackend } { rlBindFramebuffer(RL_FRAMEBUFFER,id) }
 pub fn rlDisableFramebuffer() needs { Framebuffers,Textures,TargetBackend } { rlEnableFramebuffer(0) }
 pub fn rlLoadFramebuffer() -> u32 needs { Framebuffers,Textures,TargetBackend } {
+    if !Framebuffers.ready() { return 0 }
     rlDisableFramebuffer()
     Framebuffers.create()
 }

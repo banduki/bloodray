@@ -1,0 +1,82 @@
+namespace bloodray
+
+pub const RL_DEFAULT_BATCH_BUFFER_ELEMENTS:i32 = 8192
+@derive(Copy)
+pub struct RenderBatch {
+    id:u32 = 0
+    buffers:i32 = 1
+    elements:i32 = RL_DEFAULT_BATCH_BUFFER_ELEMENTS
+    current:i32 = 0
+}
+pub struct Procedure { name:str,address:u64 }
+struct BatchRegistry {
+    next:u32 = 1
+    selected:u32 = 0
+    entries:Vec<RenderBatch> = []
+    loader:Vec<Procedure> = []
+    ready:bool = true
+}
+fn BatchRegistry.find(p:BatchRegistry,id:u32) -> Option<u64> {
+    if id > 0 {
+        for i in 0..p.entries.len() { if p.entries[i].id == id { return .Some(i) } }
+    }
+    .None
+}
+fn BatchRegistry.create(mut p:BatchRegistry,buffers:i32,elements:i32) -> u32 {
+    if !p.ready || buffers < 1 || elements < 1 || elements > 536870911 || p.next == std.u32.MAX { return 0 }
+    let id = p.next
+    p.next += 1
+    let batch = RenderBatch { id,buffers,elements }
+    for i in 0..p.entries.len() {
+        if p.entries[i].id == 0 { p.entries[i] = batch; return id }
+    }
+    p.entries.push(batch)
+    id
+}
+pub fn rlLoadRenderBatch(numBuffers:i32,bufferElements:i32) -> u32 needs { Framebuffers } {
+    Framebuffers.allocate_batch(numBuffers,bufferElements)
+}
+pub fn rlDrawRenderBatch(id:u32) needs { Framebuffers,Textures,TargetBackend } {
+    if Framebuffers.active_batch() == id { rlDrawRenderBatchActive() }
+    else if !Framebuffers.rotate(id) { Framebuffers.error() }
+}
+pub fn rlSetRenderBatchActive(id:u32) needs { Framebuffers,Textures,TargetBackend } {
+    rlDrawRenderBatchActive()
+    if !Framebuffers.select_batch(id) { Framebuffers.error() }
+}
+pub fn rlUnloadRenderBatch(id:u32) needs { Framebuffers,Textures,TargetBackend } {
+    if id == 0 { return }
+    if Framebuffers.active_batch() == id { rlSetRenderBatchActive(0) }
+    Framebuffers.free_batch(id)
+}
+pub fn rlCheckRenderBatchLimit(count:i32) -> bool needs { Framebuffers,Textures,TargetBackend } {
+    if count < 0 { return false }
+    let .Some(batch) = Framebuffers.batch(Framebuffers.active_batch()) else { return false }
+    if Framebuffers.pending()+count.to_u64() < batch.elements.to_u64()*4 { return false }
+    rlDrawRenderBatchActive()
+    true
+}
+// A loader is supplied by the host. Metal never loads or links OpenGL.
+pub fn rlLoadExtensions(loader:fn(str) -> u64,names:[str]) needs { Framebuffers } {
+    let entries:Vec<Procedure> = []
+    for name in names {
+        let address = loader(name)
+        if address != 0 { entries.push(Procedure { name:name.clone(),address }) }
+    }
+    Framebuffers.loader(entries)
+}
+pub fn rlGetProcAddress(name:str) -> u64 needs { Framebuffers } {
+    if name.is_empty() { return 0 }
+    Framebuffers.resolve(name)
+}
+pub fn rlglInit(width:i32,height:i32) needs { Framebuffers,RenderState } {
+    if width <= 0 || height <= 0 || width.to_i64()*height.to_i64() > 67108864 { Framebuffers.error(); return }
+    Framebuffers.reset(width,height,true)
+    RenderState.reset(width,height)
+}
+pub fn rlglClose() needs { Framebuffers,Textures,TargetBackend,RenderState } {
+    if !Framebuffers.ready() { return }
+    rlDrawRenderBatchActive()
+    Framebuffers.reset(1,1,false)
+    RenderState.reset(1,1)
+}

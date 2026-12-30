@@ -15,6 +15,7 @@ pub struct Frame {
     reuse: bool = false
     width: i32
     height: i32
+    submitted:u64 = 0
     cleared:bool = false
     background: Color = BLANK
     vertices: Vec<ClipVertex> = []
@@ -29,6 +30,7 @@ pub fn Frame.clear(mut f: Frame,c: Color) {
     f.reuse = false
     f.vertices.clear()
     f.batches.clear()
+    f.submitted = 0
     f.cleared = true
     f.background = c
 }
@@ -59,6 +61,7 @@ pub fn Frame.geometry(mut f: Frame,v: [ClipVertex],m: Matrix) {
 }
 pub fn Frame.geometry_state(mut f:Frame,v:[ClipVertex],m:Matrix,raster:RasterState) {
     assert v.len() >= 2 && v.len() <= 4
+    f.submitted += v.len()
     if (raster.smooth || raster.line_width > 1.0) && (v.len() == 2 || raster.polygon == POLYGON_LINE) {
         let n = if v.len() == 2 { 1u64 } else { v.len() }
         for i in 0..n { f.stroke(v[i],v[(i+1)%v.len()],m,raster) }
@@ -170,7 +173,7 @@ pub fn Recorder.submit(r:view Recorder,move frame:Frame) {
 }
 pub fn Recorder.take(r: view Recorder) -> Frame {
     r.pending.with_mutex(|mut f: Frame| {
-        Frame { cleared:std.mem.replace(mut f.cleared,false),instances:std.mem.replace(mut f.instances,.None),reuse:std.mem.replace(mut f.reuse,false),width:f.width,height:f.height,background:f.background,
+        Frame { submitted:std.mem.replace(mut f.submitted,0u64),cleared:std.mem.replace(mut f.cleared,false),instances:std.mem.replace(mut f.instances,.None),reuse:std.mem.replace(mut f.reuse,false),width:f.width,height:f.height,background:f.background,
             vertices:std.mem.take(mut f.vertices),batches:std.mem.take(mut f.batches) }
     })
 }

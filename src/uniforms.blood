@@ -1,0 +1,35 @@
+namespace bloodray
+
+pub const RL_SHADER_LOC_VERTEX_POSITION:i32 = 0
+pub const RL_SHADER_LOC_VERTEX_TEXCOORD01:i32 = 1
+pub const RL_SHADER_LOC_VERTEX_NORMAL:i32 = 3
+pub const RL_SHADER_LOC_VERTEX_COLOR:i32 = 5
+pub const RL_SHADER_LOC_MATRIX_MVP:i32 = 6
+pub const RL_SHADER_LOC_COLOR_DIFFUSE:i32 = 12
+pub const RL_SHADER_LOC_MAP_ALBEDO:i32 = 15
+pub const RL_SHADER_LOC_MAP_DIFFUSE:i32 = 15
+
+pub fn rlGetShaderLocsDefault() -> [i32;32] {
+    let locs:[i32;32] = [-1;32]
+    locs[RL_SHADER_LOC_VERTEX_POSITION.to_u64()] = 0
+    locs[RL_SHADER_LOC_VERTEX_TEXCOORD01.to_u64()] = 1
+    locs[RL_SHADER_LOC_VERTEX_COLOR.to_u64()] = 3
+    locs[RL_SHADER_LOC_MATRIX_MVP.to_u64()] = 1
+    locs[RL_SHADER_LOC_COLOR_DIFFUSE.to_u64()] = 5
+    locs[RL_SHADER_LOC_MAP_ALBEDO.to_u64()] = 0
+    locs
+}
+pub fn rlGetLocationAttrib(id:u32,name:str) -> i32 needs { Programs } {
+    if !(Programs.lookup(id) is .Some(.Graphics { shader:_ })) { return -1 }
+    if name == "vertexPosition" { return 0 }
+    if name == "vertexTexCoord" { return 1 }
+    if name == "vertexColor" { return 3 }
+    -1
+}
+pub fn rlGetLocationUniform(id:u32,name:str) -> i32 needs { Programs } {
+    if !(Programs.lookup(id) is .Some(.Graphics { shader:_ })) { return -1 }
+    if name == "texture0" { return 0 }
+    if name == "mvp" { return 1 }
+    if name == "colDiffuse" { return 5 }
+    -1
+}

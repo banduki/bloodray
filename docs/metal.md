@@ -208,3 +208,13 @@ With enhancements enabled, larger point sizes and extruded strokes are available
 ```sh
 (cd tools/reference && blood run -- --polygon) | diff -u examples/scenes/src/polygon_reference_tests.blood -
 ```
+
+## Render batches and extension lookup
+
+Use the [batch API](../src/batches.blood) with the same recorder and target services as framebuffer draws. Initialization resets the matrix stacks, screen and batch registry. Closing flushes and retires the registry. Independently scoped texture and shader libraries retain their own lifetimes. A batch ID of zero selects the default batch. Switching batches flushes the prior one. Limit checks count input vertices, so a quad uses four even though the backend emits six triangle vertices. Explicit batches share the recorder and track logical buffer rotation. The Metal queue manages its own in-flight allocations.
+
+`rlLoadExtensions` accepts a Blood resolver and an explicit list of names to resolve. Missing procedures return zero. A Metal application does not have an implicit GL loader. The isolated fixture probes successful and missing lookups under raylib. The Blood test exercises a supplied resolver for those same names. It also checks the default batch boundary, custom slot advancement and the 32 default shader location entries.
+
+```sh
+(cd tools/reference && blood run -- --bindings) | diff -u src/binding_reference_tests.blood -
+```

@@ -67,6 +67,7 @@ priv fn pop_matrix(mut s: MatrixState) {
 }
 
 pub service RenderState {
+    fn reset(w:i32,h:i32)
     fn factors(separate:bool) -> BlendFactors
     fn set_factors(separate:bool,f:BlendFactors)
     fn reject()
@@ -98,6 +99,7 @@ pub service RenderState {
 
 pub layer Matrices(width: i32,height: i32): RenderState {
     let state: std.sync.Shared<std.sync.Mutex<MatrixState>> = matrix_storage(width,height)
+    fn reset(w:i32,h:i32) { state.with_mutex(|mut s:MatrixState| { s = initial_state(w,h) }) }
     fn factors(separate:bool) -> BlendFactors {
         state.with_mutex(|mut s:MatrixState| { if separate { s.separate } else { s.custom } })
     }
