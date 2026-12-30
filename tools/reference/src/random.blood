@@ -1,0 +1,45 @@
+namespace reference
+
+extern service RandomRef {
+    fn seed(value:u32) = "SetRandomSeed"
+    fn value(lo:i32,hi:i32) -> i32 = "GetRandomValue"
+    fn sequence(n:u32,lo:i32,hi:i32) -> Option<std.ffi.Ptr<i32>> = "LoadRandomSequence"
+    fn release(ptr:std.ffi.Ptr<i32>) = "UnloadRandomSequence"
+}
+
+priv fn random_capture() needs { RandomRef,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
+    emit("namespace bloodray\n\n// Captured with tools/reference --random on macOS ARM64.\n")?
+    emit("test \"raylib 6.2 SetRandomSeed\" {\n")?
+    for seed in [0u32,1,42,2147483648,4294967295] {
+        RandomRef.seed(seed)
+        let a = RandomRef.value(0,999999)
+        let b = RandomRef.value(0,999999)
+        emit("    check_seed(${seed},${a},${b})\n")?
+    }
+    emit("}\ntest \"raylib 6.2 GetRandomValue\" {\n    let stream = RandomStream.new(42)\n    provide { RandomScope(42) } {\n")?
+    RandomRef.seed(42)
+    for j in 0..4 {
+        for lo in [-10i32,5,200,-400] {
+            let v = RandomRef.value(lo,5)
+            emit("        assert stream.value(${lo},5) == ${v}\n        assert GetRandomValue(${lo},5) == ${v}\n")?
+        }
+    }
+    emit("    }\n}\ntest \"raylib 6.2 LoadRandomSequence\" {\n")?
+    for lo in [-5i32,15,0] {
+        RandomRef.seed(77)
+        let .Some(p) = RandomRef.sequence(6,lo,5) else { continue }
+        defer RandomRef.release(p)
+        let text = "["
+        for i in 0..6 {
+            let v = p.add(i).read()
+            if i > 0 { text.push(",") }
+            text.push("${v}")
+        }
+        let next = RandomRef.value(1,10000)
+        emit("    check_sequence(${lo},${text}],${next})\n")?
+    }
+    RandomRef.seed(77)
+    assert RandomRef.sequence(3,1,2) is .None
+    let after = RandomRef.value(1,10000)
+    emit("    provide { RandomScope(77) } {\n        assert LoadRandomSequence(3,1,2) is .None\n        assert GetRandomValue(1,10000) == ${after}\n    }\n}\n")?
+}

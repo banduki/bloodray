@@ -1,0 +1,56 @@
+namespace bloodray
+
+// Captured with tools/reference --random on macOS ARM64.
+test "raylib 6.2 SetRandomSeed" {
+    check_seed(0,401460,649117)
+    check_seed(1,24837,352256)
+    check_seed(42,185622,308930)
+    check_seed(2147483648,914005,3802)
+    check_seed(4294967295,2626,174168)
+}
+test "raylib 6.2 GetRandomValue" {
+    let stream = RandomStream.new(42)
+    provide { RandomScope(42) } {
+        assert stream.value(-10,5) == -4
+        assert GetRandomValue(-10,5) == -4
+        assert stream.value(5,5) == 5
+        assert GetRandomValue(5,5) == 5
+        assert stream.value(200,5) == 157
+        assert GetRandomValue(200,5) == 157
+        assert stream.value(-400,5) == -72
+        assert GetRandomValue(-400,5) == -72
+        assert stream.value(-10,5) == -6
+        assert GetRandomValue(-10,5) == -6
+        assert stream.value(5,5) == 5
+        assert GetRandomValue(5,5) == 5
+        assert stream.value(200,5) == 31
+        assert GetRandomValue(200,5) == 31
+        assert stream.value(-400,5) == -247
+        assert GetRandomValue(-400,5) == -247
+        assert stream.value(-10,5) == -7
+        assert GetRandomValue(-10,5) == -7
+        assert stream.value(5,5) == 5
+        assert GetRandomValue(5,5) == 5
+        assert stream.value(200,5) == 168
+        assert GetRandomValue(200,5) == 168
+        assert stream.value(-400,5) == -398
+        assert GetRandomValue(-400,5) == -398
+        assert stream.value(-10,5) == 3
+        assert GetRandomValue(-10,5) == 3
+        assert stream.value(5,5) == 5
+        assert GetRandomValue(5,5) == 5
+        assert stream.value(200,5) == 105
+        assert GetRandomValue(200,5) == 105
+        assert stream.value(-400,5) == -196
+        assert GetRandomValue(-400,5) == -196
+    }
+}
+test "raylib 6.2 LoadRandomSequence" {
+    check_sequence(-5,[0,-2,5,-1,-5,-3],8328)
+    check_sequence(15,[20,18,25,19,15,17],8328)
+    check_sequence(0,[5,1,0,2,3,4],3223)
+    provide { RandomScope(77) } {
+        assert LoadRandomSequence(3,1,2) is .None
+        assert GetRandomValue(1,10000) == 8900
+    }
+}

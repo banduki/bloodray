@@ -81,3 +81,12 @@ The camera generator uses a synthetic mouse wheel and zero frame duration for al
 ```sh
 (cd tools/reference && blood run -- --controllers) | diff -u src/controller_reference_tests.blood -
 ```
+
+Use `RandomStream.new(seed)` or `provide { RandomScope(seed) }` for reproducible simulation. The sequence API follows the reference's first-endpoint convention even for reversed ranges. Invalid counts return `.None` without advancing the stream. The scalar API normalizes reversed bounds.
+
+```sh
+(cd tools/reference && blood run -- --random) | diff -u src/random_reference_tests.blood -
+(cd tools/reference && blood run -- --compression) | diff -u src/compression_reference_tests.blood -
+```
+
+Compression compares decoded content. The generator checks Blood's exact raw DEFLATE stream with native raylib, then saves the accepted stream and a raylib-generated stream. A Blood encoder change requires rechecking the new stream with raylib. The default decode limit is 64 MiB. Use `decompress_bounded` to select a smaller cap.

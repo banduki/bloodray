@@ -1,0 +1,35 @@
+namespace bloodray
+
+priv fn check_seed(seed:u32,first:i32,second:i32) {
+    let stream = RandomStream.new(seed)
+    provide { RandomScope(123) } {
+        SetRandomSeed(seed)
+        assert GetRandomValue(0,999999) == first && stream.value(0,999999) == first
+        provide { RandomScope(seed) } { assert GetRandomValue(0,999999) == first }
+        assert GetRandomValue(0,999999) == second && stream.value(0,999999) == second
+        SetRandomSeed(seed)
+        assert GetRandomValue(0,999999) == first
+    }
+}
+priv fn check_sequence(lo:i32,expected:[i32],next:i32) {
+    let stream = RandomStream.new(77)
+    provide { RandomScope(77) } {
+        let a = stream.sequence(6,lo,5) ?? []
+        let b = LoadRandomSequence(6,lo,5) ?? []
+        assert a.len() == expected.len() && b.len() == expected.len()
+        for i in 0..expected.len() { assert a[i] == expected[i] && b[i] == expected[i] }
+        UnloadRandomSequence(move b)
+        assert stream.value(1,10000) == next && GetRandomValue(1,10000) == next
+    }
+}
+test "invalid and zero sequence requests do not advance a stream" {
+    let stream = RandomStream.new(1)
+    let original = stream
+    assert stream.sequence(100,5,6) is .None
+    assert stream.sequence(0,0,0) is .Some(_)
+    assert stream == original
+    let unique = stream.sequence(256,-128,127) ?? []
+    let seen = Set.new<i32>()
+    for item in unique { assert item >= -128 && item <= 127 && seen.insert(item) }
+    assert seen.len() == 256
+}

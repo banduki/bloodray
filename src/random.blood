@@ -1,0 +1,77 @@
+namespace bloodray
+
+// Deterministic simulation state for raylib's rprand profile.
+@derive(Copy,Eq)
+pub struct RandomStream { priv a:u32, priv b:u32, priv c:u32, priv d:u32 }
+
+@overflow(wrap)
+priv fn split_word(seed:u64,index:u64) -> u32 {
+    let x = seed+index*0x9e3779b97f4a7c15u64
+    x = (x^(x>>30))*0xbf58476d1ce4e5b9u64
+    x = (x^(x>>27))*0x94d049bb133111ebu64
+    x = x^(x>>31)
+    if index%2 == 0 { (x>>32).to_u32() } else { (x&0xffffffff).to_u32() }
+}
+pub fn RandomStream.new(seed:u32) -> RandomStream {
+    let s = seed.to_u64()
+    RandomStream { a:split_word(s,1),b:split_word(s,2),c:split_word(s,3),d:split_word(s,4) }
+}
+@overflow(wrap)
+priv fn RandomStream.next(mut r:RandomStream) -> u32 {
+    let result = (r.b*5).rotate_left(7)*9
+    let ac = r.a^r.c
+    let bd = r.b^r.d
+    r = RandomStream { a:r.a^bd,b:r.b^ac,c:ac^(r.b<<9),d:bd.rotate_left(11) }
+    result
+}
+priv fn span_size(lo:i32,hi:i32) -> u64 { (hi.to_i64()-lo.to_i64()).abs().to_u64()+1 }
+@overflow(wrap)
+priv fn draw_integer(mut stream:RandomStream,base:i32,width:u64) -> i32 {
+    (base.to_i64()+(stream.next().to_u64()%width).to_i64()).to_i32()
+}
+pub fn RandomStream.value(mut stream:RandomStream,lo:i32,hi:i32) -> i32 {
+    draw_integer(mut stream,std.num.min(lo,hi),span_size(lo,hi))
+}
+pub fn RandomStream.sequence(mut stream:RandomStream,count:u32,lo:i32,hi:i32) -> Option<Vec<i32>> {
+    let width = span_size(lo,hi)
+    if count.to_u64() > width { return .None }
+    let out = Vec.new<i32>()
+    let seen = Set.new<i32>()
+    while out.len() < count.to_u64() {
+        // The sequence operation uses the first endpoint as its base,
+        // even when the scalar API would reverse the bounds.
+        let v = draw_integer(mut stream,lo,width)
+        if seen.insert(v) { out.push(v) }
+    }
+    .Some(move out)
+}
+pub service RandomSource {
+    fn seed(value:u32)
+    fn draw(lo:i32,hi:i32) -> i32
+    fn sequence(count:u32,lo:i32,hi:i32) -> Option<Vec<i32>>
+}
+priv fn random_cell(seed:u32) -> std.cell.Cell<RandomStream> {
+    std.cell.Cell.new<RandomStream>(RandomStream.new(seed))
+}
+pub layer RandomScope(initial:u32): RandomSource {
+    let state:std.cell.Cell<RandomStream> = random_cell(initial)
+    fn seed(value:u32) { state.set(RandomStream.new(value)) }
+    fn draw(lo:i32,hi:i32) -> i32 {
+        let stream = state.get()
+        let v = stream.value(lo,hi)
+        state.set(stream)
+        v
+    }
+    fn sequence(count:u32,lo:i32,hi:i32) -> Option<Vec<i32>> {
+        let stream = state.get()
+        let v = stream.sequence(count,lo,hi)
+        state.set(stream)
+        v
+    }
+}
+pub fn SetRandomSeed(seed:u32) needs { RandomSource } { RandomSource.seed(seed) }
+pub fn GetRandomValue(min:i32,max:i32) -> i32 needs { RandomSource } { RandomSource.draw(min,max) }
+pub fn LoadRandomSequence(count:u32,min:i32,max:i32) -> Option<Vec<i32>> needs { RandomSource } {
+    RandomSource.sequence(count,min,max)
+}
+pub fn UnloadRandomSequence(move sequence:Vec<i32>) {}

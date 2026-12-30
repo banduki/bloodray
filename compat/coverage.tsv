@@ -98,10 +98,10 @@ GetFPS	src/timing.blood	untested	untested	untested	untested	untested	untested
 SwapScreenBuffer	-	untested	untested	untested	untested	untested	untested
 PollInputEvents	src/window.blood	untested	untested	untested	untested	untested	untested
 WaitTime	src/timing.blood	untested	untested	untested	untested	untested	untested
-SetRandomSeed	-	untested	untested	untested	untested	untested	untested
-GetRandomValue	-	untested	untested	untested	untested	untested	untested
-LoadRandomSequence	-	untested	untested	untested	untested	untested	untested
-UnloadRandomSequence	-	untested	untested	untested	untested	untested	untested
+SetRandomSeed	src/random.blood	fixture	untested	untested	untested	untested	untested
+GetRandomValue	src/random.blood	fixture	untested	untested	untested	untested	untested
+LoadRandomSequence	src/random.blood	fixture	untested	untested	untested	untested	untested
+UnloadRandomSequence	src/random.blood	untested	untested	untested	untested	untested	untested
 TakeScreenshot	-	untested	untested	untested	untested	untested	untested
 SetConfigFlags	-	untested	untested	untested	untested	untested	untested
 OpenURL	-	untested	untested	untested	untested	untested	untested
@@ -155,8 +155,8 @@ LoadDroppedFiles	-	untested	untested	untested	untested	untested	untested
 UnloadDroppedFiles	-	untested	untested	untested	untested	untested	untested
 GetDirectoryFileCount	-	untested	untested	untested	untested	untested	untested
 GetDirectoryFileCountEx	-	untested	untested	untested	untested	untested	untested
-CompressData	-	untested	untested	untested	untested	untested	untested
-DecompressData	-	untested	untested	untested	untested	untested	untested
+CompressData	src/compression.blood	fixture	untested	untested	untested	untested	untested
+DecompressData	src/compression.blood	fixture	untested	untested	untested	untested	untested
 EncodeDataBase64	src/data.blood	fixture	untested	untested	untested	untested	untested
 DecodeDataBase64	src/data.blood	fixture	untested	untested	untested	untested	untested
 ComputeCRC32	src/data.blood	fixture	untested	untested	untested	untested	untested

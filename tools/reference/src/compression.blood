@@ -1,0 +1,42 @@
+namespace reference
+
+extern service DeflateRef {
+    fn quiet(level:i32) = "SetTraceLogLevel"
+    fn compress(@ptr data:[u8],n:i32,mut size:i32) -> Option<std.ffi.Ptr<u8>> = "CompressData"
+    fn decompress(@ptr data:[u8],n:i32,mut size:i32) -> Option<std.ffi.Ptr<u8>> = "DecompressData"
+    fn release(p:std.ffi.Ptr<u8>) = "MemFree"
+}
+priv fn native_inflate(stream:[u8],expected:[u8]) needs { DeflateRef,std.Unsafe } {
+    let n:i32 = 0
+    if DeflateRef.decompress(stream,stream.len().to_i32(),mut n) is .Some(p) {
+        defer DeflateRef.release(p)
+        assert n.to_u64() == expected.len()
+        for i in 0..expected.len() { assert p.add(i).read() == expected[i] }
+    } else { assert false }
+}
+priv fn compression_capture() needs { DeflateRef,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
+    DeflateRef.quiet(7)
+    emit("namespace bloodray\n\n// Raw DEFLATE interoperability with raylib 6.2 on macOS ARM64.\n")?
+    let decode = "test \"raylib 6.2 DecompressData\" {\n"
+    emit("test \"raylib 6.2 CompressData\" {\n")?
+    for size in [1u64,18,128,257] {
+        let data = Vec.new<u8>()
+        for i in 0..size { data.push(((i*i+13*i)%17).to_u8()) }
+        let n:i32 = 0
+        if DeflateRef.compress(data,size.to_i32(),mut n) is .Some(p) {
+            defer DeflateRef.release(p)
+            assert n > 0
+            let native = Vec.new<u8>()
+            for i in 0..n.to_u64() { native.push(p.add(i).read()) }
+            let encoded = std.compress.deflate.deflate(data)
+            native_inflate(encoded,data)
+            native_inflate(native,data)
+            let input = literal(data)
+            let blood = literal(encoded)
+            let raylib = literal(native)
+            emit("    check_encoded(${input},${blood})\n")?
+            decode.push("    check_decoded(DecompressData(${raylib}),${input})\n    check_decoded(decompress_data(${raylib}),${input})\n")
+        } else { assert false }
+    }
+    emit("}\n${decode}}\n")?
+}

@@ -1,0 +1,23 @@
+namespace bloodray
+
+test "deflate enforces bounds and rejects incomplete streams" {
+    let block = Vec.filled<u8>(100000,42)
+    let encoded = CompressData(block)
+    assert encoded.len() < block.len()
+    assert decompress_bounded(encoded,99999) is .None
+    check_decoded(decompress_bounded(encoded,100000),block)
+    check_decoded(DecompressData(CompressData([])),[])
+    assert DecompressData([]) is .None
+    assert DecompressData([7]) is .None
+    assert DecompressData([1,2,0,253,255,7]) is .None
+}
+
+// The reference generator checked this exact encoding with native
+// DecompressData. Different encoders may choose different block layouts.
+priv fn check_encoded(data:[u8],accepted:[u8]) {
+    let a = CompressData(data)
+    let b = compress_data(data)
+    assert a.len() == accepted.len() && b.len() == accepted.len()
+    for i in 0..a.len() { assert a[i] == accepted[i] && b[i] == accepted[i] }
+    check_decoded(DecompressData(a),data)
+}

@@ -1,0 +1,18 @@
+namespace bloodray
+
+// Both the reference build and the Blood decoder use raw DEFLATE. Callers
+// processing small assets may choose a tighter bound than raylib's 64 MiB.
+pub const MAX_DECOMPRESSION_BYTES:u64 = 67108864
+pub fn compress_data(bytes:[u8]) -> Vec<u8> {
+    std.compress.deflate.deflate(bytes)
+}
+pub fn decompress_bounded(bytes:[u8],limit:u64) -> Option<Vec<u8>> {
+    let options = std.compress.deflate.Options { max_out:limit }
+    let .Ok(out) = try std.compress.deflate.inflate(bytes,options) else { return .None }
+    .Some(move out)
+}
+pub fn decompress_data(bytes:[u8]) -> Option<Vec<u8>> {
+    decompress_bounded(bytes,MAX_DECOMPRESSION_BYTES)
+}
+pub fn CompressData(data:[u8]) -> Vec<u8> { compress_data(data) }
+pub fn DecompressData(compData:[u8]) -> Option<Vec<u8>> { decompress_data(compData) }

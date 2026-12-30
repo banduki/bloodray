@@ -52,7 +52,7 @@ Explicit `ctx.draw` callbacks borrow the image under a lock. Do not reenter the 
 
 | Area | Implementation |
 | --- | --- |
-| Core services | [Data and checksums](src/data.blood), [paths](src/paths.blood), [file access](src/files.blood) |
+| Core services | [Data and checksums](src/data.blood), [random streams](src/random.blood), [DEFLATE](src/compression.blood), [paths](src/paths.blood), [file access](src/files.blood) |
 | Vectors, matrices and rotations | [Vectors](src/vectors.blood), [matrices](src/matrix.blood), [quaternions](src/rotation.blood) |
 | Cameras and picking | [2D](src/geometry.blood), [3D](src/camera.blood), [controllers](src/controllers.blood), [rays](src/ray.blood) |
 | CPU drawing | [Shapes](src/draw.blood), [triangles](src/triangles.blood), [splines](src/splines.blood) |
