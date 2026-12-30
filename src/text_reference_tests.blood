@@ -1,0 +1,187 @@
+namespace bloodray
+
+// Generated with tools/reference --text.
+test "raylib 6.2 TextToPascal" {
+    assert TextToPascal("a") == "A"
+    assert TextToPascal("HELLO_world") == "HELLOWorld"
+    assert TextToPascal("Hello World") == "Hello World"
+    assert TextToPascal("HTTPServer2ID") == "HTTPServer2ID"
+    assert TextToPascal("ice--cold_water") == "Ice--coldWater"
+    assert TextToPascal("  alpha  BETA  ") == "  alpha  BETA  "
+    assert TextToPascal("foo.bar/Baz") == "Foo.bar/Baz"
+    assert TextToPascal("-42px") == "-42px"
+    assert TextToPascal("+13") == "+13"
+    assert TextToPascal(" 12") == " 12"
+    assert TextToPascal("0012") == "0012"
+    assert TextToPascal("a1B") == "A1B"
+    assert TextToPascal("one_twoThree") == "OneTwoThree"
+    assert TextToPascal("雪🌲") == "雪🌲"
+}
+test "raylib 6.2 TextToCamel" {
+    assert TextToCamel("a") == "a"
+    assert TextToCamel("HELLO_world") == "hELLOWorld"
+    assert TextToCamel("Hello World") == "hello World"
+    assert TextToCamel("HTTPServer2ID") == "hTTPServer2ID"
+    assert TextToCamel("ice--cold_water") == "ice--coldWater"
+    assert TextToCamel("  alpha  BETA  ") == "  alpha  BETA  "
+    assert TextToCamel("foo.bar/Baz") == "foo.bar/Baz"
+    assert TextToCamel("-42px") == "-42px"
+    assert TextToCamel("+13") == "+13"
+    assert TextToCamel(" 12") == " 12"
+    assert TextToCamel("0012") == "0012"
+    assert TextToCamel("a1B") == "a1B"
+    assert TextToCamel("one_twoThree") == "oneTwoThree"
+    assert TextToCamel("雪🌲") == "雪🌲"
+}
+test "raylib 6.2 TextToSnake" {
+    assert TextToSnake("a") == "a"
+    assert TextToSnake("HELLO_world") == "hello_world"
+    assert TextToSnake("Hello World") == "hello_world"
+    assert TextToSnake("HTTPServer2ID") == "http_server2id"
+    assert TextToSnake("ice--cold_water") == "ice--cold_water"
+    assert TextToSnake("  alpha  BETA  ") == "alpha_beta_"
+    assert TextToSnake("foo.bar/Baz") == "foo.bar/baz"
+    assert TextToSnake("-42px") == "-42px"
+    assert TextToSnake("+13") == "+13"
+    assert TextToSnake(" 12") == "12"
+    assert TextToSnake("0012") == "0012"
+    assert TextToSnake("a1B") == "a1b"
+    assert TextToSnake("one_twoThree") == "one_two_three"
+    assert TextToSnake("雪🌲") == "雪🌲"
+}
+test "raylib 6.2 TextToUpper" {
+    assert TextToUpper("a") == "A"
+    assert TextToUpper("HELLO_world") == "HELLO_WORLD"
+    assert TextToUpper("Hello World") == "HELLO WORLD"
+    assert TextToUpper("HTTPServer2ID") == "HTTPSERVER2ID"
+    assert TextToUpper("ice--cold_water") == "ICE--COLD_WATER"
+    assert TextToUpper("  alpha  BETA  ") == "  ALPHA  BETA  "
+    assert TextToUpper("foo.bar/Baz") == "FOO.BAR/BAZ"
+    assert TextToUpper("-42px") == "-42PX"
+    assert TextToUpper("+13") == "+13"
+    assert TextToUpper(" 12") == " 12"
+    assert TextToUpper("0012") == "0012"
+    assert TextToUpper("a1B") == "A1B"
+    assert TextToUpper("one_twoThree") == "ONE_TWOTHREE"
+    assert TextToUpper("雪🌲") == "雪🌲"
+}
+test "raylib 6.2 TextToLower" {
+    assert TextToLower("a") == "a"
+    assert TextToLower("HELLO_world") == "hello_world"
+    assert TextToLower("Hello World") == "hello world"
+    assert TextToLower("HTTPServer2ID") == "httpserver2id"
+    assert TextToLower("ice--cold_water") == "ice--cold_water"
+    assert TextToLower("  alpha  BETA  ") == "  alpha  beta  "
+    assert TextToLower("foo.bar/Baz") == "foo.bar/baz"
+    assert TextToLower("-42px") == "-42px"
+    assert TextToLower("+13") == "+13"
+    assert TextToLower(" 12") == " 12"
+    assert TextToLower("0012") == "0012"
+    assert TextToLower("a1B") == "a1b"
+    assert TextToLower("one_twoThree") == "one_twothree"
+    assert TextToLower("雪🌲") == "雪🌲"
+}
+test "raylib 6.2 TextRemoveSpaces" {
+    assert TextRemoveSpaces("a") == "a"
+    assert TextRemoveSpaces("HELLO_world") == "HELLO_world"
+    assert TextRemoveSpaces("Hello World") == "HelloWorld"
+    assert TextRemoveSpaces("HTTPServer2ID") == "HTTPServer2ID"
+    assert TextRemoveSpaces("ice--cold_water") == "ice--cold_water"
+    assert TextRemoveSpaces("  alpha  BETA  ") == "alphaBETA"
+    assert TextRemoveSpaces("foo.bar/Baz") == "foo.bar/Baz"
+    assert TextRemoveSpaces("-42px") == "-42px"
+    assert TextRemoveSpaces("+13") == "+13"
+    assert TextRemoveSpaces(" 12") == "12"
+    assert TextRemoveSpaces("0012") == "0012"
+    assert TextRemoveSpaces("a1B") == "a1B"
+    assert TextRemoveSpaces("one_twoThree") == "one_twoThree"
+    assert TextRemoveSpaces("雪🌲") == "雪🌲"
+}
+test "raylib 6.2 GetCodepointCount" {
+    assert GetCodepointCount("a") == 1
+    assert GetCodepointCount("HELLO_world") == 11
+    assert GetCodepointCount("Hello World") == 11
+    assert GetCodepointCount("HTTPServer2ID") == 13
+    assert GetCodepointCount("ice--cold_water") == 15
+    assert GetCodepointCount("  alpha  BETA  ") == 15
+    assert GetCodepointCount("foo.bar/Baz") == 11
+    assert GetCodepointCount("-42px") == 5
+    assert GetCodepointCount("+13") == 3
+    assert GetCodepointCount(" 12") == 3
+    assert GetCodepointCount("0012") == 4
+    assert GetCodepointCount("a1B") == 3
+    assert GetCodepointCount("one_twoThree") == 12
+    assert GetCodepointCount("雪🌲") == 2
+}
+test "raylib 6.2 TextLength" {
+    assert TextLength("a") == 1
+    assert TextLength("HELLO_world") == 11
+    assert TextLength("Hello World") == 11
+    assert TextLength("HTTPServer2ID") == 13
+    assert TextLength("ice--cold_water") == 15
+    assert TextLength("  alpha  BETA  ") == 15
+    assert TextLength("foo.bar/Baz") == 11
+    assert TextLength("-42px") == 5
+    assert TextLength("+13") == 3
+    assert TextLength(" 12") == 3
+    assert TextLength("0012") == 4
+    assert TextLength("a1B") == 3
+    assert TextLength("one_twoThree") == 12
+    assert TextLength("雪🌲") == 7
+}
+test "raylib 6.2 TextToInteger" {
+    assert TextToInteger("a") == 0
+    assert TextToInteger("HELLO_world") == 0
+    assert TextToInteger("Hello World") == 0
+    assert TextToInteger("HTTPServer2ID") == 0
+    assert TextToInteger("ice--cold_water") == 0
+    assert TextToInteger("  alpha  BETA  ") == 0
+    assert TextToInteger("foo.bar/Baz") == 0
+    assert TextToInteger("-42px") == -42
+    assert TextToInteger("+13") == 13
+    assert TextToInteger(" 12") == 0
+    assert TextToInteger("0012") == 12
+    assert TextToInteger("a1B") == 0
+    assert TextToInteger("one_twoThree") == 0
+    assert TextToInteger("雪🌲") == 0
+}
+test "raylib 6.2 GetTextBetween" {
+    assert GetTextBetween("a[x]b[y]c","[","]") == "x"
+    assert GetTextBetween("no pair","[","]") == ""
+    assert GetTextBetween("[]","[","]") == ""
+    assert GetTextBetween("[foo","[","]") == ""
+    assert GetTextBetween("x]a[b]","[","]") == "b"
+}
+test "raylib 6.2 TextReplaceBetween" {
+    assert TextReplaceBetween("a[x]b[y]c","[","]","X") == "a[X]b[y]c"
+    assert TextReplaceBetween("no pair","[","]","X") == ""
+    assert TextReplaceBetween("[]","[","]","X") == "[X]"
+    assert TextReplaceBetween("[foo","[","]","X") == ""
+    assert TextReplaceBetween("x]a[b]","[","]","X") == "x]a[X]"
+}
+test "raylib 6.2 GetCodepoint" {
+    utf8_check(11,[65,0,0,0],65,1)
+    utf8_check(11,[194,162,0,0],162,2)
+    utf8_check(11,[233,155,170,0],38634,3)
+    utf8_check(11,[240,159,152,128],128512,4)
+    utf8_check(11,[192,128,0,0],63,1)
+    utf8_check(11,[128,0,0,0],63,1)
+    utf8_check(11,[226,40,161,0],63,2)
+    utf8_check(11,[237,160,128,0],63,2)
+    utf8_check(11,[244,144,128,128],63,2)
+    utf8_check(11,[240,159,0,0],63,3)
+    utf8_check(11,[255,0,0,0],63,1)
+}
+test "raylib 6.2 GetCodepointNext" {
+    utf8_check(12,[65,0,0,0],65,1)
+    utf8_check(12,[194,162,0,0],162,2)
+    utf8_check(12,[233,155,170,0],38634,3)
+    utf8_check(12,[240,159,152,128],128512,4)
+    utf8_check(12,[192,128,0,0],0,2)
+    utf8_check(12,[128,0,0,0],63,1)
+    utf8_check(12,[226,40,161,0],63,1)
+    utf8_check(12,[237,160,128,0],55296,3)
+    utf8_check(12,[244,144,128,128],1114112,4)
+    utf8_check(12,[240,159,0,0],63,1)
+    utf8_check(12,[255,0,0,0],63,1)
+}

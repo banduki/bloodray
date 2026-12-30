@@ -1,0 +1,146 @@
+namespace bloodray
+
+pub fn TextLength(s:str) -> u32 {
+    let bytes = std.bytes.of_str(s)
+    for i in 0..bytes.len() { if bytes[i] == 0 { return i.to_u32() } }
+    bytes.len().to_u32()
+}
+pub fn TextCopy(mut dst:str,src:str) -> i32 {
+    let n = TextLength(src).to_u64()
+    dst = src[0..n].clone()
+    n.to_i32()
+}
+pub fn TextIsEqual(a:str,b:str) -> bool { a == b }
+pub fn TextSubtext(s:str,pos:i32,length:i32) -> str {
+    if pos < 0 || length <= 0 { return "" }
+    let start = pos.to_u64()
+    let stop = std.num.min(s.len(),start+length.to_u64())
+    if start >= stop || !s.is_char_boundary(start) || !s.is_char_boundary(stop) { return "" }
+    s[start..stop].clone()
+}
+pub fn TextRemoveSpaces(s:str) -> str { std.text.replace(s," ","") }
+priv fn between_indices(s:str,a:str,b:str) -> Option<(u64,u64)> {
+    if a.len() == 0 || b.len() == 0 { return .None }
+    let .Ok(at) = try std.text.find(s,a) else { return .None }
+    let start = at+a.len()
+    let .Ok(stop) = try std.text.find_from(s,b,start) else { return .None }
+    .Some((start,stop))
+}
+pub fn GetTextBetween(s:str,a:str,b:str) -> str {
+    let .Some(pair) = between_indices(s,a,b) else { return "" }
+    s[pair.0..pair.1].clone()
+}
+pub fn TextReplace(s:str,search:str,replacement:str) -> str {
+    if search.len() == 0 { return s.clone() }
+    std.text.replace(s,search,replacement)
+}
+pub fn TextReplaceAlloc(s:str,search:str,replacement:str) -> str { TextReplace(s,search,replacement) }
+pub fn TextReplaceBetween(s:str,a:str,b:str,replacement:str) -> str {
+    let .Some(pair) = between_indices(s,a,b) else { return "" }
+    let result = s[0..pair.0].clone()
+    result.push(replacement)
+    result.push(s[pair.1..s.len()])
+    result
+}
+pub fn TextReplaceBetweenAlloc(s:str,a:str,b:str,replacement:str) -> str { TextReplaceBetween(s,a,b,replacement) }
+pub fn TextInsert(s:str,insert:str,position:i32) -> str {
+    if position < 0 || position.to_u64() > s.len() || !s.is_char_boundary(position.to_u64()) { return s.clone() }
+    let i = position.to_u64()
+    let out = s[0..i].clone()
+    out.push(insert)
+    out.push(s[i..s.len()])
+    out
+}
+pub fn TextInsertAlloc(s:str,insert:str,position:i32) -> str { TextInsert(s,insert,position) }
+pub fn TextAppend(mut s:str,append:str,mut position:i32) {
+    if position < 0 || position.to_u64() > s.len() || !s.is_char_boundary(position.to_u64()) { return }
+    s = s[0..position.to_u64()].clone()
+    s.push(append)
+    position = s.len().to_i32()
+}
+pub fn TextFindIndex(s:str,search:str) -> i32 {
+    let .Ok(i) = try std.text.find(s,search) else { return -1 }
+    i.to_i32()
+}
+pub fn TextJoin(parts:[str],count:i32,sep:str) -> str {
+    let out = ""
+    if count < 1 { return out }
+    for i in 0..std.num.min(parts.len(),count.to_u64()) {
+        if i != 0 { out.push(sep) }
+        out.push(parts[i])
+    }
+    out
+}
+pub fn TextSplit(s:str,delimiter:u8,mut count:i32) -> Vec<str> {
+    count = 0
+    if delimiter >= 128 { return [] }
+    let parts = s.split(std.text.from_scalar(delimiter.to_u32()))
+    count = parts.len().to_i32()
+    parts
+}
+pub fn LoadTextLines(s:str,mut count:i32) -> Vec<str> {
+    let lines = std.text.lines(s)
+    count = lines.len().to_i32()
+    lines
+}
+pub fn UnloadTextLines(move lines:Vec<str>,count:i32) {}
+pub fn TextToUpper(s:str) -> str { std.text.ascii_upper_str(s) }
+pub fn TextToLower(s:str) -> str { std.text.ascii_lower_str(s) }
+priv fn identifier_case(s:str,camel:bool) -> str {
+    let result:Vec<u8> = []
+    let capitalize = true
+    for b in std.bytes.of_str(s) {
+        if b == 95 { capitalize = true; continue }
+        if camel && result.is_empty() { result.push(std.text.ascii_lower(b)) }
+        else if capitalize { result.push(std.text.ascii_upper(b)) }
+        else { result.push(b) }
+        capitalize = false
+    }
+    std.bytes.to_str(result) ?? ""
+}
+pub fn TextToPascal(s:str) -> str { identifier_case(s,false) }
+pub fn TextToCamel(s:str) -> str { identifier_case(s,true) }
+pub fn TextToSnake(s:str) -> str {
+    let bytes = std.bytes.of_str(s)
+    let out:Vec<u8> = []
+    for i in 0..bytes.len() {
+        let b = bytes[i]
+        if b == 32 {
+            if !out.is_empty() && out[out.len()-1] != 95 { out.push(95) }
+            continue
+        }
+        if i > 0 && std.text.is_ascii_upper(b) {
+            let prev = bytes[i-1]
+            if std.text.is_ascii_lower(prev) || (std.text.is_ascii_upper(prev) && i+1 < bytes.len() && std.text.is_ascii_lower(bytes[i+1])) { out.push(95) }
+        }
+        out.push(std.text.ascii_lower(b))
+    }
+    std.bytes.to_str(out) ?? ""
+}
+pub fn TextToInteger(s:str) -> i32 {
+    let bytes = std.bytes.of_str(s)
+    let value = 0i64
+    for i in 0..bytes.len() {
+        let b = bytes[i]
+        if i == 0 && (b == 43 || b == 45) { continue }
+        if b < 48 || b > 57 { break }
+        value = std.num.min(2147483648i64,value*10+(b-48).to_i64())
+    }
+    if s.starts_with("-") { return (-value).to_i32() }
+    std.num.min(value,2147483647i64).to_i32()
+}
+pub fn TextToFloat(s:str) -> f32 {
+    let bytes = std.bytes.of_str(s)
+    let value = 0.0f64
+    let scale = 1.0f64
+    let dot = false
+    for i in 0..bytes.len() {
+        let b = bytes[i]
+        if i == 0 && (b == 43 || b == 45) { continue }
+        if b == 46 && !dot { dot = true; continue }
+        if b < 48 || b > 57 { break }
+        if dot { scale *= 0.1; value += (b-48).to_f64()*scale }
+        else { value = value*10.0+(b-48).to_f64() }
+    }
+    if s.starts_with("-") { -value.to_f32() } else { value.to_f32() }
+}

@@ -1,6 +1,6 @@
 # Progress against the twelve-phase plan
 
-Phase 3 now has native 2D and 3D Metal presentation. The [Metal report](metal.md) covers the renderer, validation and timing runs. Production coverage counts 727 shared names and 277 names with reference samples. Moving 68 OpenGL declarations to development tooling removed them from production coverage. Work on other production GPU backends remains deferred.
+Phase 3 now has native 2D and 3D Metal presentation. The [Metal report](metal.md) covers the renderer, validation and timing runs. Production coverage counts 766 shared names and 293 names with reference samples. Moving 68 OpenGL declarations to development tooling removed them from production coverage. Work on other production GPU backends remains deferred.
 
 | Phase | Evidence so far | Work still open |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ Phase 3 now has native 2D and 3D Metal presentation. The [Metal report](metal.md
 | 4. Math and core | **Exit checks passed on macOS ARM64.** All 146 raymath and 12 rcamera names have native fixtures. Both raylib.h camera controllers have separate comparisons. The [core checks](../CONTRIBUTING.md#phase-4-exit-checks) cover transforms, degenerate inputs, clock pacing, seeded draws, files, paths, invalid data, checksums, allocation and callback order. | Cross-platform qualification and exhaustive parity remain open. |
 | 5. Input and windows | **Exit checks passed on available macOS ARM64 hardware.** [Window and input report](input.md) covers AppKit and Metal lifecycle checks, Retina sizing, clipboard, drops, controller polling, gestures and frame-by-frame replay. | One display and no physical gamepad were present. Multi-display transitions, physical controller hot-plug and live touch gestures remain untested. See the report for compatibility limits. |
 | 6. Graphics | **Exit checks passed on macOS ARM64.** The [Phase 6 report](graphics.md) accounts for all 163 rlgl names and the comparisons for graphics state, shader failure, resource reuse, unsupported capabilities and enhancement switching. | See [qualification limits](graphics.md#qualification-limits) for sampler, shader, framebuffer and hardware coverage. |
-| 7. 2D | All 75 shape names, 107 of 125 texture names. Textured shapes, sprites, patches, cubemap import and nested render targets. | Noise generation, filter comparisons, codecs, mip sampling, all 59 text names and more reference comparisons. |
+| 7. 2D | All 75 shape names, 111 of 125 texture names, 35 of 59 text names. Textured shapes, sprites, patches, cubemap import and nested render targets. | Perlin and filter comparisons, codecs, mip sampling, fonts, text drawing and more reference comparisons. |
 | 8. 3D | Projection, picking, collision, clipping, software depth testing and basic 3D primitives. | Mesh rendering, materials, model import and animation. |
 | 9. Audio | Silent AudioToolbox output callback verified. | Public audio API, codecs, mixing and streaming. |
 | 10. macOS qualification | Pending. | All 940 functions need evidence against the target profile. |

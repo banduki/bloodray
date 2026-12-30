@@ -1,0 +1,57 @@
+namespace reference
+
+extern service TextRef {
+    fn pascal(s:std.ffi.CStr) -> std.ffi.Ptr<u8> = "TextToPascal"
+    fn camel(s:std.ffi.CStr) -> std.ffi.Ptr<u8> = "TextToCamel"
+    fn snake(s:std.ffi.CStr) -> std.ffi.Ptr<u8> = "TextToSnake"
+    fn upper(s:std.ffi.CStr) -> std.ffi.Ptr<u8> = "TextToUpper"
+    fn lower(s:std.ffi.CStr) -> std.ffi.Ptr<u8> = "TextToLower"
+    fn compact(s:std.ffi.CStr) -> std.ffi.Ptr<u8> = "TextRemoveSpaces"
+    fn count(s:std.ffi.CStr) -> i32 = "GetCodepointCount"
+    fn length(s:std.ffi.CStr) -> u32 = "TextLength"
+    fn integer(s:std.ffi.CStr) -> i32 = "TextToInteger"
+    fn between(s:std.ffi.CStr,a:std.ffi.CStr,b:std.ffi.CStr) -> Option<std.ffi.Ptr<u8>> = "GetTextBetween"
+    fn replace(s:std.ffi.CStr,a:std.ffi.CStr,b:std.ffi.CStr,r:std.ffi.CStr) -> Option<std.ffi.Ptr<u8>> = "TextReplaceBetween"
+    fn next(@ptr bytes:[u8],mut size:i32) -> i32 = "GetCodepointNext"
+    fn first(@ptr bytes:[u8],mut size:i32) -> i32 = "GetCodepoint"
+}
+priv fn capture_text() needs { std.Unsafe,std.mem.Arena,TextRef,std.sys.Stdio } fails { std.Malformed,std.sys.IoError } {
+    emit("namespace bloodray\n\n// Generated with tools/reference --text.\n")?
+    let names = ["TextToPascal","TextToCamel","TextToSnake","TextToUpper","TextToLower","TextRemoveSpaces","GetCodepointCount","TextLength","TextToInteger","GetTextBetween","TextReplaceBetween","GetCodepoint","GetCodepointNext"]
+    for i in 0..names.len() {
+        let name = names[i]
+        emit("test \"raylib 6.2 ${name}\" {\n")?
+        if i >= 11 {
+            for bytes in [[65u8,0,0,0,0],[194,162,0,0,0],[233,155,170,0,0],[240,159,152,128,0],[192,128,0,0,0],[128,0,0,0,0],[226,40,161,0,0],[237,160,128,0,0],[244,144,128,128,0],[240,159,0,0,0],[255,0,0,0,0]] {
+                let size = 0i32
+                let v = if i == 11 { TextRef.first(bytes,mut size) } else { TextRef.next(bytes,mut size) }
+                let a = bytes[0]
+                let b = bytes[1]
+                let c = bytes[2]
+                let d = bytes[3]
+                emit("    utf8_check(${i},[${a},${b},${c},${d}],${v},${size})\n")?
+            }
+        } else if i >= 9 {
+            for text in ["a[x]b[y]c","no pair","[]","[foo","x]a[b]"] {
+                let c = std.ffi.CStr.from_str(text)?
+                let p = if i == 9 { TextRef.between(c,c"[",c"]") } else { TextRef.replace(c,c"[",c"]",c"X") }
+                let value = if p is .Some(ptr) { quoted(copy_path(ptr)?) } else { "\"\"" }
+                let args = if i == 9 { "\"[\",\"]\"" } else { "\"[\",\"]\",\"X\"" }
+                emit("    assert ${name}(\"${text}\",${args}) == ${value}\n")?
+            }
+        } else {
+            for text in ["a","HELLO_world","Hello World","HTTPServer2ID","ice--cold_water","  alpha  BETA  ","foo.bar/Baz","-42px","+13"," 12","0012","a1B","one_twoThree","雪🌲"] {
+                let c = std.ffi.CStr.from_str(text)?
+                if i < 6 {
+                    let ptr = if i == 0 { TextRef.pascal(c) } else if i == 1 { TextRef.camel(c) } else if i == 2 { TextRef.snake(c) } else if i == 3 { TextRef.upper(c) } else if i == 4 { TextRef.lower(c) } else { TextRef.compact(c) }
+                    let v = quoted(copy_path(ptr)?)
+                    emit("    assert ${name}(\"${text}\") == ${v}\n")?
+                } else {
+                    let v = if i == 6 { TextRef.count(c) } else if i == 7 { TextRef.length(c).to_i32() } else { TextRef.integer(c) }
+                    emit("    assert ${name}(\"${text}\") == ${v}\n")?
+                }
+            }
+        }
+        emit("}\n")?
+    }
+}

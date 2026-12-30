@@ -1,0 +1,18 @@
+namespace bloodray
+
+priv fn noise_check(img:Image,expected:[u8]) {
+    assert img.data.len() == expected.len()
+    for i in 0..expected.len() { assert img.data[i] == grayscale(expected[i]) }
+}
+test "Perlin offsets align tiles and negative coordinates" {
+    let a = GenImagePerlinNoise(16,16,-2,-1,3.0)
+    let b = GenImagePerlinNoise(16,16,-1,-1,3.0)
+    let different = false
+    for y in 0i32..16 {
+        for x in 0i32..15 {
+            assert a.get_pixel(x+1,y) == b.get_pixel(x,y)
+            if b.get_pixel(x,y) != a.get_pixel(x,y) { different = true }
+        }
+    }
+    assert different
+}

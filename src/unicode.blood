@@ -1,0 +1,75 @@
+namespace bloodray
+
+// Byte spans allow malformed input without ever constructing an invalid str.
+// The legacy decoder reports the offending byte as part of the error. The
+// fast decoder checks only the continuation pattern and advances one on error.
+fn decode_utf8(bytes:[u8],at:u64,strict:bool,mut size:i32) -> i32 {
+    size = 0
+    if at >= bytes.len() { return 63 }
+    let first = bytes[at]
+    size = 1
+    if first < 128 { return first.to_i32() }
+    if first < 192 || first >= 248 || (strict && (first < 194 || first > 244)) { return 63 }
+    let n = if first < 224 { 2u64 } else if first < 240 { 3u64 } else { 4u64 }
+    let code = (first & (127u8 >> n.to_u8())).to_i32()
+    for j in 1u64..n {
+        if at+j >= bytes.len() { return 63 }
+        let b = bytes[at+j]
+        if strict { size = j.to_i32()+1 }
+        if b < 128 || b >= 192 { return 63 }
+        if strict && j == 1 && ((first == 224 && b < 160) || (first == 237 && b >= 160) ||
+            (first == 240 && b < 144) || (first == 244 && b >= 144)) { return 63 }
+        code = (code << 6) | (b & 63).to_i32()
+    }
+    size = n.to_i32()
+    code
+}
+pub fn GetCodepoint(bytes:[u8],mut size:i32) -> i32 { decode_utf8(bytes,0,true,mut size) }
+pub fn GetCodepointNext(bytes:[u8],mut size:i32) -> i32 { decode_utf8(bytes,0,false,mut size) }
+pub fn GetCodepointPrevious(prefix:[u8],mut size:i32) -> i32 {
+    size = 0
+    if prefix.is_empty() { return 63 }
+    let i = prefix.len()-1
+    while i > 0 && prefix.len()-i < 4 && (prefix[i]&192) == 128 { i -= 1 }
+    let value = decode_utf8(prefix,i,false,mut size)
+    if i+size.to_u64() != prefix.len() { size = 1; return 63 }
+    value
+}
+fn safe_scalar(value:i32) -> u32 {
+    if value < 0 || value > 1114111 || (value >= 55296 && value <= 57343) { return 63 }
+    value.to_u32()
+}
+pub fn CodepointToUTF8(value:i32,mut size:i32) -> str {
+    let out = std.text.from_scalar(safe_scalar(value))
+    size = out.len().to_i32()
+    out
+}
+pub fn LoadUTF8(values:[i32],length:i32) -> str {
+    let out = ""
+    if length <= 0 { return out }
+    for i in 0..std.num.min(values.len(),length.to_u64()) { out.push_scalar(safe_scalar(values[i])) }
+    out
+}
+pub fn UnloadUTF8(move text:str) {}
+pub fn GetCodepointCount(text:str) -> i32 {
+    let count = 0i32
+    for b in std.bytes.of_str(text) {
+        if b == 0 { break }
+        if (b & 192) != 128 { count += 1 }
+    }
+    count
+}
+pub fn LoadCodepoints(text:str,mut count:i32) -> Vec<i32> {
+    let bytes = std.bytes.of_str(text)
+    let out:Vec<i32> = []
+    let i = 0u64
+    while i < bytes.len() && bytes[i] != 0 {
+        let n = 0i32
+        let value = decode_utf8(bytes,i,true,mut n)
+        out.push(value)
+        i += n.to_u64()
+    }
+    count = out.len().to_i32()
+    out
+}
+pub fn UnloadCodepoints(move data:Vec<i32>) {}

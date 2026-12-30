@@ -1,0 +1,24 @@
+namespace bloodray
+
+// Generated with tools/reference --noise.
+test "raylib 6.2 GenImageWhiteNoise" {
+    provide { RandomScope(42) } {
+        let img = GenImageWhiteNoise(6,6,0.42)
+        assert img.format == 7
+        noise_check(img,[255,255,255,255,255,255,0,0,0,0,255,0,0,255,255,0,0,255,0,255,255,0,255,0,255,0,0,255,0,255,255,0,0,0,255,255,])
+    }
+}
+test "raylib 6.2 GenImageCellular" {
+    provide { RandomScope(42) } {
+        let img = GenImageCellular(6,6,3)
+        assert img.format == 7
+        noise_check(img,[0,85,170,190,170,190,85,120,170,120,85,120,170,120,85,85,0,85,170,85,0,85,85,0,190,120,85,120,120,85,241,190,170,190,190,170,])
+    }
+}
+test "raylib 6.2 GenImageText" {
+    provide { RandomScope(42) } {
+        let img = GenImageText(6,6,"Hello!")
+        assert img.format == 1
+        noise_check(img,[72,101,108,108,111,33,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,])
+    }
+}

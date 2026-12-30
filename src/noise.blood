@@ -1,0 +1,90 @@
+namespace bloodray
+
+pub fn GenImageText(w:i32,h:i32,text:str) -> Image {
+    if !valid_extent(w,h) { return empty_image() }
+    let img = GenImageColor(w,h,BLACK)
+    img.format = 1
+    let bytes = std.bytes.of_str(text)
+    for i in 0..std.num.min(img.data.len(),bytes.len()) {
+        if bytes[i] == 0 { break }
+        img.data[i] = grayscale(bytes[i])
+    }
+    img
+}
+pub fn GenImageWhiteNoise(w:i32,h:i32,factor:f32) -> Image needs { RandomSource } {
+    if !valid_extent(w,h) || !factor.is_finite() { return empty_image() }
+    let img = GenImageColor(w,h,BLACK)
+    let amount = (Clamp(factor,0.0,1.0)*100.0).to_i32()
+    for i in 0..img.data.len() {
+        if GetRandomValue(0,99) < amount { img.data[i] = WHITE }
+    }
+    img
+}
+pub fn GenImageCellular(w:i32,h:i32,tile:i32) -> Image needs { RandomSource } {
+    if !valid_extent(w,h) || tile <= 0 { return empty_image() }
+    let cols = (w-1)/tile+1
+    let rows = (h-1)/tile+1
+    let seeds = Vec.with_capacity<Vector2>((cols*rows).to_u64())
+    for j in 0i32..rows {
+        for i in 0i32..cols {
+            let y = j*tile+GetRandomValue(0,std.num.min(tile,h-j*tile)-1)
+            let x = i*tile+GetRandomValue(0,std.num.min(tile,w-i*tile)-1)
+            seeds.push(point(x,y))
+        }
+    }
+    let img = GenImageColor(w,h,BLACK)
+    for y in 0i32..h {
+        for x in 0i32..w {
+            let best = tile.to_f32()*tile.to_f32()
+            for j in std.num.max(0i32,y/tile-1)..std.num.min(rows,y/tile+2) {
+                for i in std.num.max(0i32,x/tile-1)..std.num.min(cols,x/tile+2) {
+                    best = std.num.min(best,Vector2DistanceSqr(seeds[(j*cols+i).to_u64()],point(x,y)))
+                }
+            }
+            img.set_pixel(x,y,grayscale(byte(best.sqrt()*256.0/tile.to_f32())))
+        }
+    }
+    img
+}
+
+priv fn smooth_noise(t:f32) -> f32 { t*t*t*(t*(t*6.0-15.0)+10.0) }
+@overflow(wrap)
+priv fn lattice(ix:i32,iy:i32,x:f32,y:f32) -> f32 {
+    let h = ix.to_u32()*0x9e3779b1u32+iy.to_u32()*0x85ebca77u32
+    h = (h^(h>>16))*0x7feb352du32
+    h = h^(h>>15)
+    let a = if h&1 == 0 { x } else { -x }
+    let b = if h&2 == 0 { y } else { -y }
+    if h&4 == 0 { (a+b)*0.70710678 } else if h&8 == 0 { a } else { b }
+}
+priv fn gradient_noise(x:f32,y:f32) -> f32 {
+    let i = x.floor().to_i32()
+    let j = y.floor().to_i32()
+    let a = x-i.to_f32()
+    let b = y-j.to_f32()
+    let t = smooth_noise(a)
+    let top = Lerp(lattice(i,j,a,b),lattice(i+1,j,a-1.0,b),t)
+    let bottom = Lerp(lattice(i,j+1,a,b-1.0),lattice(i+1,j+1,a-1.0,b-1.0),t)
+    Lerp(top,bottom,smooth_noise(b))
+}
+pub fn GenImagePerlinNoise(w:i32,h:i32,offsetX:i32,offsetY:i32,scale:f32) -> Image {
+    if !valid_extent(w,h) || !scale.is_finite() { return empty_image() }
+    let img = GenImageColor(w,h,BLACK)
+    for y in 0i32..h {
+        for x in 0i32..w {
+            let u = (x.to_f32()+offsetX.to_f32())/w.to_f32()*scale
+            let v = (y.to_f32()+offsetY.to_f32())/h.to_f32()*scale
+            if u.abs() > 60000000.0 || v.abs() > 60000000.0 { return empty_image() }
+            let value = 0.0f32
+            let amplitude = 1.0f32
+            for k in 0..6 {
+                value += amplitude*gradient_noise(u,v)
+                amplitude *= 0.5
+                u *= 2.0
+                v *= 2.0
+            }
+            img.set_pixel(x,y,grayscale(byte((value+1.0)*127.5)))
+        }
+    }
+    img
+}

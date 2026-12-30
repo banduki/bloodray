@@ -1,0 +1,26 @@
+namespace reference
+
+extern service NoiseRef {
+    fn white(w:i32,h:i32,f:f32) -> Image = "GenImageWhiteNoise"
+    fn cellular(w:i32,h:i32,size:i32) -> Image = "GenImageCellular"
+    fn text(w:i32,h:i32,message:std.ffi.CStr) -> Image = "GenImageText"
+}
+priv fn capture_noise() needs { NoiseRef,RandomRef,Raster,std.sys.Stdio } fails { std.sys.IoError } {
+    emit("namespace bloodray\n\n// Generated with tools/reference --noise.\n")?
+    for i in 0..3 {
+        RandomRef.seed(42)
+        let name = if i == 0 { "GenImageWhiteNoise" } else if i == 1 { "GenImageCellular" } else { "GenImageText" }
+        let param = if i == 0 { "0.42" } else if i == 1 { "3" } else { "\"Hello!\"" }
+        let img = if i == 0 { NoiseRef.white(6,6,0.42) } else if i == 1 { NoiseRef.cellular(6,6,3) } else { NoiseRef.text(6,6,c"Hello!") }
+        let format = img.format
+        emit("test \"raylib 6.2 ${name}\" {\n    provide { RandomScope(42) } {\n        let img = ${name}(6,6,${param})\n        assert img.format == ${format}\n        noise_check(img,[")?
+        for y in 0i32..6 {
+            for x in 0i32..6 {
+                let v = Raster.sample(img,x,y).r
+                emit("${v},")?
+            }
+        }
+        emit("])\n    }\n}\n")?
+        Raster.unload(img)
+    }
+}

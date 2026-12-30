@@ -1,0 +1,61 @@
+namespace bloodray
+
+// A typed slice replaces unsafe variadic argument reads.
+pub enum TextArg { Integer { value:i64 },Unsigned { value:u64 },Float { value:f64 },String { value:str } }
+
+priv fn format_arg(arg:TextArg,spec:u8,precision:i32) -> str {
+    let digits = if precision < 0 { 6u64 } else { std.num.min(18u64,precision.to_u64()) }
+    match arg {
+        .String { value } => if precision < 0 { value.clone() } else { TextSubtext(value,0,precision) },
+        .Integer { value } => if spec == 99 && value >= 0 && value < 1114112 { std.text.from_scalar(safe_scalar(value.to_i32())) } else { "${value}" },
+        .Unsigned { value } => if spec == 120 { TextToLower(std.text.fmt_hex_u64(value,1)) }
+            else if spec == 88 { TextToUpper(std.text.fmt_hex_u64(value,1)) } else { "${value}" },
+        .Float { value } => if spec == 101 || spec == 69 { std.text.fmt_f64_sci(value,digits) }
+            else { std.text.fmt_f64_fixed_ties_even(value,digits) }
+    }
+}
+priv fn decimal_field(bytes:[u8],mut i:u64) -> i32 {
+    let n = 0i32
+    while i < bytes.len() && std.text.is_ascii_digit(bytes[i]) {
+        n = std.num.min(4096i32,n*10+(bytes[i]-48).to_i32())
+        i += 1
+    }
+    n
+}
+pub fn TextFormat(fmt:str,args:[TextArg]) -> str {
+    let bytes = std.bytes.of_str(fmt)
+    let out = ""
+    let i = 0u64
+    let j = 0u64
+    while i < bytes.len() {
+        let start = i
+        while i < bytes.len() && bytes[i] != 37 { i += 1 }
+        out.push(fmt[start..i])
+        if i == bytes.len() { break }
+        let mark = i
+        i += 1
+        if i < bytes.len() && bytes[i] == 37 { out.push("%"); i += 1; continue }
+        let left = i < bytes.len() && bytes[i] == 45
+        if left { i += 1 }
+        let zero = i < bytes.len() && bytes[i] == 48
+        let width = decimal_field(bytes,mut i)
+        let precision = -1i32
+        if i < bytes.len() && bytes[i] == 46 { i += 1; precision = decimal_field(bytes,mut i) }
+        while i < bytes.len() && (bytes[i] == 108 || bytes[i] == 104 || bytes[i] == 122) { i += 1 }
+        if i >= bytes.len() || bytes[i] >= 128 || j >= args.len() { out.push(fmt[mark..fmt.len()]); break }
+        let value = format_arg(args[j],bytes[i],precision)
+        i += 1
+        j += 1
+        let pad = if width.to_u64() > value.len() { width.to_u64()-value.len() } else { 0u64 }
+        if left { out.push(value); out.push(std.text.repeat(" ",pad)) }
+        else if zero && value.starts_with("-") {
+            out.push("-")
+            out.push(std.text.repeat("0",pad))
+            out.push(value[1..value.len()])
+        } else {
+            out.push(std.text.repeat(if zero { "0" } else { " " },pad))
+            out.push(value)
+        }
+    }
+    out
+}

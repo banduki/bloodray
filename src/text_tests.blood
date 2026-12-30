@@ -1,0 +1,47 @@
+namespace bloodray
+
+priv fn utf8_check(mode:i32,bytes:[u8],expected:i32,length:i32) {
+    let n = 0i32
+    let value = if mode == 11 { GetCodepoint(bytes,mut n) } else { GetCodepointNext(bytes,mut n) }
+    assert value == expected && n == length
+}
+test "Unicode byte offsets, truncated input and owned conversions" {
+    let n = 0i32
+    let values = LoadCodepoints("A¢雪😀",mut n)
+    assert n == 4 && values[3] == 128512
+    let s = LoadUTF8(values,n)
+    assert s == "A¢雪😀"
+    assert GetCodepointPrevious(std.bytes.of_str(s),mut n) == 128512 && n == 4
+    assert CodepointToUTF8(38634,mut n) == "雪" && n == 3
+    assert CodepointToUTF8(55296,mut n) == "?" && n == 1
+    assert GetCodepoint([240,159],mut n) == 63 && n == 2
+    assert GetCodepointNext([],mut n) == 63 && n == 0
+    UnloadCodepoints(move values)
+    UnloadUTF8(move s)
+}
+
+test "owned string helpers preserve UTF-8 boundaries and byte positions" {
+    let s = ""
+    assert TextCopy(mut s,"a雪b") == 5
+    assert TextIsEqual(TextSubtext(s,1,3),"雪")
+    assert TextSubtext(s,1,1) == ""
+    let pos = TextFindIndex(s,"b")
+    assert pos == 4
+    TextAppend(mut s,"!",mut pos)
+    assert s == "a雪!" && pos == 5
+    assert TextInsertAlloc(s,"+",1) == "a+雪!"
+    assert TextInsert(s,"+",2) == s
+    assert TextReplaceAlloc("aba","a","雪") == "雪b雪"
+    assert TextReplaceBetweenAlloc("x[old]","[","]","ok") == "x[ok]"
+    assert TextToFloat("-3.125x") == -3.125
+    let count = 0i32
+    let parts = TextSplit("a,b,c",44,mut count)
+    assert count == 3 && TextJoin(parts,count,"-") == "a-b-c"
+    let lines = LoadTextLines("a\nb",mut count)
+    assert count == 2 && lines[1] == "b"
+    UnloadTextLines(move lines,count)
+}
+test "typed formatting with width, signs, precision and escapes" {
+    let args:Vec<TextArg> = [.String { value:"score" },.Integer { value:-2 },.Float { value:1.25 },.Unsigned { value:31 }]
+    assert TextFormat("%-6s%04d %.2f %% %X",args) == "score -002 1.25 % 1F"
+}
