@@ -111,7 +111,18 @@ priv fn open_session(g:Gpu,w: i32, h: i32, title: str) -> Session needs { AppKit
     Session { clock:bloodray.FrameClock.start(),input: bloodray.Input.new(), win, surface: v, metal_layer:layer_obj, app, width: w, height: h }
 }
 
-priv fn poll_session(mut s: Session) needs { AppKit,Metal } {
+priv fn stick_axes(stick:Obj) -> bloodray.Vector2 needs { Device } {
+    bloodray.Vector2 { x:Device.axis_value(Device.horizontal(stick)),y:-Device.axis_value(Device.vertical(stick)) }
+}
+priv fn camera_sticks() -> Option<bloodray.CameraSticks> needs { Device,Metal } {
+    let pads = Device.controllers(Device.controller_class())
+    if Device.count(pads) == 0 { return .None }
+    let .Some(profile) = Device.extended(Metal.at(pads,0)) else { return .None }
+    .Some(bloodray.CameraSticks {
+        left:stick_axes(Device.left_stick(profile)),right:stick_axes(Device.right_stick(profile))
+    })
+}
+priv fn poll_session(mut s: Session) needs { AppKit,Metal,Device } {
     let pool = AppKit.create(AppKit.pool_class())
     defer AppKit.drain(pool)
     s.input.next_frame()
@@ -144,6 +155,7 @@ priv fn poll_session(mut s: Session) needs { AppKit,Metal } {
     }
     let focused = AppKit.focused(s.win)
     if s.focused && !focused { s.input.release_all() }
+    s.input.camera_sticks = if focused { camera_sticks() } else { .None }
     s.focused = focused
     AppKit.update(s.app)
     if !AppKit.visible(s.win) && !AppKit.minimized(s.win) { s.closing = true }
@@ -320,8 +332,10 @@ pub fn main() -> u8 fails { std.sys.IoError,std.NotFound } {
             if args.contains("--compare-native") { return compare_native()? }
             if args.contains("--recording") { recording()?; return 0 }
             if args.contains("--audio-probe") { return audio_probe() }
+            if args.contains("--timing") { check_clock()?; return 0 }
             let pool = AppKit.create(AppKit.pool_class())
             defer AppKit.drain(pool)
+            if args.contains("--paths") { provide { FoundationPaths } { check_paths() }; return 0 }
             let selected:Option<Obj> = if args.contains("--test-no-device") { .None } else { Device.default_gpu() }
             let .Some(device) = selected else {
                 std.sys.Stdio.write_out("bloodray requires a Metal device on macOS.\n")?

@@ -6,6 +6,7 @@ pub struct FrameClock {
     priv last:u64
     priv interval:u64 = 0
     priv duration:u64 = 0
+    priv late:u64 = 0
     priv samples:[u64;30] = [0;30]
     priv sample_time:u64 = 0
     priv count:u64 = 0
@@ -17,7 +18,9 @@ pub fn FrameClock.start() -> FrameClock needs { std.sys.Clock } {
     FrameClock { origin:now,last:now,sample_time:now }
 }
 pub fn FrameClock.limit(mut clock:FrameClock,fps:i32) {
-    clock.interval = if fps <= 0 { 0 } else { 1000000000u64/fps.to_u64() }
+    let interval = if fps <= 0 { 0 } else { 1000000000u64/fps.to_u64() }
+    if clock.interval != interval { clock.late = 0 }
+    clock.interval = interval
 }
 pub fn FrameClock.elapsed(clock:FrameClock) -> f64 needs { std.sys.Clock } {
     (std.sys.Clock.now()-clock.origin).to_f64()/1000000000.0
@@ -29,12 +32,23 @@ pub fn FrameClock.fps(clock:FrameClock) -> i32 {
 }
 pub fn FrameClock.finish(mut clock:FrameClock) needs { std.sys.Clock } {
     let now = std.sys.Clock.now()
-    let spent = now-clock.last
-    if spent < clock.interval {
-        std.sys.Clock.sleep(std.time.Duration { ns:(clock.interval-spent).to_i64() })
+    // Carry a small scheduling delay into the next budget. A missed
+    // deadline of a whole interval or more starts a fresh timeline.
+    let budget = clock.interval-clock.late
+    // macOS may coalesce a long sleep with later timers. Split the
+    // remaining budget into successively shorter sleeps, with no busy wait.
+    // The last sleep also consumes any remainder on a virtual clock.
+    for pass in 0..5 {
+        let spent = now-clock.last
+        if spent >= budget { break }
+        let rest = budget-spent
+        let delay = if pass == 4 || rest <= 100000 { rest } else { rest-rest/4 }
+        std.sys.Clock.sleep(std.time.Duration { ns:delay.to_i64() })
         now = std.sys.Clock.now()
     }
     clock.duration = now-clock.last
+    let excess = if clock.duration > budget { clock.duration-budget } else { 0 }
+    clock.late = if excess < clock.interval { std.num.min(excess,clock.interval/4) } else { 0 }
     clock.last = now
     if clock.duration > 0 && (clock.count == 0 || now-clock.sample_time >= 16666667) {
         clock.sample_time = now
@@ -75,5 +89,27 @@ test "frame timing sleeps only for the remaining budget and isolates windows" {
         b.limit(100)
         for i in 0..80 { b.finish() }
         assert b.fps() == 100 && a.fps() == 33
+    }
+}
+
+test "small frame overruns are recovered without bursts after stalls" {
+    provide { std.sys.Clock.Test } {
+        let clock = FrameClock.start()
+        clock.limit(50)
+        WaitTime(0.023)
+        clock.finish()
+        assert clock.delta() == 0.023
+        clock.limit(50)
+        clock.finish()
+        assert clock.delta() == 0.017 && clock.elapsed() == 0.04
+        WaitTime(0.1)
+        clock.finish()
+        clock.finish()
+        assert clock.delta() == 0.02
+        WaitTime(0.024)
+        clock.finish()
+        clock.limit(100)
+        clock.finish()
+        assert clock.delta() == 0.01
     }
 }

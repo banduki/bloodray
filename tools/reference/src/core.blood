@@ -1,0 +1,104 @@
+namespace reference
+
+extern service CoreRef {
+    fn working() -> std.ffi.Ptr<u8> = "GetWorkingDirectory"
+    fn application() -> std.ffi.Ptr<u8> = "GetApplicationDirectory"
+    fn change(path:std.ffi.CStr) -> bool = "ChangeDirectory"
+    fn export_data(@ptr bytes:[u8],n:i32,path:std.ffi.CStr) -> bool = "ExportDataAsCode"
+    fn axis(pad:i32,index:i32) -> f32 = "GetGamepadAxisMovement"
+    fn connected(pad:i32) -> bool = "IsGamepadAvailable"
+    fn target(fps:i32) = "SetTargetFPS"
+    fn begin() = "BeginDrawing"
+    fn end() = "EndDrawing"
+    fn fps() -> i32 = "GetFPS"
+    fn now() -> f64 = "GetTime"
+    fn wait(seconds:f64) = "WaitTime"
+}
+
+priv fn timing_capture() needs { ControlRef,CoreRef,NativeBench,std.sys.Stdio } fails { std.sys.IoError } {
+    ControlRef.quiet(7)
+    NativeBench.flags(128)
+    NativeBench.open(64,64,c"bloodray clock comparison")
+    assert NativeBench.ready()
+    defer NativeBench.close()
+    CoreRef.target(60)
+    let start = CoreRef.now()
+    CoreRef.wait(0.005)
+    let wait = CoreRef.now()-start
+    assert wait >= 0.004
+    for i in 0..45 {
+        CoreRef.begin()
+        CoreRef.end()
+        let _fps = CoreRef.fps()
+    }
+    let before = CoreRef.now()
+    let sum:f64 = 0.0
+    for i in 0..30 {
+        CoreRef.begin()
+        CoreRef.end()
+        sum += ControlRef.duration().to_f64()
+        let _fps = CoreRef.fps()
+    }
+    let elapsed = CoreRef.now()-before
+    let fps = CoreRef.fps()
+    emit("raylib 60 Hz, 30 frames: elapsed=${elapsed} sum=${sum} fps=${fps} wait=${wait}\n")?
+    assert (sum-elapsed).abs() < 0.005 && elapsed >= 0.49 && elapsed < 0.54
+    assert fps >= 55 && fps <= 62
+}
+
+priv fn edge_capture() needs { ControlRef,CoreRef,Ref,Spatial,std.sys.Stdio } fails { std.sys.IoError } {
+    ControlRef.quiet(7)
+    emit("namespace bloodray\n\n// Generated with tools/reference --edges.\n")?
+    emit("test \"zero length vectors and quaternions match raylib\" {\n    let v = Vector3Normalize(Vector3Zero())\n    let q = QuaternionNormalize(Vector4Zero())\n")?
+    verify_Vector3("v",Ref.op_Vector3Normalize(Vector3 { x:0.0,y:0.0,z:0.0 }))?
+    verify_Vector4("q",Spatial.op_QuaternionNormalize(Vector4 { x:0.0,y:0.0,z:0.0,w:0.0 }))?
+    emit("}\n\ntest \"singular matrix and noncommuting transforms match raylib\" {\n")?
+    let singular = Spatial.op_MatrixInvert(Spatial.op_MatrixScale(1.0,0.0,2.0))
+    assert !singular.m0.is_finite() && !singular.m5.is_finite()
+    emit("    let inv = MatrixInvert(MatrixScale(1.0,0.0,2.0))\n    assert !inv.m0.is_finite() && !inv.m5.is_finite()\n")?
+    let s = Spatial.op_MatrixScale(-2.0,3.0,0.5)
+    let t = Spatial.op_MatrixTranslate(5.0,-4.0,9.0)
+    let v = Vector3 { x:2.0,y:3.0,z:-1.0 }
+    emit("    let s = MatrixScale(-2.0,3.0,0.5)\n    let t = MatrixTranslate(5.0,-4.0,9.0)\n    let v = Vector3 { x:2.0,y:3.0,z:-1.0 }\n    let a = Vector3Transform(v,MatrixMultiply(s,t))\n    let b = Vector3Transform(v,MatrixMultiply(t,s))\n")?
+    verify_Vector3("a",Spatial.op_Vector3Transform(v,Spatial.op_MatrixMultiply(s,t)))?
+    verify_Vector3("b",Spatial.op_Vector3Transform(v,Spatial.op_MatrixMultiply(t,s)))?
+    emit("}\n")?
+    ControlRef.play(Event { kind:9,x:0,y:0 })
+    ControlRef.play(Event { kind:13,x:0,y:2,z:24576 })
+    ControlRef.play(Event { kind:13,x:0,y:3,z:-16384 })
+    let x = CoreRef.axis(0,2)
+    let y = CoreRef.axis(0,3)
+    assert CoreRef.connected(0) && x > 0.0 && y < 0.0
+    let c = Camera3D { position:Vector3 { x:2.0,y:3.0,z:6.0 },target:Vector3 { x:0.0,y:0.0,z:0.0 },
+        up:Vector3 { x:0.0,y:1.0,z:0.0 },fovy:60.0,projection:0 }
+    ControlRef.step(mut c,3)
+    emit("\ntest \"gamepad camera replay matches raylib\" {\n    let input = Input.new()\n    input.camera_sticks = .Some(CameraSticks { right:Vector2 { x:${x},y:${y} } })\n    let camera = controller_mode(input,CAMERA_FIRST_PERSON)\n")?
+    verify_Camera3D("camera",c)?
+    emit("}\n")?
+}
+
+priv fn process_capture() needs { ControlRef,CoreRef,std.Unsafe,std.mem.Arena,std.sys.Clock,std.sys.Fs,std.sys.Stdio } fails { std.sys.IoError,std.Malformed } {
+    ControlRef.quiet(7)
+    let old = copy_path(CoreRef.working())?
+    let app = copy_path(CoreRef.application())?
+    let root = ".bloodray-probe-${std.sys.Clock.now()}"
+    std.sys.Fs.create_dir_mode(root,448)?
+    let result = CoreRef.change(std.ffi.CStr.from_str(root)?)
+    let path = copy_path(CoreRef.working())?
+    let missing = CoreRef.change(c"missing")
+    let restored = CoreRef.change(std.ffi.CStr.from_str(old)?)
+    assert copy_path(CoreRef.working())? == old
+    assert path == "${old}/${root}" && app.starts_with("/") && app.ends_with("/")
+    let file = "${root}/test-Data.h"
+    let data = Vec.new<u8>()
+    for i in 0u8..25 { data.push(i) }
+    data.push(255)
+    let success = CoreRef.export_data(data,data.len().to_i32(),std.ffi.CStr.from_str(file)?)
+    let content = std.sys.Fs.read_text(file)?
+    std.sys.Fs.remove_tree(root)?
+    let .Ok(index) = try std.text.find(content,"#define") else { assert false; return }
+    let checksum = std.hash.crc32(std.bytes.of_str(content[index..content.len()]))
+    emit("namespace bloodray\n\n// Generated with tools/reference --process. Compare the payload without the banner.\n")?
+    emit("test \"raylib 6.2 ChangeDirectory\" {\n    provide { TestPaths } {\n        assert ChangeDirectory(\"assets\") == ${result}\n        assert GetWorkingDirectory() == \"/project/assets\"\n        assert ChangeDirectory(\"missing\") == ${missing}\n        assert GetWorkingDirectory() == \"/project/assets\"\n        assert ChangeDirectory(\"/project\") == ${restored}\n    }\n}\n")?
+    emit("test \"raylib 6.2 ExportDataAsCode\" {\n    provide { std.sys.MemFs() } {\n        let files = FileContext {}\n        provide { FileAccess(files) } { check_export(${success},${checksum}) }\n    }\n}\n")?
+}

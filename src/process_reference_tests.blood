@@ -1,0 +1,18 @@
+namespace bloodray
+
+// Generated with tools/reference --process. Compare the payload without the banner.
+test "raylib 6.2 ChangeDirectory" {
+    provide { TestPaths } {
+        assert ChangeDirectory("assets") == false
+        assert GetWorkingDirectory() == "/project/assets"
+        assert ChangeDirectory("missing") == true
+        assert GetWorkingDirectory() == "/project/assets"
+        assert ChangeDirectory("/project") == false
+    }
+}
+test "raylib 6.2 ExportDataAsCode" {
+    provide { std.sys.MemFs() } {
+        let files = FileContext {}
+        provide { FileAccess(files) } { check_export(true,1504069818) }
+    }
+}

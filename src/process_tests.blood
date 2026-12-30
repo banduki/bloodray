@@ -1,0 +1,24 @@
+namespace bloodray
+
+priv layer TestPaths: ProcessPaths {
+    let child:std.cell.Cell<bool> = path_flag()
+    fn working() -> str { if child.get() { "/project/assets" } else { "/project" } }
+    fn application() -> str { "/bin/" }
+    fn change(path:str) -> bool {
+        if path == "/project" { child.set(false); return true }
+        if path == "assets" && !child.get() { child.set(true); return true }
+        false
+    }
+}
+priv fn path_flag() -> std.cell.Cell<bool> { std.cell.Cell.new<bool>(false) }
+priv fn check_export(success:bool,checksum:u32) needs { std.sys.Fs,FileHooks } {
+    let data = Vec.new<u8>()
+    for i in 0u8..25 { data.push(i) }
+    data.push(255)
+    assert ExportDataAsCode(data,"test-Data.h") == success
+    let text = LoadFileText("test-Data.h") ?? ""
+    let .Ok(index) = try std.text.find(text,"#define") else { assert false; return }
+    assert crc32(std.bytes.of_str(text[index..text.len()])) == checksum
+    assert !ExportDataAsCode([],"empty.h")
+    assert !ExportDataAsCode(data,"missing/out.h")
+}

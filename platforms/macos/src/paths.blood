@@ -1,0 +1,60 @@
+namespace mac
+
+extern service FoundationPaths {
+    @objc_class("NSFileManager") fn manager_class() -> Obj
+    @objc("defaultManager") fn manager(cls:Obj) -> Obj
+    @objc("currentDirectoryPath") fn working(manager:Obj) -> Obj
+    @objc("changeCurrentDirectoryPath:") fn change(manager:Obj,path:Obj) -> bool
+    @objc_class("NSBundle") fn bundle_class() -> Obj
+    @objc("mainBundle") fn main_bundle(cls:Obj) -> Obj
+    @objc("executablePath") fn executable(bundle:Obj) -> Option<Obj>
+    @objc("stringByDeletingLastPathComponent") fn parent(path:Obj) -> Obj
+    @objc("dataUsingEncoding:") fn data(text:Obj,encoding:u64) -> Option<Obj>
+    @objc("getBytes:length:") fn copy(data:Obj,@ptr mut bytes:[u8],length:u64)
+}
+priv fn owned_path(text:Obj) -> str needs { AppKit,FoundationPaths } {
+    let .Some(data) = FoundationPaths.data(text,4) else { return "" }
+    let n = AppKit.length(data)
+    let bytes = Vec.new<u8>()
+    bytes.resize_u8(n,0)
+    FoundationPaths.copy(data,mut bytes,n)
+    std.bytes.to_str(bytes) ?? ""
+}
+pub layer MacPaths: bloodray.ProcessPaths needs { AppKit,FoundationPaths } {
+    fn working() -> str {
+        let manager = FoundationPaths.manager(FoundationPaths.manager_class())
+        owned_path(FoundationPaths.working(manager))
+    }
+    fn application() -> str {
+        let bundle = FoundationPaths.main_bundle(FoundationPaths.bundle_class())
+        let .Some(path) = FoundationPaths.executable(bundle) else { return "" }
+        let dir = owned_path(FoundationPaths.parent(path))
+        if dir.is_empty() || dir.ends_with("/") { return dir }
+        "${dir}/"
+    }
+    fn change(path:str) -> bool {
+        let target = title_string(path)
+        defer AppKit.release(target)
+        let manager = FoundationPaths.manager(FoundationPaths.manager_class())
+        FoundationPaths.change(manager,target)
+    }
+}
+
+priv fn check_paths() needs { AppKit,FoundationPaths,std.sys.Fs } {
+    provide { MacPaths } {
+        let original = bloodray.GetWorkingDirectory()
+        let app = bloodray.GetApplicationDirectory()
+        assert app.starts_with("/") && app.ends_with("/") && bloodray.DirectoryExists(app)
+        assert original.starts_with("/") && bloodray.DirectoryExists(original)
+        assert !bloodray.ChangeDirectory(app)
+        let current = bloodray.GetWorkingDirectory()
+        // /var and /private/var can identify the same application directory.
+        let .Ok(a) = try std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(app)) else { assert false; return }
+        let .Ok(b) = try std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(current)) else { assert false; return }
+        assert a.file_id() == b.file_id()
+        assert bloodray.ChangeDirectory("")
+        assert bloodray.GetWorkingDirectory() == current
+        assert bloodray.change_directory(original)
+        assert bloodray.GetWorkingDirectory() == original
+    }
+}

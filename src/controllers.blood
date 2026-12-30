@@ -6,6 +6,13 @@ pub const CAMERA_ORBITAL:i32 = 2
 pub const CAMERA_FIRST_PERSON:i32 = 3
 pub const CAMERA_THIRD_PERSON:i32 = 4
 
+// Normalized gamepad axes. Positive Y points down in the raylib profile.
+@derive(Copy)
+pub struct CameraSticks {
+    left:Vector2 = Vector2 { x:0.0,y:0.0 }
+    right:Vector2 = Vector2 { x:0.0,y:0.0 }
+}
+
 // Capture input and the duration of the same completed frame together.
 pub service CameraControls {
     fn sample() -> (Input,f32)
@@ -51,6 +58,14 @@ priv fn travel(mut c:Camera3D,input:Input,mode:i32,dt:f32) {
         let step = if key == KEY_S || key == KEY_A { -speed } else { speed }
         if key == KEY_W || key == KEY_S { CameraMoveForward(mut c,step,ground) }
         else { CameraMoveRight(mut c,step,ground) }
+    }
+    if input.camera_sticks is .Some(pad) {
+        CameraYaw(mut c,-0.006*pad.right.x,orbit)
+        CameraPitch(mut c,-0.006*pad.right.y,true,orbit,false)
+        if pad.left.y <= -0.25 { CameraMoveForward(mut c,speed,ground) }
+        if pad.left.x <= -0.25 { CameraMoveRight(mut c,-speed,ground) }
+        if pad.left.y >= 0.25 { CameraMoveForward(mut c,-speed,ground) }
+        if pad.left.x >= 0.25 { CameraMoveRight(mut c,speed,ground) }
     }
     if mode == CAMERA_FREE {
         if input.key_down(KEY_SPACE) { CameraMoveUp(mut c,speed) }

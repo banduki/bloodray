@@ -4,6 +4,9 @@ Package {
     deps: [Dep { name: "scenes" }, Dep { name: "bloodray", caps: [] }]
     ffi: Ffi {
         symbols: [
+            "NSFileManager", "defaultManager", "currentDirectoryPath", "changeCurrentDirectoryPath:",
+            "NSBundle", "mainBundle", "executablePath", "stringByDeletingLastPathComponent", "dataUsingEncoding:", "getBytes:length:",
+            "extendedGamepad", "leftThumbstick", "rightThumbstick", "xAxis", "yAxis", "value",
             "NSEvent", "keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:",
             "characters", "length", "characterAtIndex:", "modifierFlags",
             "setScissorRect:", "setViewport:",

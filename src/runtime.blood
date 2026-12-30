@@ -1,0 +1,74 @@
+namespace bloodray
+
+// A block has a single owner. Growing also initializes the newly visible tail.
+pub linear struct Allocation { priv storage:Vec<u8> }
+pub fn Allocation.new(size:u32) -> Allocation {
+    let bytes = Vec.new<u8>()
+    bytes.resize_u8(size.to_u64(),0)
+    Allocation { storage:move bytes }
+}
+pub fn Allocation.bytes(block:view Allocation) -> view Vec<u8> from { block } { block.storage }
+pub fn Allocation.write(mut block:Allocation,index:u64,value:u8) { block.storage[index] = value }
+pub fn Allocation.resize(mut block:Allocation,size:u32) { block.storage.resize_u8(size.to_u64(),0) }
+pub fn Allocation.close(move block:Allocation) { let Allocation { storage } = move block }
+pub fn MemAlloc(size:u32) -> Allocation { Allocation.new(size) }
+pub fn MemRealloc(move block:Allocation,size:u32) -> Allocation {
+    block.resize(size)
+    move block
+}
+pub fn MemFree(move block:Allocation) { Allocation.close(move block) }
+
+pub const LOG_ALL:i32 = 0
+pub const LOG_TRACE:i32 = 1
+pub const LOG_DEBUG:i32 = 2
+pub const LOG_INFO:i32 = 3
+pub const LOG_WARNING:i32 = 4
+pub const LOG_ERROR:i32 = 5
+pub const LOG_FATAL:i32 = 6
+pub const LOG_NONE:i32 = 7
+
+pub struct FatalLog { message:str }
+
+@derive(Copy)
+pub struct Logger {
+    level:i32 = LOG_INFO
+    callback:Option<fn(i32,str) -> Option<str>> = .None
+}
+priv fn log_prefix(level:i32) -> str {
+    match level {
+        LOG_TRACE => "TRACE: "
+        LOG_DEBUG => "DEBUG: "
+        LOG_INFO => "INFO: "
+        LOG_WARNING => "WARNING: "
+        LOG_ERROR => "ERROR: "
+        LOG_FATAL => "FATAL: "
+        _ => ""
+    }
+}
+pub fn Logger.log(logger:Logger,level:i32,message:str) needs { std.sys.Stdio } fails { FatalLog } {
+    if level < logger.level { return }
+    if logger.callback is .Some(send) {
+        if send(level,message.clone()) is .Some(line) { let _sent = try std.sys.Stdio.write_out(line) }
+        return
+    }
+    let prefix = log_prefix(level)
+    let _written = try std.sys.Stdio.write_out("${prefix}${message}\n")
+    if level == LOG_FATAL { fail FatalLog { message:message.clone() } }
+}
+pub service LogOutput {
+    fn threshold(level:i32)
+    fn current() -> Logger
+}
+priv fn log_level(logger:Logger) -> std.cell.Cell<i32> { std.cell.Cell.new<i32>(logger.level) }
+pub layer LogScope(logger:Logger): LogOutput {
+    let minimum:std.cell.Cell<i32> = log_level(logger)
+    fn threshold(level:i32) { minimum.set(level) }
+    fn current() -> Logger { Logger { level:minimum.get(),callback:logger.callback } }
+}
+pub fn SetTraceLogCallback(mut logger:Logger,callback:Option<fn(i32,str) -> Option<str>>) {
+    logger.callback = callback
+}
+pub fn SetTraceLogLevel(level:i32) needs { LogOutput } { LogOutput.threshold(level) }
+pub fn TraceLog(level:i32,message:str) needs { LogOutput,std.sys.Stdio } fails { FatalLog } {
+    LogOutput.current().log(level,message)?
+}

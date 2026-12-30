@@ -134,6 +134,7 @@ priv fn Bits.set(mut b: Bits, i: i32, down: bool) {
 }
 
 pub struct Input {
+    camera_sticks:Option<CameraSticks> = .None
     priv held: Bits = Bits {}
     priv pressed: Bits = Bits {}
     priv released: Bits = Bits {}

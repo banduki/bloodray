@@ -92,3 +92,26 @@ Use `RandomStream.new(seed)` or `provide { RandomScope(seed) }` for reproducible
 ```
 
 Compression compares decoded content. The generator checks Blood's exact raw DEFLATE stream with native raylib, then saves the accepted stream and a raylib-generated stream. A Blood encoder change requires rechecking the new stream with raylib. The default decode limit is 64 MiB. Use `decompress_bounded` to select a smaller cap.
+
+## Phase 4 exit checks
+
+Run the main fixture and core service comparisons above, then check the additional captures. The reference executable runs in its own process and restores its working directory before removing its scratch tree.
+
+```sh
+(cd tools/reference && blood run -- --edges) | diff -u src/core_edge_tests.blood -
+(cd tools/reference && blood run -- --runtime) | diff -u src/runtime_reference_tests.blood -
+(cd tools/reference && blood run -- --process) | diff -u src/process_reference_tests.blood -
+BLOOD_NO_VERDICT_CACHE=1 blood test
+BLOOD_NO_VERDICT_CACHE=1 blood test --release
+d=$(mktemp -d)
+blood build mac.main --release -o "$d/bloodray"
+"$d/bloodray" --paths
+"$d/bloodray" --timing
+(cd tools/reference && blood run --release -- --timing)
+```
+
+The edge capture checks transform order, a singular inverse, zero-length normalization and gamepad camera rotation through automation. A separate test checks stick thresholds and disconnect. The macOS host reads the first extended gamepad while focused. Physical hardware remains to be qualified.
+
+The runtime capture checks zero initialization, resize prefix preservation and callback order across threshold changes. The process capture compares the exported data declaration by CRC32 after excluding the banner. The macOS probe checks the working directory by file identity to allow path aliases. A reserved DEFLATE block yields no native payload and maps to `.None`.
+
+For timing, run on an idle machine. Each probe waits 5 ms, warms up for 45 frames and measures 30 frames at a target of 60 Hz. Both require 490–540 ms elapsed, 55–62 reported FPS and less than 5 ms disagreement with summed frame times. The native harness uses a hidden window. The Blood probe isolates the frame clock. This checks pacing only. See [Metal benchmarks](docs/metal.md) for rendering performance.

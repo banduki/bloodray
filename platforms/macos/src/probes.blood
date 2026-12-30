@@ -13,6 +13,12 @@ extern service Device {
     @objc("newTextureWithDescriptor:") fn texture(gpu: Obj, desc: Obj) -> Option<Obj>
     @objc("replaceRegion:mipmapLevel:withBytes:bytesPerRow:") fn upload(tex: Obj, move area: Region, mip: u64, @ptr pixels: [u8], stride: u64)
     @objc("getBytes:bytesPerRow:fromRegion:mipmapLevel:") fn readback(tex: Obj, @ptr mut pixels: [u8], stride: u64, move area: Region, mip: u64)
+    @objc("extendedGamepad") fn extended(pad:Obj) -> Option<Obj>
+    @objc("leftThumbstick") fn left_stick(profile:Obj) -> Obj
+    @objc("rightThumbstick") fn right_stick(profile:Obj) -> Obj
+    @objc("xAxis") fn horizontal(stick:Obj) -> Obj
+    @objc("yAxis") fn vertical(stick:Obj) -> Obj
+    @objc("value") fn axis_value(axis:Obj) -> f32
     @objc_class("GCController") fn controller_class() -> Obj
     @objc("controllers") fn controllers(cls: Obj) -> Obj
     @objc("count") fn count(array: Obj) -> u64
@@ -36,4 +42,24 @@ fn probe() -> u8 needs { AppKit, Device } {
     Device.readback(tex, mut dst, 8, area, 0)
     for i in 0..8 { if src[i] != dst[i] { return 13 } }
     0
+}
+
+priv fn check_clock() needs { std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
+    let clock = bloodray.FrameClock.start()
+    clock.limit(60)
+    bloodray.WaitTime(0.005)
+    let wait = clock.elapsed()
+    assert wait >= 0.004
+    for i in 0..45 { clock.finish() }
+    let before = clock.elapsed()
+    let sum:f64 = 0.0
+    for i in 0..30 {
+        clock.finish()
+        sum += clock.delta().to_f64()
+    }
+    let elapsed = clock.elapsed()-before
+    let fps = clock.fps()
+    std.sys.Stdio.write_out("bloodray 60 Hz, 30 frames: elapsed=${elapsed} sum=${sum} fps=${fps} wait=${wait}\n")?
+    assert (sum-elapsed).abs() < 0.005 && elapsed >= 0.49 && elapsed < 0.54
+    assert fps >= 55 && fps <= 62
 }

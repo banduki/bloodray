@@ -1,0 +1,39 @@
+namespace bloodray
+
+// Generated with tools/reference --runtime on macOS ARM64.
+test "raylib 6.2 MemAlloc" {
+    let a = MemAlloc(8)
+    assert a.bytes()[0] == 0
+    assert a.bytes()[1] == 0
+    assert a.bytes()[2] == 0
+    assert a.bytes()[3] == 0
+    assert a.bytes()[4] == 0
+    assert a.bytes()[5] == 0
+    assert a.bytes()[6] == 0
+    assert a.bytes()[7] == 0
+    MemFree(move a)
+}
+test "raylib 6.2 MemRealloc" {
+    let a = MemAlloc(8)
+    for i in 0u64..8 { a.write(i,(i+20).to_u8()) }
+    let b = MemRealloc(move a,32)
+    assert b.bytes()[0] == 20
+    assert b.bytes()[1] == 21
+    assert b.bytes()[2] == 22
+    assert b.bytes()[3] == 23
+    assert b.bytes()[4] == 24
+    assert b.bytes()[5] == 25
+    assert b.bytes()[6] == 26
+    assert b.bytes()[7] == 27
+    let c = MemRealloc(move b,2)
+    assert c.bytes().len() == 2 && c.bytes()[1] == 21
+    MemFree(move c)
+}
+test "raylib 6.2 SetTraceLogCallback" {
+    provide { std.sys.Stdio.Capture } { check_log_order([
+        32i32,
+        44i32,
+        55i32,
+        16i32,
+    ]) }
+}

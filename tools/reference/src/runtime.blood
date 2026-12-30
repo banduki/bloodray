@@ -1,0 +1,60 @@
+namespace reference
+
+extern service RuntimeRef {
+    fn allocate(n:u32) -> u64 = "MemAlloc"
+    fn resize(ptr:u64,n:u32) -> u64 = "MemRealloc"
+    fn release(ptr:u64) = "MemFree"
+    @c_symbol("capture_log") fn callback() -> std.ffi.CFn<fn(i32,u64,u64) -> ()>
+    fn install(cb:std.ffi.CFn<fn(i32,u64,u64) -> ()>) = "SetTraceLogCallback"
+    fn level(n:i32) = "SetTraceLogLevel"
+    fn log(n:i32,s:std.ffi.CStr) = "TraceLog"
+}
+
+// Each message begins with an ASCII sequence digit. No variadic arguments.
+@c_fn("capture_log")
+fn capture_log(level:i32,text:u64,_args:u64) {
+    provide { std.Unsafe } {
+        provide { std.sys.SystemStdio } {
+            let id = std.ffi.Ptr.from_raw<u8>(text).read()-48
+            let _out = try emit("        ${level}${id}i32,\n")
+        }
+    }
+}
+
+priv fn runtime_capture() needs { RuntimeRef,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
+    emit("namespace bloodray\n\n// Generated with tools/reference --runtime on macOS ARM64.\n")?
+    let a = RuntimeRef.allocate(8)
+    assert a != 0
+    let data = std.ffi.MutPtr.from_raw<u8>(a)
+    emit("test \"raylib 6.2 MemAlloc\" {\n    let a = MemAlloc(8)\n")?
+    for i in 0u64..8 {
+        let b = data.add(i).read()
+        assert b == 0
+        emit("    assert a.bytes()[${i}] == ${b}\n")?
+        data.add(i).write((i+20).to_u8())
+    }
+    emit("    MemFree(move a)\n}\n")?
+    let b = RuntimeRef.resize(a,32)
+    assert b != 0
+    emit("test \"raylib 6.2 MemRealloc\" {\n    let a = MemAlloc(8)\n    for i in 0u64..8 { a.write(i,(i+20).to_u8()) }\n    let b = MemRealloc(move a,32)\n")?
+    for i in 0u64..8 {
+        let value = std.ffi.Ptr.from_raw<u8>(b).add(i).read()
+        emit("    assert b.bytes()[${i}] == ${value}\n")?
+    }
+    let c = RuntimeRef.resize(b,2)
+    assert c != 0
+    let value = std.ffi.Ptr.from_raw<u8>(c).add(1).read()
+    RuntimeRef.release(c)
+    emit("    let c = MemRealloc(move b,2)\n    assert c.bytes().len() == 2 && c.bytes()[1] == ${value}\n    MemFree(move c)\n}\n")?
+    RuntimeRef.install(RuntimeRef.callback())
+    emit("test \"raylib 6.2 SetTraceLogCallback\" {\n    provide { std.sys.Stdio.Capture } { check_log_order([\n")?
+    RuntimeRef.log(2,c"1 debug")
+    RuntimeRef.log(3,c"2 info")
+    RuntimeRef.level(4)
+    RuntimeRef.log(3,c"3 filtered")
+    RuntimeRef.log(4,c"4 warning")
+    RuntimeRef.log(5,c"5 error")
+    RuntimeRef.level(0)
+    RuntimeRef.log(1,c"6 trace")
+    emit("    ]) }\n}\n")?
+}

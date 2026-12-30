@@ -1,0 +1,73 @@
+namespace bloodray
+
+test "owned blocks clear regrown bytes and accept zero length" {
+    let block = Allocation.new(0)
+    block.resize(3)
+    block.write(2,99)
+    block.resize(1)
+    block.resize(3)
+    assert block.bytes()[2] == 0
+    Allocation.close(move block)
+}
+
+test "nested log scopes restore thresholds and output" {
+    provide { std.sys.Stdio.Capture } {
+        let logger = Logger {}
+        provide { LogScope(logger) } {
+            assert (try TraceLog(LOG_DEBUG,"filtered")) is .Ok(_)
+            assert (try TraceLog(LOG_INFO,"start")) is .Ok(_)
+            SetTraceLogLevel(LOG_NONE)
+            provide { LogScope(logger) } {
+                assert (try TraceLog(LOG_WARNING,"nested")) is .Ok(_)
+            }
+            assert (try TraceLog(LOG_ERROR,"hidden")) is .Ok(_)
+        }
+        assert (try logger.log(LOG_ERROR,"end")) is .Ok(_)
+        let .Ok(s) = try std.sys.Stdio.Capture.stdout_text() else { assert false; return }
+        assert s == "INFO: start\nWARNING: nested\nERROR: end\n"
+    }
+}
+
+priv fn record_message(level:i32,text:str) -> Option<str> {
+    let id = std.bytes.of_str(text)[0].to_i32()-48
+    .Some("${level}${id}")
+}
+priv fn check_log_order(expected:[i32]) needs { std.sys.Stdio,std.sys.Stdio.CaptureControl } {
+    let logger = Logger {}
+    SetTraceLogCallback(mut logger,.Some(record_message))
+    provide { LogScope(logger) } {
+        assert (try TraceLog(LOG_DEBUG,"1 debug")) is .Ok(_)
+        assert (try TraceLog(LOG_INFO,"2 info")) is .Ok(_)
+        SetTraceLogLevel(LOG_WARNING)
+        assert (try TraceLog(LOG_INFO,"3 filtered")) is .Ok(_)
+        assert (try TraceLog(LOG_WARNING,"4 warning")) is .Ok(_)
+        assert (try TraceLog(LOG_ERROR,"5 error")) is .Ok(_)
+        SetTraceLogLevel(LOG_ALL)
+        assert (try TraceLog(LOG_TRACE,"6 trace")) is .Ok(_)
+    }
+    let result = ""
+    for code in expected { result.push("${code}") }
+    let .Ok(out) = try std.sys.Stdio.Capture.stdout_text() else { assert false; return }
+    assert out == result
+    SetTraceLogCallback(mut logger,.None)
+    assert (try logger.log(LOG_INFO,"restored")) is .Ok(_)
+    let .Ok(after) = try std.sys.Stdio.Capture.stdout_text() else { assert false; return }
+    assert after == "${result}INFO: restored\n"
+}
+
+test "fatal logs propagate after output unless filtered or handled" {
+    provide { std.sys.Stdio.Capture } {
+        let logger = Logger {}
+        let failure = try logger.log(LOG_FATAL,"stop")
+        assert failure is .Err(_)
+        let .Ok(s) = try std.sys.Stdio.Capture.stdout_text() else { assert false; return }
+        assert s == "FATAL: stop\n"
+        logger.level = LOG_NONE
+        assert (try logger.log(LOG_FATAL,"silenced")) is .Ok(_)
+        logger.level = LOG_ALL
+        SetTraceLogCallback(mut logger,.Some(|_level:i32,_message:str| { .None }))
+        assert (try logger.log(LOG_FATAL,"handled")) is .Ok(_)
+        let .Ok(after) = try std.sys.Stdio.Capture.stdout_text() else { assert false; return }
+        assert after == s
+    }
+}

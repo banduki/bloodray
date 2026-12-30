@@ -82,6 +82,16 @@ Directory scans skip recursion through symbolic links. Compare paths independent
 
 Base64 strings omit the C terminator. The decoder returns `.None` for malformed or noncanonical input. This strict behavior has separate Blood tests. Digest results are owned arrays of raylib numeric words. Missing file extensions return an empty string.
 
+### Core service contracts
+
+[Allocation](src/runtime.blood) owns a zero-filled block. Read through `bytes()` and mutate through `write` or `resize`. Pass ownership to `MemRealloc` and consume the returned block with `MemFree`. Growth clears new bytes. Zero-size blocks are valid.
+
+Configure a `Logger` directly or provide `LogScope(logger)` for `TraceLog` and `SetTraceLogLevel`. Use Blood string interpolation. Configure `SetTraceLogCallback` before entering the scope. A callback gets the level and formatted message and can supply exact output with `.Some(text)` or consume it with `.None`. An unhandled fatal log writes to stdout and raises `FatalLog` so the application can clean up before exiting.
+
+[ProcessPaths](src/process.blood) isolates process-wide directory changes from ordinary file access. The [macOS provider](platforms/macos/src/paths.blood) uses Foundation. On the pinned build `ChangeDirectory` returns false on success. The Blood helper `change_directory` returns true on success. The application directory includes its trailing slash.
+
+`ExportDataAsCode` writes a header as a data export using the file callback table. It uses bloodray's own banner, sanitizes the symbol name and rejects empty inputs. The library and build remain Blood-only.
+
 ## Development
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) for fixture reproduction, test commands and distribution constraints. Licensing remains undecided. Resolve it before public distribution.

@@ -49,3 +49,19 @@ test "walk and free camera movement scale with frame time" {
     c.update(CAMERA_FREE,input,0.5)
     assert reference_close(c.position.y,5.7)
 }
+
+test "stick movement respects dead zone, frame duration and disconnect" {
+    let input = Input.new()
+    let c = controller_start()
+    let start = c.position
+    input.camera_sticks = .Some(CameraSticks { left:Vector2 { x:0.24,y:-0.24 } })
+    c.update(CAMERA_FIRST_PERSON,input,0.5)
+    assert c.position == start
+    input.camera_sticks = .Some(CameraSticks { left:Vector2 { x:0.0,y:-0.25 } })
+    c.update(CAMERA_FIRST_PERSON,input,0.5)
+    assert reference_close(c.position.distance(start),2.7) && c.position.y == start.y
+    input.camera_sticks = .None
+    let stopped = c.position
+    c.update(CAMERA_FIRST_PERSON,input,0.5)
+    assert c.position == stopped
+}

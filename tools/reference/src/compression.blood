@@ -38,5 +38,11 @@ priv fn compression_capture() needs { DeflateRef,std.Unsafe,std.sys.Stdio } fail
             decode.push("    check_decoded(DecompressData(${raylib}),${input})\n    check_decoded(decompress_data(${raylib}),${input})\n")
         } else { assert false }
     }
+    // Reserved block type 3 cannot carry a DEFLATE payload.
+    let invalid:[u8;4] = [7,0,0,0]
+    let count:i32 = 0
+    if DeflateRef.decompress(invalid,4,mut count) is .Some(p) { DeflateRef.release(p) }
+    assert count == 0
+    decode.push("    // A reserved block type yielded ${count} payload bytes in the reference.\n    assert DecompressData([7,0,0,0]) is .None\n")
     emit("}\n${decode}}\n")?
 }
