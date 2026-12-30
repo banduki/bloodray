@@ -1,0 +1,93 @@
+namespace bloodray
+
+// Lexical operations only. Keep both slash styles for imported asset paths.
+// Every slice boundary follows an ASCII delimiter and is safe for UTF-8.
+priv fn path_separator(b:u8) -> bool { b == 47 || b == 92 }
+priv fn leaf_start(bytes:[u8],end:u64) -> u64 {
+    let i = end
+    while i > 0 && !path_separator(bytes[i-1]) { i -= 1 }
+    i
+}
+priv fn suffix_start(bytes:[u8]) -> u64 {
+    let i = bytes.len()
+    while i > 1 {
+        i -= 1
+        if bytes[i] == 46 { return i }
+    }
+    bytes.len()
+}
+priv fn drive_path(bytes:[u8]) -> bool { bytes.len() >= 2 && bytes[1] == 58 }
+
+pub fn file_name(path:str) -> str {
+    let b = std.bytes.of_str(path)
+    path[leaf_start(b,b.len())..b.len()].clone()
+}
+pub fn file_stem(path:str) -> str {
+    let name = file_name(path)
+    name[0..suffix_start(std.bytes.of_str(name))].clone()
+}
+// The reference searches the supplied string for the last noninitial dot.
+// Call file_name first when only a leaf extension should count.
+pub fn file_extension(path:str) -> str {
+    let b = std.bytes.of_str(path)
+    path[suffix_start(b)..b.len()].clone()
+}
+pub fn has_extension(path:str,filter:str) -> bool {
+    let suffix = file_extension(path)
+    if suffix.is_empty() { return false }
+    for part in filter.split(";") {
+        if part.is_empty() { continue }
+        if part.starts_with(".") {
+            if std.text.eq_ignore_ascii_case(suffix,part) { return true }
+        } else if std.text.eq_ignore_ascii_case(suffix[1..suffix.len()],part) { return true }
+    }
+    false
+}
+pub fn directory_path(path:str) -> str {
+    let b = std.bytes.of_str(path)
+    let start = leaf_start(b,b.len())
+    let result = if drive_path(b) || (b.len() > 0 && path_separator(b[0])) { "" } else { "./" }
+    if start > 0 { result.push(path[0..std.num.max(1u64,start-1)]) }
+    result
+}
+pub fn previous_directory(path:str) -> str {
+    let b = std.bytes.of_str(path)
+    let end = b.len()
+    let root:u64 = if end > 0 && path_separator(b[0]) { 1 }
+        else if end >= 3 && drive_path(b) && path_separator(b[2]) { 3 }
+        else { 0 }
+    if end > root && path_separator(b[end-1]) { end -= 1 }
+    let start = leaf_start(b,end)
+    let size = if start > root { start-1 } else { root }
+    path[0..size].clone()
+}
+
+// The current reference profile is macOS. Drive syntax is recognized
+// during splitting but does not make a path absolute on this platform.
+pub fn is_absolute(path:str) -> bool { path.starts_with("/") }
+pub fn valid_file_name(name:str) -> bool {
+    if name.is_empty() || name == "." || name == ".." { return false }
+    for b in std.bytes.of_str(name) {
+        if b < 32 || path_separator(b) || b == 34 || b == 42 || b == 58 ||
+            b == 60 || b == 62 || b == 63 || b == 124 { return false }
+    }
+    true
+}
+
+pub fn GetFileName(filePath:str) -> str { file_name(filePath) }
+pub fn GetFileNameWithoutExt(filePath:str) -> str { file_stem(filePath) }
+pub fn GetFileExtension(fileName:str) -> str { file_extension(fileName) }
+pub fn GetDirectoryPath(filePath:str) -> str { directory_path(filePath) }
+pub fn GetPrevDirectoryPath(dirPath:str) -> str { previous_directory(dirPath) }
+pub fn IsFileExtension(fileName:str,ext:str) -> bool { has_extension(fileName,ext) }
+pub fn IsPathAbsolute(path:str) -> bool { is_absolute(path) }
+pub fn IsFileNameValid(fileName:str) -> bool { valid_file_name(fileName) }
+
+test "path results are owned and empty input is safe" {
+    let first = file_stem("assets/雪.png")
+    let second = file_stem("a.xyz")
+    assert first == "雪" && second == "a"
+    assert file_name("") == "" && file_extension("") == ""
+    assert previous_directory("") == "" && !valid_file_name("")
+    assert !is_absolute("") && !has_extension("",".png")
+}

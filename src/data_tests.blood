@@ -1,0 +1,31 @@
+namespace bloodray
+
+priv fn check_words(actual:[u32],expected:[u32]) {
+    assert actual.len() == expected.len()
+    for i in 0..expected.len() { assert actual[i] == expected[i] }
+}
+priv fn check_decoded(actual:Option<Vec<u8>>,expected:[u8]) {
+    assert actual is .Some(_)
+    if actual is .Some(bytes) {
+        assert bytes.len() == expected.len()
+        for i in 0..bytes.len() { assert bytes[i] == expected[i] }
+    }
+}
+test "base64 empty, binary and malformed inputs" {
+    assert encode_base64([]) == ""
+    check_decoded(decode_base64(""),[])
+    let data = Vec.new<u8>()
+    for i in 0..256 { data.push(i.to_u8()) }
+    check_decoded(DecodeDataBase64(EncodeDataBase64(data)),data)
+    for bad in ["A","AA","AA=A","====","AA?=","AB==","AAA!","Zm9v\n","🌙"] {
+        assert decode_base64(bad) is .None
+    }
+}
+test "empty digests and independent return values" {
+    assert ComputeCRC32([]) == 0
+    let empty = ComputeMD5([])
+    let other = ComputeMD5([1])
+    assert empty[0] == 0xd98c1dd4 && other[0] != empty[0]
+    assert ComputeSHA1([])[0] == 0xda39a3ee
+    assert ComputeSHA256([])[0] == 0xe3b0c442
+}

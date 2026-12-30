@@ -1,0 +1,149 @@
+namespace bloodray
+
+// Captured by tools/reference --files from raylib 6.2 on macOS ARM64.
+test "raylib 6.2 FileExists" {
+    provide { std.sys.MemFs() } {
+        let files = FileContext {}
+        provide { FileAccess(files) } {
+            assert files.save_data("asset",[0,255,1,0,127])
+            assert files.save_text("notes","alpha beta alpha")
+            assert FileExists("asset") == true
+            assert file_exists("asset") == true
+            assert FileExists("notes") == true
+            assert file_exists("notes") == true
+            assert FileExists("missing") == false
+            assert file_exists("missing") == false
+            assert FileExists(".") == true
+            assert file_exists(".") == true
+        }
+    }
+}
+test "raylib 6.2 DirectoryExists" {
+    provide { std.sys.MemFs() } {
+        let files = FileContext {}
+        provide { FileAccess(files) } {
+            assert files.save_data("asset",[0,255,1,0,127])
+            assert files.save_text("notes","alpha beta alpha")
+            assert DirectoryExists("asset") == false
+            assert directory_exists("asset") == false
+            assert DirectoryExists("notes") == false
+            assert directory_exists("notes") == false
+            assert DirectoryExists("missing") == false
+            assert directory_exists("missing") == false
+            assert DirectoryExists(".") == true
+            assert directory_exists(".") == true
+        }
+    }
+}
+test "raylib 6.2 IsPathFile" {
+    provide { std.sys.MemFs() } {
+        let files = FileContext {}
+        provide { FileAccess(files) } {
+            assert files.save_data("asset",[0,255,1,0,127])
+            assert files.save_text("notes","alpha beta alpha")
+            assert IsPathFile("asset") == true
+            assert is_path_file("asset") == true
+            assert IsPathFile("notes") == true
+            assert is_path_file("notes") == true
+            assert IsPathFile("missing") == false
+            assert is_path_file("missing") == false
+            assert IsPathFile(".") == false
+            assert is_path_file(".") == false
+        }
+    }
+}
+test "raylib 6.2 IsPathDirectory" {
+    provide { std.sys.MemFs() } {
+        let files = FileContext {}
+        provide { FileAccess(files) } {
+            assert files.save_data("asset",[0,255,1,0,127])
+            assert files.save_text("notes","alpha beta alpha")
+            assert IsPathDirectory("asset") == false
+            assert is_path_directory("asset") == false
+            assert IsPathDirectory("notes") == false
+            assert is_path_directory("notes") == false
+            assert IsPathDirectory("missing") == true
+            assert is_path_directory("missing") == true
+            assert IsPathDirectory(".") == true
+            assert is_path_directory(".") == true
+        }
+    }
+}
+test "raylib 6.2 GetFileLength" {
+    provide { std.sys.MemFs() } {
+        let files = FileContext {}
+        provide { FileAccess(files) } {
+            assert files.save_data("asset",[0,255,1,0,127])
+            assert files.save_text("notes","alpha beta alpha")
+            assert GetFileLength("asset") == 5
+            assert file_length("asset") == 5
+            assert GetFileLength("notes") == 16
+            assert file_length("notes") == 16
+            assert GetFileLength("missing") == 0
+            assert file_length("missing") == 0
+        }
+    }
+}
+test "raylib 6.2 FileTextFindIndex" {
+    provide { std.sys.MemFs() } {
+        let files = FileContext {}
+        provide { FileAccess(files) } {
+            assert files.save_data("asset",[0,255,1,0,127])
+            assert files.save_text("notes","alpha beta alpha")
+            assert FileTextFindIndex("notes","alpha") == 0
+            assert files.find_text("notes","alpha") == 0
+            assert FileTextFindIndex("notes","beta") == 6
+            assert files.find_text("notes","beta") == 6
+            assert FileTextFindIndex("notes","absent") == -1
+            assert files.find_text("notes","absent") == -1
+        }
+    }
+}
+test "raylib 6.2 SaveFileData" {
+    provide { std.sys.MemFs() } {
+        let files = FileContext {}
+        provide { FileAccess(files) } {
+            assert SaveFileData("one",[0,255,1,0,127])
+            assert files.save_data("two",[0,255,1,0,127])
+            check_decoded(files.load_data("one"),[0,255,1,0,127])
+            check_decoded(LoadFileData("two"),[0,255,1,0,127])
+            assert LoadFileData("missing") is .None
+        }
+    }
+}
+test "raylib 6.2 SaveFileText" {
+    provide { std.sys.MemFs() } {
+        let files = FileContext {}
+        provide { FileAccess(files) } {
+            assert SaveFileText("one","alpha beta alpha")
+            assert files.save_text("two","alpha beta alpha")
+            assert (files.load_text("one") ?? "") == "alpha beta alpha"
+            assert (LoadFileText("two") ?? "") == "alpha beta alpha"
+            assert LoadFileText("missing") is .None
+        }
+    }
+}
+test "raylib 6.2 LoadFileData" {
+    provide { std.sys.MemFs() } {
+        let files = FileContext {}
+        provide { FileAccess(files) } {
+            assert SaveFileData("one",[0,255,1,0,127])
+            assert files.save_data("two",[0,255,1,0,127])
+            check_decoded(files.load_data("one"),[0,255,1,0,127])
+            check_decoded(LoadFileData("two"),[0,255,1,0,127])
+            assert LoadFileData("missing") is .None
+        }
+    }
+}
+test "raylib 6.2 LoadFileText" {
+    provide { std.sys.MemFs() } {
+        let files = FileContext {}
+        provide { FileAccess(files) } {
+            assert SaveFileText("one","alpha beta alpha")
+            assert files.save_text("two","alpha beta alpha")
+            assert (files.load_text("one") ?? "") == "alpha beta alpha"
+            assert (LoadFileText("two") ?? "") == "alpha beta alpha"
+            assert LoadFileText("missing") is .None
+        }
+    }
+}

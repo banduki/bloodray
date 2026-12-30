@@ -63,3 +63,15 @@ scene=$(mktemp)
 ```
 
 The image fixture checks every pixel. The canvas comparison checks scoped rendering against explicit drawing independently. The reference uses the integer circle rules of ImageDrawCircle, while the original canvas uses continuous circle geometry.
+
+## Core service fixtures
+
+After checking the four header hashes, run the following from the workspace root. The file capture creates its own temporary directory under tools/reference. The generated tests run against Blood's in-memory filesystem.
+
+```sh
+(cd tools/reference && blood run -- --data) | diff -u src/data_reference_tests.blood -
+(cd tools/reference && blood run -- --paths) | diff -u src/path_reference_tests.blood -
+(cd tools/reference && blood run -- --files) | diff -u src/file_reference_tests.blood -
+```
+
+The digest fixtures compare every numeric word exactly, including inputs around a 64-byte block boundary. Path strings, binary file contents and byte offsets use exact comparisons. The macOS profile is the only native reference tested here.

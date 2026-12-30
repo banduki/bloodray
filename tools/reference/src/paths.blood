@@ -1,0 +1,67 @@
+namespace reference
+
+extern service PathRef {
+    fn name(path:std.ffi.CStr) -> std.ffi.Ptr<u8> = "GetFileName"
+    fn stem(path:std.ffi.CStr) -> std.ffi.Ptr<u8> = "GetFileNameWithoutExt"
+    fn directory(path:std.ffi.CStr) -> std.ffi.Ptr<u8> = "GetDirectoryPath"
+    fn parent(path:std.ffi.CStr) -> std.ffi.Ptr<u8> = "GetPrevDirectoryPath"
+    fn extension(path:std.ffi.CStr) -> Option<std.ffi.Ptr<u8>> = "GetFileExtension"
+    fn matches(path:std.ffi.CStr,filter:std.ffi.CStr) -> bool = "IsFileExtension"
+    fn absolute(path:std.ffi.CStr) -> bool = "IsPathAbsolute"
+    fn valid(path:std.ffi.CStr) -> bool = "IsFileNameValid"
+}
+
+// A returned path may point into the input string or static library storage.
+priv fn copy_path(ptr:std.ffi.Ptr<u8>) -> str needs { std.Unsafe } fails { std.Malformed } {
+    let bytes = Vec.new<u8>()
+    for i in 0u64..4096 {
+        let b = ptr.add(i).read()
+        if b == 0 { return std.bytes.to_str(bytes)? }
+        bytes.push(b)
+    }
+    fail std.Malformed { at:4096 }
+}
+
+priv fn quoted(s:str) -> str {
+    let escaped = std.text.replace(s,"\\","\\\\")
+    let result = std.text.replace(escaped,"\"","\\\"")
+    "\"${result}\""
+}
+
+priv fn path_capture() needs { std.Unsafe,PathRef,std.mem.Arena,std.sys.Stdio } fails { std.sys.IoError,std.Malformed } {
+    emit("namespace bloodray\n\n// Captured by tools/reference --paths from raylib 6.2 on macOS ARM64.\n")?
+    let names = ["GetFileName","GetFileNameWithoutExt","GetDirectoryPath","GetPrevDirectoryPath","GetFileExtension","IsPathAbsolute","IsFileNameValid","IsFileExtension"]
+    let methods = ["file_name","file_stem","directory_path","previous_directory","file_extension","is_absolute","valid_file_name","has_extension"]
+    for i in 0..names.len() {
+        let name = names[i]
+        let method = methods[i]
+        emit("test \"raylib 6.2 ${name}\" {\n")?
+        for path in ["a","file.png","ship.PNG","archive.tar.gz","noext","trailing.",".hidden",".a.b",".","..","./x","../x","dir/.hidden","assets.v2/map","a/b/c.png","/","/x","/a/b/","a/","a//b","C:\\dir\\pic.png","C:/dir/game","C:relative","\\server\\file","C:/","a:b","a?b","a|b","<file>","雪/星.png","bad*name","read me.txt","game:foo","a/b/","/a/","C:/x","C:\\x","foo\\bar","\\root","abc ","CON","雪","a;b","a+b","a#b","a=b","a,b","a'b"] {
+            let c = std.ffi.CStr.from_str(path)?
+            let arg = quoted(path)
+            if i == 7 {
+                if path == "ship.PNG" || path == "file.png" || path == "noext" || path == ".hidden" {
+                    for filter in [".png","png",".jpg;.png",".PNG;.JPEG",".p",".hidden",".jpg,.png",".jpg; .png"] {
+                        let ok = PathRef.matches(c,std.ffi.CStr.from_str(filter)?)
+                        let ext = quoted(filter)
+                        emit("    assert ${name}(${arg},${ext}) == ${ok}\n    assert ${method}(${arg},${ext}) == ${ok}\n")?
+                    }
+                }
+                continue
+            }
+            let value = ""
+            if i == 0 { value = quoted(copy_path(PathRef.name(c))?) }
+            if i == 1 { value = quoted(copy_path(PathRef.stem(c))?) }
+            if i == 2 { value = quoted(copy_path(PathRef.directory(c))?) }
+            if i == 3 { value = quoted(copy_path(PathRef.parent(c))?) }
+            if i == 4 {
+                if PathRef.extension(c) is .Some(ext) { value = quoted(copy_path(ext)?) }
+                else { value = "\"\"" }
+            }
+            if i == 5 { let ok = PathRef.absolute(c); value = "${ok}" }
+            if i == 6 { let ok = PathRef.valid(c); value = "${ok}" }
+            emit("    assert ${name}(${arg}) == ${value}\n    assert ${method}(${arg}) == ${value}\n")?
+        }
+        emit("}\n")?
+    }
+}

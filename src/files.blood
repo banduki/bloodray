@@ -1,0 +1,91 @@
+namespace bloodray
+
+// Callback pointers stay on the calling thread. None restores filesystem access.
+pub struct FileContext {
+    read_data:Option<fn(str) -> Option<Vec<u8>>> = .None
+    write_data:Option<fn(str,[u8]) -> bool> = .None
+    read_text:Option<fn(str) -> Option<str>> = .None
+    write_text:Option<fn(str,str) -> bool> = .None
+}
+pub service FileHooks {
+    fn current() -> FileContext
+}
+pub layer FileAccess(initial:FileContext): FileHooks {
+    fn current() -> FileContext { initial.clone() }
+}
+pub fn FileContext.load_data(f:FileContext,path:str) -> Option<Vec<u8>> needs { std.sys.Fs } {
+    if f.read_data is .Some(cb) { return cb(path).clone() }
+    let .Ok(bytes) = try std.sys.Fs.read(path) else { return .None }
+    .Some(move bytes)
+}
+pub fn FileContext.save_data(f:FileContext,path:str,data:[u8]) -> bool needs { std.sys.Fs } {
+    if f.write_data is .Some(cb) { return cb(path.clone(),data) }
+    let result = try std.sys.Fs.write(path,data.to_vec())
+    result is .Ok(_)
+}
+pub fn FileContext.load_text(f:FileContext,path:str) -> Option<str> needs { std.sys.Fs } {
+    if f.read_text is .Some(cb) { return cb(path).clone() }
+    let text:Option<str> = try std.sys.Fs.read_text(path)
+    text
+}
+pub fn FileContext.save_text(f:FileContext,path:str,text:str) -> bool needs { std.sys.Fs } {
+    if f.write_text is .Some(cb) { return cb(path.clone(),text.clone()) }
+    let result = try std.sys.write_text(path,text)
+    result is .Ok(_)
+}
+pub fn FileContext.find_text(f:FileContext,path:str,search:str) -> i32 needs { std.sys.Fs } {
+    let .Some(text) = f.load_text(path) else { return -1 }
+    let .Ok(i) = try std.text.find(text,search) else { return -1 }
+    if i > 2147483647 { return -1 }
+    i.to_i32()
+}
+priv fn metadata(path:str) -> Option<std.sys.Stat> needs { std.sys.Fs } {
+    let .Ok(info) = try std.sys.Fs.stat_follow_os(std.path.OsPath.from_str(path)) else { return .None }
+    .Some(info)
+}
+pub fn file_exists(path:str) -> bool needs { std.sys.Fs } { metadata(path) is .Some(_) }
+pub fn directory_exists(path:str) -> bool needs { std.sys.Fs } {
+    let .Some(info) = metadata(path) else { return false }
+    info.kind == .Dir
+}
+pub fn is_path_file(path:str) -> bool needs { std.sys.Fs } {
+    let .Some(info) = metadata(path) else { return false }
+    info.kind == .File
+}
+// raylib 6.2 also returns true for missing paths. Use directory_exists
+// when actual existence is required.
+pub fn is_path_directory(path:str) -> bool needs { std.sys.Fs } { !is_path_file(path) }
+pub fn file_length(path:str) -> i32 needs { std.sys.Fs } {
+    let .Some(info) = metadata(path) else { return 0 }
+    if info.kind != .File || info.len > 2147483647 { return 0 }
+    info.len.to_i32()
+}
+
+pub fn FileExists(path:str) -> bool needs { std.sys.Fs } { file_exists(path) }
+pub fn DirectoryExists(path:str) -> bool needs { std.sys.Fs } { directory_exists(path) }
+pub fn IsPathFile(path:str) -> bool needs { std.sys.Fs } { is_path_file(path) }
+pub fn IsPathDirectory(path:str) -> bool needs { std.sys.Fs } { is_path_directory(path) }
+pub fn GetFileLength(path:str) -> i32 needs { std.sys.Fs } { file_length(path) }
+pub fn LoadFileData(path:str) -> Option<Vec<u8>> needs { FileHooks,std.sys.Fs } {
+    FileHooks.current().load_data(path)
+}
+pub fn SaveFileData(path:str,data:[u8]) -> bool needs { FileHooks,std.sys.Fs } {
+    FileHooks.current().save_data(path,data)
+}
+pub fn LoadFileText(path:str) -> Option<str> needs { FileHooks,std.sys.Fs } {
+    FileHooks.current().load_text(path)
+}
+pub fn SaveFileText(path:str,text:str) -> bool needs { FileHooks,std.sys.Fs } {
+    FileHooks.current().save_text(path,text)
+}
+pub fn FileTextFindIndex(path:str,search:str) -> i32 needs { FileHooks,std.sys.Fs } {
+    FileHooks.current().find_text(path,search)
+}
+pub fn UnloadFileData(move data:Vec<u8>) {}
+pub fn UnloadFileText(move text:str) {}
+// Blood cannot put a function value in a Storable cell. Configure an
+// explicit callback table before selecting it with FileAccess.
+pub fn SetLoadFileDataCallback(mut f:FileContext,cb:Option<fn(str) -> Option<Vec<u8>>>) { f.read_data = cb }
+pub fn SetSaveFileDataCallback(mut f:FileContext,cb:Option<fn(str,[u8]) -> bool>) { f.write_data = cb }
+pub fn SetLoadFileTextCallback(mut f:FileContext,cb:Option<fn(str) -> Option<str>>) { f.read_text = cb }
+pub fn SetSaveFileTextCallback(mut f:FileContext,cb:Option<fn(str,str) -> bool>) { f.write_text = cb }

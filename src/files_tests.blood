@@ -1,0 +1,60 @@
+namespace bloodray
+
+priv fn virtual_data(path:str) -> Option<Vec<u8>> {
+    if path == "virtual" { .Some([7,0,255]) } else { .None }
+}
+priv fn virtual_text(path:str) -> Option<str> {
+    if path == "virtual" { .Some("callback") } else { .None }
+}
+priv fn accept_data(path:str,data:[u8]) -> bool {
+    path == "virtual" && data.len() == 1 && data[0] == 7
+}
+priv fn accept_text(path:str,text:str) -> bool { path == "virtual" && text == "accepted" }
+
+test "file callback overrides are isolated and restore after nested scopes" {
+    provide { std.sys.MemFs() } {
+        let files = FileContext {}
+        assert files.save_text("virtual","disk")
+        assert files.save_data("existing",[1])
+        let custom = FileContext {}
+        SetLoadFileDataCallback(mut custom,.Some(virtual_data))
+        SetSaveFileDataCallback(mut custom,.Some(accept_data))
+        SetLoadFileTextCallback(mut custom,.Some(virtual_text))
+        SetSaveFileTextCallback(mut custom,.Some(accept_text))
+        provide { FileAccess(custom) } {
+            check_decoded(LoadFileData("virtual"),[7,0,255])
+            assert (LoadFileText("virtual") ?? "") == "callback"
+            assert LoadFileData("existing") is .None
+            assert !SaveFileData("existing",[1])
+            assert !SaveFileText("virtual","rejected")
+            assert SaveFileData("virtual",[7])
+            assert SaveFileText("virtual","accepted")
+            provide { FileAccess(files) } {
+                assert (LoadFileText("virtual") ?? "") == "disk"
+                check_decoded(LoadFileData("existing"),[1])
+            }
+            assert (LoadFileText("virtual") ?? "") == "callback"
+        }
+        SetLoadFileTextCallback(mut custom,.None)
+        assert (custom.load_text("virtual") ?? "") == "disk"
+    }
+}
+
+test "file errors and owned results" {
+    provide { std.sys.MemFs() } {
+        let files = FileContext {}
+        assert !files.save_text("missing/file","ignored")
+        assert !files.save_data("missing/file",[1])
+        assert files.save_data("raw",[255,254])
+        assert files.load_text("raw") is .None
+        assert files.save_text("name","雪 day")
+        assert files.find_text("name","day") == 4
+        let text = files.load_text("name") ?? ""
+        let data = files.load_data("raw") ?? []
+        assert files.save_text("name","replacement")
+        assert files.save_data("raw",[])
+        assert text == "雪 day" && data.len() == 2 && data[0] == 255
+        UnloadFileData(move data)
+        UnloadFileText(move text)
+    }
+}

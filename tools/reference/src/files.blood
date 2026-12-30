@@ -1,0 +1,85 @@
+namespace reference
+
+extern service FileRef {
+    fn quiet(level:i32) = "SetTraceLogLevel"
+    fn exists(path:std.ffi.CStr) -> bool = "FileExists"
+    fn directory(path:std.ffi.CStr) -> bool = "DirectoryExists"
+    fn file(path:std.ffi.CStr) -> bool = "IsPathFile"
+    fn folder(path:std.ffi.CStr) -> bool = "IsPathDirectory"
+    fn length(path:std.ffi.CStr) -> i32 = "GetFileLength"
+    fn find(path:std.ffi.CStr,needle:std.ffi.CStr) -> i32 = "FileTextFindIndex"
+    fn save(path:std.ffi.CStr,@ptr bytes:[u8],size:i32) -> bool = "SaveFileData"
+    fn save_text(path:std.ffi.CStr,text:std.ffi.CStr) -> bool = "SaveFileText"
+    fn load(path:std.ffi.CStr,mut size:i32) -> Option<std.ffi.Ptr<u8>> = "LoadFileData"
+    fn load_text(path:std.ffi.CStr) -> Option<std.ffi.Ptr<u8>> = "LoadFileText"
+    fn unload(bytes:std.ffi.Ptr<u8>) = "UnloadFileData"
+    fn unload_text(text:std.ffi.Ptr<u8>) = "UnloadFileText"
+}
+
+priv fn file_capture() needs { std.sys.Fs,std.sys.Clock,std.sys.Stdio,FileRef,std.Unsafe,std.mem.Arena }
+    fails { std.sys.IoError,std.Malformed } {
+    FileRef.quiet(7)
+    let id = std.sys.Clock.now()
+    let root = ".bloodray-reference-${id}"
+    std.sys.Fs.create_dir_mode(root,448)?
+    let bin = std.ffi.CStr.from_str("${root}/asset")?
+    let text = std.ffi.CStr.from_str("${root}/notes")?
+    let missing = std.ffi.CStr.from_str("${root}/missing")?
+    assert FileRef.save(bin,[0,255,1,0,127],5)
+    assert FileRef.save_text(text,c"alpha beta alpha")
+    let n:i32 = 0
+    let bytes = Vec.new<u8>()
+    if FileRef.load(bin,mut n) is .Some(ptr) {
+        defer FileRef.unload(ptr)
+        for i in 0..n.to_u64() { bytes.push(ptr.add(i).read()) }
+    }
+    assert n == 5 && bytes.len() == 5
+    let data = literal(bytes)
+    let content = ""
+    if FileRef.load_text(text) is .Some(ptr) {
+        defer FileRef.unload_text(ptr)
+        content = copy_path(ptr)?
+    }
+    assert content == "alpha beta alpha"
+    assert FileRef.load(missing,mut n) is .None
+    assert FileRef.load_text(missing) is .None
+    emit("namespace bloodray\n\n// Captured by tools/reference --files from raylib 6.2 on macOS ARM64.\n")?
+    let names = ["FileExists","DirectoryExists","IsPathFile","IsPathDirectory","GetFileLength","FileTextFindIndex","SaveFileData","SaveFileText","LoadFileData","LoadFileText"]
+    let methods = ["file_exists","directory_exists","is_path_file","is_path_directory","file_length","find_text"]
+    for i in 0..names.len() {
+        let name = names[i]
+        emit("test \"raylib 6.2 ${name}\" {\n    provide { std.sys.MemFs() } {\n        let files = FileContext {}\n        provide { FileAccess(files) } {\n")?
+        if i < 6 {
+            let method = methods[i]
+            emit("            assert files.save_data(\"asset\",${data})\n            assert files.save_text(\"notes\",\"${content}\")\n")?
+            for arg in ["asset","notes","missing","."] {
+                let path = std.ffi.CStr.from_str("${root}/${arg}")?
+                let expected = ""
+                if i == 0 { let ok = FileRef.exists(path); expected = "${ok}" }
+                if i == 1 { let ok = FileRef.directory(path); expected = "${ok}" }
+                if i == 2 { let ok = FileRef.file(path); expected = "${ok}" }
+                if i == 3 { let ok = FileRef.folder(path); expected = "${ok}" }
+                if i == 4 {
+                    if arg == "." { continue }
+                    let value = FileRef.length(path)
+                    expected = "${value}"
+                }
+                if i == 5 {
+                    if arg != "notes" { continue }
+                    for needle in ["alpha","beta","absent"] {
+                        let at = FileRef.find(path,std.ffi.CStr.from_str(needle)?)
+                        emit("            assert FileTextFindIndex(\"notes\",\"${needle}\") == ${at}\n            assert files.find_text(\"notes\",\"${needle}\") == ${at}\n")?
+                    }
+                    continue
+                }
+                emit("            assert ${name}(\"${arg}\") == ${expected}\n            assert ${method}(\"${arg}\") == ${expected}\n")?
+            }
+        } else if i == 6 || i == 8 {
+            emit("            assert SaveFileData(\"one\",[0,255,1,0,127])\n            assert files.save_data(\"two\",[0,255,1,0,127])\n            check_decoded(files.load_data(\"one\"),${data})\n            check_decoded(LoadFileData(\"two\"),${data})\n            assert LoadFileData(\"missing\") is .None\n")?
+        } else {
+            emit("            assert SaveFileText(\"one\",\"alpha beta alpha\")\n            assert files.save_text(\"two\",\"alpha beta alpha\")\n            assert (files.load_text(\"one\") ?? \"\") == \"${content}\"\n            assert (LoadFileText(\"two\") ?? \"\") == \"${content}\"\n            assert LoadFileText(\"missing\") is .None\n")?
+        }
+        emit("        }\n    }\n}\n")?
+    }
+    std.sys.Fs.remove_tree(root)?
+}

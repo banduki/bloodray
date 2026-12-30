@@ -106,8 +106,20 @@ extern service Ref {
 
 priv fn emit(s: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out(s)? }
 
-pub fn main() fails { std.sys.IoError } {
+pub fn main() fails { std.sys.IoError, std.Malformed } {
     provide { std.sys.Host, Ref, Spatial, Pixels, Raster, NativeBench } {
+        if std.os.args().contains("--files") {
+            provide { std.Unsafe } { provide { std.mem.Arena, FileRef } { file_capture()? } }
+            return
+        }
+        if std.os.args().contains("--paths") {
+            provide { std.Unsafe } { provide { std.mem.Arena, PathRef } { path_capture()? } }
+            return
+        }
+        if std.os.args().contains("--data") {
+            provide { std.Unsafe } { provide { DataRef } { data_capture()? } }
+            return
+        }
         if std.os.args().contains("--bench") { native_bench()?; return }
         if std.os.args().contains("--sunset") { sunset_capture()?; return }
         emit("namespace bloodray\n\n// Captured with tools/reference. Regenerate from the pinned raylib build.\n")?

@@ -52,6 +52,7 @@ Explicit `ctx.draw` callbacks borrow the image under a lock. Do not reenter the 
 
 | Area | Implementation |
 | --- | --- |
+| Core services | [Data and checksums](src/data.blood), [paths](src/paths.blood), [file access](src/files.blood) |
 | Vectors, matrices and rotations | [Vectors](src/vectors.blood), [matrices](src/matrix.blood), [quaternions](src/rotation.blood) |
 | Cameras and picking | [2D](src/geometry.blood), [3D](src/camera.blood), [rays](src/ray.blood) |
 | CPU drawing | [Shapes](src/draw.blood), [triangles](src/triangles.blood), [splines](src/splines.blood) |
@@ -60,6 +61,24 @@ Explicit `ctx.draw` callbacks borrow the image under a lock. Do not reenter the 
 | Graphics state | [Portable matrix stack](src/rlgl.blood), [shared frames](src/frame.blood), [Blood shaders](src/shader.blood), [Metal](platforms/macos/src/metal.blood) |
 
 The compatibility API follows raylib names where supported. Blood slices carry their own lengths, output parameters use `mut`, and quaternions use `Vector4`. C ABI compatibility is outside this package's current scope.
+
+## File and data conventions
+
+Use `FileContext {}` directly or provide `FileAccess(files)` for raylib-style calls. Both use the selected Blood filesystem. The following example runs in memory.
+
+```blood
+provide { std.sys.MemFs() } {
+    let files = bloodray.FileContext {}
+    provide { bloodray.FileAccess(files) } {
+        assert bloodray.SaveFileText("note","hello")
+        assert (files.load_text("note") ?? "") == "hello"
+    }
+}
+```
+
+The four file callback setters take a mutable file context first. Configure it before entering the scope. Pass `.None` to restore filesystem access. A callback failure is returned directly. Leaving a nested scope restores the previous table. File loads return owned optional values, saves return booleans, and explicit unload functions consume their argument. Blood file replacement uses atomic writes. Text must be UTF-8. In the macOS fixtures `IsPathDirectory` returns true for a missing path. Use `DirectoryExists` to check existence.
+
+Base64 strings omit the C terminator. The decoder returns `.None` for malformed or noncanonical input. This strict behavior has separate Blood tests. Digest results are owned arrays of raylib numeric words. Missing file extensions return an empty string.
 
 ## Development
 

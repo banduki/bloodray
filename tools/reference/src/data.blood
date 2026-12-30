@@ -1,0 +1,81 @@
+namespace reference
+
+extern service DataRef {
+    fn crc(@ptr bytes:[u8],size:i32) -> u32 = "ComputeCRC32"
+    fn md5(@ptr bytes:[u8],size:i32) -> std.ffi.Ptr<u32> = "ComputeMD5"
+    fn sha1(@ptr bytes:[u8],size:i32) -> std.ffi.Ptr<u32> = "ComputeSHA1"
+    fn sha256(@ptr bytes:[u8],size:i32) -> std.ffi.Ptr<u32> = "ComputeSHA256"
+    fn encode(@ptr bytes:[u8],size:i32,mut count:i32) -> std.ffi.Ptr<u8> = "EncodeDataBase64"
+    fn decode(text:std.ffi.Ptr<u8>,mut count:i32) -> std.ffi.Ptr<u8> = "DecodeDataBase64"
+    fn free(p:std.ffi.Ptr<u8>) = "MemFree"
+}
+
+priv fn literal(bytes:[u8]) -> str {
+    let s = "["
+    for i in 0..bytes.len() {
+        if i > 0 { s.push(",") }
+        let b = bytes[i]
+        s.push("${b}")
+    }
+    s.push("]")
+    s
+}
+
+priv fn digest(name:str,method:str,bytes:[u8],count:u64) needs { DataRef,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
+    let n = bytes.len().to_i32()
+    let ptr = if count == 4 { DataRef.md5(bytes,n) }
+        else if count == 5 { DataRef.sha1(bytes,n) } else { DataRef.sha256(bytes,n) }
+    let words = "["
+    for i in 0..count {
+        if i > 0 { words.push(",") }
+        let word = ptr.add(i).read()
+        words.push("${word}")
+    }
+    words.push("]")
+    let data = literal(bytes)
+    emit("    check_words(${name}(${data}), ${words})\n    check_words(${method}(${data}), ${words})\n")?
+}
+
+priv fn data_capture() needs { DataRef,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
+    emit("namespace bloodray\n\n// Captured by tools/reference --data from raylib 6.2 on macOS ARM64.\n")?
+    for name in ["ComputeCRC32","ComputeMD5","ComputeSHA1","ComputeSHA256","EncodeDataBase64","DecodeDataBase64"] {
+        emit("test \"raylib 6.2 ${name}\" {\n")?
+        for size in [1u64,2,3,4,55,56,63,64,65,129] {
+            let v = Vec.new<u8>()
+            for i in 0..size { v.push(((i*197+size*23)%256).to_u8()) }
+            if size == 3 { v = [97,98,99] }
+            if size == 4 { v = [0,255,251,0] }
+            let data = literal(v)
+            let n = size.to_i32()
+            if name == "ComputeCRC32" {
+                let crc = DataRef.crc(v,n)
+                emit("    assert ComputeCRC32(${data}) == ${crc}\n    assert crc32(${data}) == ${crc}\n")?
+            } else if name == "ComputeMD5" { digest(name,"md5",v,4)? }
+            else if name == "ComputeSHA1" { digest(name,"sha1",v,5)? }
+            else if name == "ComputeSHA256" { digest(name,"sha256",v,8)? }
+            else {
+                let written:i32 = 0
+                let encoded = DataRef.encode(v,n,mut written)
+                defer DataRef.free(encoded)
+                let text = Vec.new<u8>()
+                for i in 0..written.to_u64() {
+                    let b = encoded.add(i).read()
+                    if b == 0 { break }
+                    text.push(b)
+                }
+                let s = std.text.from_utf8_lossy(text)
+                if name == "EncodeDataBase64" {
+                    emit("    assert EncodeDataBase64(${data}) == \"${s}\"\n    assert encode_base64(${data}) == \"${s}\"\n")?
+                } else {
+                    let length:i32 = 0
+                    let decoded = DataRef.decode(encoded,mut length)
+                    defer DataRef.free(decoded)
+                    assert length == n
+                    for i in 0..size { assert decoded.add(i).read() == v[i] }
+                    emit("    check_decoded(DecodeDataBase64(\"${s}\"), ${data})\n    check_decoded(decode_base64(\"${s}\"), ${data})\n")?
+                }
+            }
+        }
+        emit("}\n")?
+    }
+}
