@@ -16,3 +16,9 @@ test "only consecutive equal draw state batches merge" {
     assert scene.batches[2].raster.depth_write
     assert scene.batches[5].raster.viewport != scene.batches[6].raster.viewport
 }
+priv fn check_strip(image:bloodray.Image,index:i32,c:bloodray.Color) {
+    for y in 0i32..16 {
+        assert image.get_pixel(index*2,y) == c
+        assert image.get_pixel(index*2+1,y) == c
+    }
+}

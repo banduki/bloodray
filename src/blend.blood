@@ -1,0 +1,153 @@
+namespace bloodray
+
+pub const RL_BLEND_ALPHA:i32 = 0
+pub const BLEND_ALPHA:i32 = RL_BLEND_ALPHA
+pub const RL_BLEND_ADDITIVE:i32 = 1
+pub const BLEND_ADDITIVE:i32 = RL_BLEND_ADDITIVE
+pub const RL_BLEND_MULTIPLIED:i32 = 2
+pub const BLEND_MULTIPLIED:i32 = RL_BLEND_MULTIPLIED
+pub const RL_BLEND_ADD_COLORS:i32 = 3
+pub const BLEND_ADD_COLORS:i32 = RL_BLEND_ADD_COLORS
+pub const RL_BLEND_SUBTRACT_COLORS:i32 = 4
+pub const BLEND_SUBTRACT_COLORS:i32 = RL_BLEND_SUBTRACT_COLORS
+pub const RL_BLEND_ALPHA_PREMULTIPLY:i32 = 5
+pub const BLEND_ALPHA_PREMULTIPLY:i32 = RL_BLEND_ALPHA_PREMULTIPLY
+pub const RL_BLEND_CUSTOM:i32 = 6
+pub const BLEND_CUSTOM:i32 = RL_BLEND_CUSTOM
+pub const RL_BLEND_CUSTOM_SEPARATE:i32 = 7
+pub const BLEND_CUSTOM_SEPARATE:i32 = RL_BLEND_CUSTOM_SEPARATE
+pub const RL_ZERO:i32 = 0x0
+pub const RL_ONE:i32 = 0x1
+pub const RL_SRC_COLOR:i32 = 0x300
+pub const RL_ONE_MINUS_SRC_COLOR:i32 = 0x301
+pub const RL_SRC_ALPHA:i32 = 0x302
+pub const RL_ONE_MINUS_SRC_ALPHA:i32 = 0x303
+pub const RL_DST_ALPHA:i32 = 0x304
+pub const RL_ONE_MINUS_DST_ALPHA:i32 = 0x305
+pub const RL_DST_COLOR:i32 = 0x306
+pub const RL_ONE_MINUS_DST_COLOR:i32 = 0x307
+pub const RL_SRC_ALPHA_SATURATE:i32 = 0x308
+pub const RL_CONSTANT_COLOR:i32 = 0x8001
+pub const RL_ONE_MINUS_CONSTANT_COLOR:i32 = 0x8002
+pub const RL_CONSTANT_ALPHA:i32 = 0x8003
+pub const RL_ONE_MINUS_CONSTANT_ALPHA:i32 = 0x8004
+pub const RL_FUNC_ADD:i32 = 0x8006
+pub const RL_MIN:i32 = 0x8007
+pub const RL_MAX:i32 = 0x8008
+pub const RL_FUNC_SUBTRACT:i32 = 0x800a
+pub const RL_FUNC_REVERSE_SUBTRACT:i32 = 0x800b
+
+@derive(Copy,Eq)
+pub struct BlendEquation { src:i32 = RL_SRC_ALPHA,dst:i32 = RL_ONE_MINUS_SRC_ALPHA,op:i32 = RL_FUNC_ADD }
+@derive(Copy,Eq)
+pub struct BlendFactors { rgb:BlendEquation = BlendEquation {},alpha:BlendEquation = BlendEquation {} }
+@derive(Copy,Eq)
+pub struct BlendState {
+    enabled:bool = true
+    mask:i32 = 15
+    factors:BlendFactors = BlendFactors {}
+}
+priv fn unified(src:i32,dst:i32,op:i32) -> BlendFactors {
+    let eq = BlendEquation { src,dst,op }
+    BlendFactors { rgb:eq,alpha:eq }
+}
+priv fn valid_factor(n:i32) -> bool {
+    n == 0 || n == 1 || (n >= RL_SRC_COLOR && n <= RL_SRC_ALPHA_SATURATE) ||
+        (n >= RL_CONSTANT_COLOR && n <= RL_ONE_MINUS_CONSTANT_ALPHA)
+}
+priv fn valid_equation(e:BlendEquation) -> bool {
+    valid_factor(e.src) && valid_factor(e.dst) &&
+        ((e.op >= RL_FUNC_ADD && e.op <= RL_MAX) || e.op == RL_FUNC_SUBTRACT || e.op == RL_FUNC_REVERSE_SUBTRACT)
+}
+pub fn rlSetBlendFactors(src:i32,dst:i32,op:i32) needs { RenderState } {
+    let f = unified(src,dst,op)
+    if valid_equation(f.rgb) { RenderState.set_factors(false,f) }
+}
+pub fn rlSetBlendFactorsSeparate(srcRGB:i32,dstRGB:i32,srcAlpha:i32,dstAlpha:i32,eqRGB:i32,eqAlpha:i32) needs { RenderState } {
+    let rgb = BlendEquation { src:srcRGB,dst:dstRGB,op:eqRGB }
+    let alpha = BlendEquation { src:srcAlpha,dst:dstAlpha,op:eqAlpha }
+    if valid_equation(rgb) && valid_equation(alpha) { RenderState.set_factors(true,BlendFactors { rgb,alpha }) }
+}
+pub fn rlSetBlendMode(mode:i32) needs { RenderState } {
+    if mode < 0 || mode > RL_BLEND_CUSTOM_SEPARATE { return }
+    let s = RenderState.raster()
+    s.blend.factors = if mode == RL_BLEND_ADDITIVE { unified(RL_SRC_ALPHA,1,RL_FUNC_ADD) }
+        else if mode == RL_BLEND_MULTIPLIED { unified(RL_DST_COLOR,RL_ONE_MINUS_SRC_ALPHA,RL_FUNC_ADD) }
+        else if mode == RL_BLEND_ADD_COLORS { unified(1,1,RL_FUNC_ADD) }
+        else if mode == RL_BLEND_SUBTRACT_COLORS { unified(1,1,RL_FUNC_SUBTRACT) }
+        else if mode == RL_BLEND_ALPHA_PREMULTIPLY { unified(1,RL_ONE_MINUS_SRC_ALPHA,RL_FUNC_ADD) }
+        else if mode >= RL_BLEND_CUSTOM { RenderState.factors(mode == RL_BLEND_CUSTOM_SEPARATE) }
+        else { BlendFactors {} }
+    RenderState.set_raster(s)
+}
+pub fn rlEnableColorBlend() needs { RenderState } {
+    let s = RenderState.raster()
+    s.blend.enabled = true
+    RenderState.set_raster(s)
+}
+pub fn rlDisableColorBlend() needs { RenderState } {
+    let s = RenderState.raster()
+    s.blend.enabled = false
+    RenderState.set_raster(s)
+}
+pub fn rlColorMask(r:bool,g:bool,b:bool,a:bool) needs { RenderState } {
+    let s = RenderState.raster()
+    let mask:i32 = 0
+    if r { mask += 8 }
+    if g { mask += 4 }
+    if b { mask += 2 }
+    if a { mask += 1 }
+    s.blend.mask = mask
+    RenderState.set_raster(s)
+}
+pub fn BeginBlendMode(mode:i32) needs { RenderState,Drawing } {
+    RenderState.push_raster()
+    rlSetBlendMode(mode)
+    push_plane()
+}
+pub fn EndBlendMode() needs { RenderState,Drawing } { Drawing.leave(); RenderState.pop_raster() }
+
+// The constant blend color starts at transparent black in rlgl.
+priv fn weight(f:i32,s:i32,d:i32,sa:i32,da:i32,alpha:bool) -> i32 {
+    if f == RL_SRC_COLOR { return s }
+    if f == RL_ONE_MINUS_SRC_COLOR { return 255-s }
+    if f == RL_DST_COLOR { return d }
+    if f == RL_ONE_MINUS_DST_COLOR { return 255-d }
+    if f == RL_SRC_ALPHA { return sa }
+    if f == RL_ONE_MINUS_SRC_ALPHA { return 255-sa }
+    if f == RL_DST_ALPHA { return da }
+    if f == RL_ONE_MINUS_DST_ALPHA { return 255-da }
+    if f == RL_SRC_ALPHA_SATURATE && !alpha { return std.num.min(sa,255-da) }
+    if f == RL_ZERO || f == RL_CONSTANT_COLOR || f == RL_CONSTANT_ALPHA { return 0 }
+    255
+}
+priv fn component(e:BlendEquation,src:u8,dst:u8,sa:u8,da:u8,alpha:bool) -> u8 {
+    if e.op == RL_MIN { return std.num.min(src,dst) }
+    if e.op == RL_MAX { return std.num.max(src,dst) }
+    let s = src.to_i32()
+    let d = dst.to_i32()
+    let left = s*weight(e.src,s,d,sa.to_i32(),da.to_i32(),alpha)
+    let right = d*weight(e.dst,s,d,sa.to_i32(),da.to_i32(),alpha)
+    let sum = if e.op == RL_FUNC_SUBTRACT { left-right } else if e.op == RL_FUNC_REVERSE_SUBTRACT { right-left } else { left+right }
+    (std.num.max(0i32,std.num.min(65025i32,sum)+127)/255).to_u8()
+}
+pub fn BlendState.apply(state:BlendState,s:Color,d:Color) -> Color {
+    let f = state.factors
+    let c = s
+    if state.enabled && (s.a != 255 || f != BlendFactors {}) {
+        c.r = component(f.rgb,s.r,d.r,s.a,d.a,false)
+        c.g = component(f.rgb,s.g,d.g,s.a,d.a,false)
+        c.b = component(f.rgb,s.b,d.b,s.a,d.a,false)
+        c.a = component(f.alpha,s.a,d.a,s.a,d.a,true)
+    }
+    if state.mask/8%2 == 0 { c.r = d.r }
+    if state.mask/4%2 == 0 { c.g = d.g }
+    if state.mask/2%2 == 0 { c.b = d.b }
+    if state.mask%2 == 0 { c.a = d.a }
+    c
+}
+fn Image.fragment(mut img:Image,x:i32,y:i32,c:Color,state:RasterState) {
+    if state.image_blend { img.draw_pixel(x,y,c); return }
+    let out = state.blend.apply(c,img.get_pixel(x,y))
+    img.set_pixel(x,y,out)
+}

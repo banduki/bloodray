@@ -46,11 +46,11 @@ priv fn clipped_line(mut img: Image, vertices: [ClipVertex],pass:Pass,shader:Fra
         let x = p.x.round().to_i32()
         let y = p.y.round().to_i32()
         let z = Lerp(a.position.z/a.position.w,b.position.z/b.position.w,t)
-        if depth_test(mut img,x,y,z,state,pass.scissor) { img.draw_pixel(x,y,shader.sample(ColorLerp(a.color,b.color,t),x.to_u64(),y.to_u64())) }
+        if depth_test(mut img,x,y,z,state,pass.scissor) { img.fragment(x,y,shader.sample(ColorLerp(a.color,b.color,t),x.to_u64(),y.to_u64()),state) }
     }
 }
 priv fn draw_clipped(mut img: Image,vertices: [ClipVertex],w: i32,h: i32,shader:FragmentShader) {
-    draw_region(mut img,vertices,w,h,shader,RasterState { depth_test:true })
+    draw_region(mut img,vertices,w,h,shader,RasterState { depth_test:true,image_blend:true })
 }
 priv fn draw_region(mut img:Image,vertices:[ClipVertex],w:i32,h:i32,shader:FragmentShader,state:RasterState) {
     let bounds = full_region(img.width(),img.height())

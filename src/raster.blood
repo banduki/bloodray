@@ -7,6 +7,8 @@ pub const RL_CULL_FACE_BACK:i32 = 1
 // left. Resolve them once per draw, after selecting the destination surface.
 @derive(Copy,Eq)
 pub struct RasterState {
+    image_blend:bool = false
+    blend:BlendState = BlendState {}
     viewport:Option<PixelRegion> = .None
     scissor:Option<PixelRegion> = .None
     scissor_enabled:bool = false

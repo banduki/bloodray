@@ -1,0 +1,22 @@
+namespace scenes
+
+// Generated from raylib 6.2 with --blend-state.
+test "rlgl blend state scene" {
+    let image = blend_scene().replay()
+    check_strip(image,0,bloodray.Color { r:102,g:119,b:119,a:164 })
+    check_strip(image,1,bloodray.Color { r:119,g:153,b:170,a:232 })
+    check_strip(image,2,bloodray.Color { r:75,g:129,b:133,a:204 })
+    check_strip(image,3,bloodray.Color { r:255,g:255,b:204,a:255 })
+    check_strip(image,4,bloodray.Color { r:153,g:51,b:0,a:0 })
+    check_strip(image,5,bloodray.Color { r:238,g:221,b:153,a:221 })
+    check_strip(image,6,bloodray.Color { r:0,g:0,b:102,a:119 })
+    check_strip(image,7,bloodray.Color { r:51,g:102,b:51,a:204 })
+    check_strip(image,8,bloodray.Color { r:204,g:153,b:51,a:85 })
+    check_strip(image,9,bloodray.Color { r:204,g:102,b:51,a:204 })
+    check_strip(image,10,bloodray.Color { r:102,g:102,b:119,a:204 })
+    check_strip(image,11,bloodray.Color { r:51,g:119,b:153,a:164 })
+    check_strip(image,12,bloodray.Color { r:102,g:119,b:119,a:164 })
+    check_strip(image,13,bloodray.Color { r:204,g:153,b:71,a:69 })
+    check_strip(image,14,bloodray.Color { r:92,g:133,b:163,a:255 })
+    check_strip(image,15,bloodray.Color { r:102,g:119,b:119,a:164 })
+}

@@ -1,7 +1,7 @@
 namespace bloodray
 
 pub struct Batch {
-    raster:RasterState = RasterState {}
+    raster:RasterState = RasterState { image_blend:true }
     first: u64
     count: u64
     matrix: Matrix
@@ -42,7 +42,7 @@ priv fn batch(mut f: Frame,m: Matrix,n: u64,lines: bool,depth: bool,raster:Raste
     f.batches.push(Batch { first: f.vertices.len(),count: n,matrix: m,lines,depth,raster })
 }
 pub fn Frame.geometry(mut f: Frame,v: [ClipVertex],m: Matrix) {
-    f.geometry_state(v,m,RasterState { depth_test:true })
+    f.geometry_state(v,m,RasterState { depth_test:true,image_blend:true })
 }
 pub fn Frame.geometry_state(mut f:Frame,v:[ClipVertex],m:Matrix,raster:RasterState) {
     assert v.len() >= 2 && v.len() <= 4
@@ -60,7 +60,7 @@ fn flat(p: Vector2,c: Color) -> ClipVertex {
     object_point(Vector3 { x: p.x,y: p.y,z: 0.0 },c)
 }
 pub fn Frame.triangle(mut f: Frame,a: Vector2,b: Vector2,c: Vector2,ca: Color,cb: Color,cc: Color) {
-    batch(mut f,MatrixOrtho(0.0,f.width.to_f64(),f.height.to_f64(),0.0,-1.0,1.0),3,false,false,RasterState {})
+    batch(mut f,MatrixOrtho(0.0,f.width.to_f64(),f.height.to_f64(),0.0,-1.0,1.0),3,false,false,RasterState { image_blend:true })
     f.vertices.push(flat(a,ca))
     f.vertices.push(flat(b,cb))
     f.vertices.push(flat(c,cc))
@@ -107,7 +107,7 @@ priv fn render_batches(f:Frame,p:Program,mut img:Image,sx:f32,sy:f32) {
                 let dv = p.vertex.run(d.position)
                 let cv = p.vertex.run(c.position)
                 triangle_depth(mut img,Vector2 { x:av.x*sx,y:av.y*sy },Vector2 { x:dv.x*sx,y:dv.y*sy },
-                    Vector2 { x:cv.x*sx,y:cv.y*sy },a.color,d.color,c.color,true,.None,p.fragment,RasterState {},full_region(w,h))
+                    Vector2 { x:cv.x*sx,y:cv.y*sy },a.color,d.color,c.color,true,.None,p.fragment,RasterState { image_blend:true },full_region(w,h))
             }
             i += n
         }

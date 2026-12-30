@@ -50,6 +50,16 @@ extern service Metal {
     @objc("colorAttachments") fn colors(desc:Obj) -> Obj
     @objc("objectAtIndexedSubscript:") fn at(array:Obj,i:u64) -> Obj
     @objc("setPixelFormat:") fn format(desc:Obj,fmt:u64)
+    @objc_class("NSNumber") fn number_class() -> Obj
+    @objc_class("NSMutableDictionary") fn cache_class() -> Obj
+    @objc("numberWithUnsignedLongLong:") fn number(cls:Obj,key:u64) -> Obj
+    @objc("setObject:forKey:") fn insert(cache:Obj,value:Obj,key:Obj)
+    @objc("removeAllObjects") fn reset_cache(cache:Obj)
+    @objc("count") fn cache_size(cache:Obj) -> u64
+    @objc("setSourceAlphaBlendFactor:") fn src_alpha(desc:Obj,factor:u64)
+    @objc("setRgbBlendOperation:") fn rgb_op(desc:Obj,op:u64)
+    @objc("setAlphaBlendOperation:") fn alpha_op(desc:Obj,op:u64)
+    @objc("setWriteMask:") fn color_mask(desc:Obj,mask:u64)
     @objc("setBlendingEnabled:") fn blend(desc:Obj,on:bool)
     @objc("setSourceRGBBlendFactor:") fn src(desc:Obj,factor:u64)
     @objc("setDestinationRGBBlendFactor:") fn dst(desc:Obj,factor:u64)
@@ -139,6 +149,7 @@ priv fn source(p:bloodray.Program,side:u64) -> str {
 @derive(Copy)
 priv struct Gpu {
     pattern:Option<Obj> = .None, index_count:u64, count:u64, precomputed:bool = false,
+    descriptor:Obj, variants:Obj,
     device:Obj, queue:Obj, pipeline:Obj, flat:Obj, depth:Obj, read_depth:Obj, compute:Obj,
     mesh:Obj, indices:Obj, slots:[Obj;3]
 }
@@ -238,7 +249,7 @@ priv fn build(gpu:Obj,p:bloodray.Program,side:u64,geometry:bloodray.IndexedMesh)
         Device.upload(tex,Region { w,h },0,bytes,w*4)
         pattern = .Some(tex)
     }
-    .Some(Gpu { pattern,index_count:ix.len(),count:side*side,device:Metal.keep(gpu),queue:Metal.keep(queue),pipeline:Metal.keep(pipeline),
+    .Some(Gpu { descriptor:Metal.keep(desc),variants:AppKit.create(Metal.cache_class()),pattern,index_count:ix.len(),count:side*side,device:Metal.keep(gpu),queue:Metal.keep(queue),pipeline:Metal.keep(pipeline),
         flat:Metal.keep(flat),read_depth:Metal.keep(read_depth),depth:Metal.keep(depth),compute:Metal.keep(compute),mesh:Metal.keep(mesh),indices:Metal.keep(indices),
         slots:[Metal.keep(a),Metal.keep(b),Metal.keep(c)] })
 }
@@ -250,6 +261,8 @@ priv fn destroy(g:Gpu) needs { AppKit } {
     AppKit.release(g.flat)
     AppKit.release(g.read_depth)
     AppKit.release(g.depth)
+    AppKit.release(g.variants)
+    AppKit.release(g.descriptor)
     AppKit.release(g.pipeline)
     AppKit.release(g.compute)
     AppKit.release(g.queue)
@@ -292,7 +305,7 @@ priv fn encode_pass(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf
     let .Some(enc) = Metal.encoder(cmd,pass) else { return false }
     let full = bloodray.full_region(Metal.width(target).to_i32(),Metal.height(target).to_i32())
     let base = pass_options ?? bloodray.Pass { viewport:full,scissor:full }
-    let baseline = bloodray.RasterState {}
+    let baseline = bloodray.RasterState { image_blend:true }
     let current = baseline
     let visible = configure_raster(enc,frame.width,frame.height,base,current)
     Metal.use(enc,g.pipeline)
@@ -302,6 +315,10 @@ priv fn encode_pass(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf
         Metal.vertices(enc,vertices,0,0)
         for b in frame.batches {
             if current != b.raster {
+                if current.blend != b.raster.blend || current.image_blend != b.raster.image_blend {
+                    let .Some(pipeline) = blend_pipeline(g,b.raster) else { Metal.end(enc); return false }
+                    Metal.use(enc,pipeline)
+                }
                 current = b.raster
                 visible = configure_raster(enc,frame.width,frame.height,base,current)
             }
@@ -313,6 +330,7 @@ priv fn encode_pass(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf
         }
     }
     if frame.instances is .Some(matrix) {
+        Metal.use(enc,g.pipeline)
         if current != baseline { let _restored = configure_raster(enc,frame.width,frame.height,base,baseline) }
         Metal.depth(enc,g.depth)
         Metal.vertices(enc,g.mesh,0,0)
@@ -334,4 +352,56 @@ priv fn configure_raster(enc:Obj,w:i32,h:i32,base:bloodray.Pass,state:bloodray.R
     Metal.winding(enc,1)
     Metal.cull(enc,if !state.cull { 0 } else if state.face == bloodray.RL_CULL_FACE_BACK { 2 } else { 1 })
     true
+}
+
+// Metal orders destination alpha and color differently from rlgl. The
+// constant color stays transparent black, so fold those factors here.
+priv fn metal_factor(f:i32,alpha:bool) -> u64 {
+    if f == bloodray.RL_ZERO || f == bloodray.RL_CONSTANT_COLOR || f == bloodray.RL_CONSTANT_ALPHA { return 0 }
+    if f == bloodray.RL_ONE || f == bloodray.RL_ONE_MINUS_CONSTANT_COLOR || f == bloodray.RL_ONE_MINUS_CONSTANT_ALPHA { return 1 }
+    if f == bloodray.RL_SRC_ALPHA_SATURATE { return if alpha { 1 } else { 10 } }
+    if f == bloodray.RL_DST_ALPHA { return 8 }
+    if f == bloodray.RL_ONE_MINUS_DST_ALPHA { return 9 }
+    if f == bloodray.RL_DST_COLOR { return if alpha { 8 } else { 6 } }
+    if f == bloodray.RL_ONE_MINUS_DST_COLOR { return if alpha { 9 } else { 7 } }
+    if f == bloodray.RL_SRC_COLOR { return if alpha { 4 } else { 2 } }
+    if f == bloodray.RL_ONE_MINUS_SRC_COLOR { return if alpha { 5 } else { 3 } }
+    if f == bloodray.RL_SRC_ALPHA { 4 } else { 5 }
+}
+priv fn metal_op(op:i32) -> u64 {
+    if op == bloodray.RL_FUNC_SUBTRACT { 1 }
+    else if op == bloodray.RL_FUNC_REVERSE_SUBTRACT { 2 }
+    else if op == bloodray.RL_MIN { 3 }
+    else if op == bloodray.RL_MAX { 4 }
+    else { 0 }
+}
+priv fn blend_pipeline(g:Gpu,state:bloodray.RasterState) -> Option<Obj> needs { AppKit,Metal } {
+    if state.image_blend { return .Some(g.pipeline) }
+    let b = state.blend
+    let rgb = b.factors.rgb
+    let alpha = b.factors.alpha
+    let sr = metal_factor(rgb.src,false)
+    let dr = metal_factor(rgb.dst,false)
+    let sa = metal_factor(alpha.src,true)
+    let da = metal_factor(alpha.dst,true)
+    let rop = metal_op(rgb.op)
+    let aop = metal_op(alpha.op)
+    let code = if b.enabled { (((((sr*16+dr)*16+sa)*16+da)*8+rop)*8+aop)+1 } else { 0u64 }
+    let key = Metal.number(Metal.number_class(),code*16+b.mask.to_u64())
+    if AppKit.lookup(g.variants,key) is .Some(found) { return .Some(found) }
+    // Only the encoding thread mutates this renderer's pipeline descriptor.
+    let color = Metal.at(Metal.colors(g.descriptor),0)
+    Metal.blend(color,b.enabled)
+    Metal.color_mask(color,b.mask.to_u64())
+    Metal.src(color,sr)
+    Metal.dst(color,dr)
+    Metal.src_alpha(color,sa)
+    Metal.dst_alpha(color,da)
+    Metal.rgb_op(color,rop)
+    Metal.alpha_op(color,aop)
+    let .Some(result) = Metal.pipeline(g.device,g.descriptor,0) else { return .None }
+    defer AppKit.release(result)
+    if Metal.cache_size(g.variants) >= 128 { Metal.reset_cache(g.variants) }
+    Metal.insert(g.variants,result,key)
+    .Some(result)
 }

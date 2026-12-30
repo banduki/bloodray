@@ -10,6 +10,8 @@ pub const RL_QUADS: i32 = 7
 // The model transform stack is independent from the world-to-view matrix.
 struct MatrixState {
     raster:RasterState = RasterState {}
+    custom:BlendFactors = BlendFactors {}
+    separate:BlendFactors = BlendFactors {}
     saved:Vec<RasterState> = []
     cameras:Vec<Matrix> = []
     primitive: i32 = 0
@@ -64,6 +66,8 @@ priv fn pop_matrix(mut s: MatrixState) {
 }
 
 pub service RenderState {
+    fn factors(separate:bool) -> BlendFactors
+    fn set_factors(separate:bool,f:BlendFactors)
     fn raster() -> RasterState
     fn set_raster(value:RasterState)
     fn push_raster()
@@ -91,6 +95,12 @@ pub service RenderState {
 
 pub layer Matrices(width: i32,height: i32): RenderState {
     let state: std.sync.Shared<std.sync.Mutex<MatrixState>> = matrix_storage(width,height)
+    fn factors(separate:bool) -> BlendFactors {
+        state.with_mutex(|mut s:MatrixState| { if separate { s.separate } else { s.custom } })
+    }
+    fn set_factors(separate:bool,f:BlendFactors) {
+        state.with_mutex(|mut s:MatrixState| { if separate { s.separate = f } else { s.custom = f } })
+    }
     fn raster() -> RasterState { state.with_mutex(|mut s:MatrixState| { s.raster }) }
     fn set_raster(value:RasterState) { state.with_mutex(|mut s:MatrixState| { s.raster = value }) }
     fn push_raster() { state.with_mutex(|mut s:MatrixState| { s.saved.push(s.raster) }) }

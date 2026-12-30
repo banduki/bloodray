@@ -18,11 +18,20 @@ extern service RasterProfile {
     fn mask() = "rlEnableDepthMask"
     fn unmask() = "rlDisableDepthMask"
     fn cull() = "rlEnableBackfaceCulling"
+    fn mode(m:i32) = "rlSetBlendMode"
+    fn factors(s:i32,d:i32,e:i32) = "rlSetBlendFactors"
+    fn separate(s:i32,d:i32,a:i32,b:i32,e:i32,f:i32) = "rlSetBlendFactorsSeparate"
+    fn channels(r:bool,g:bool,b:bool,a:bool) = "rlColorMask"
+    fn disable() = "rlDisableColorBlend"
+    fn enable() = "rlEnableColorBlend"
     fn face(mode:i32) = "rlSetCullFace"
 }
 priv fn tile(z:f32,r:u8,g:u8,b:u8) needs { RasterProfile } {
+    translucent(z,r,g,b,255)
+}
+priv fn translucent(z:f32,r:u8,g:u8,b:u8,a:u8) needs { RasterProfile } {
     RasterProfile.begin(7)
-    RasterProfile.color(r,g,b,255)
+    RasterProfile.color(r,g,b,a)
     RasterProfile.point(-1.0,-1.0,z)
     RasterProfile.point(1.0,-1.0,z)
     RasterProfile.point(1.0,1.0,z)
@@ -92,6 +101,57 @@ priv fn raster_capture() needs { NativeBench,RasterProfile,Spatial,std.sys.Stdio
             row.push("${code}")
         }
         emit("    check_raster_row(image,${y},\"${row}\")\n")?
+    }
+    emit("}\n")?
+}
+priv fn blend_capture() needs { NativeBench,RasterProfile,Spatial,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(32,16,c"rlgl state")
+    assert NativeBench.ready()
+    defer NativeBench.close()
+    let t = NativeBench.target(32,16)
+    defer NativeBench.release(t)
+    NativeBench.bind(t.id)
+    defer NativeBench.unbind()
+    NativeBench.clear_color(51,102,153,204)
+    NativeBench.clear()
+    let id = Spatial.op_MatrixIdentity()
+    RasterProfile.projection(id)
+    RasterProfile.view(id)
+    NativeBench.no_cull()
+    NativeBench.viewport(0,0,32,16)
+    RasterProfile.clip()
+    for i in 0i32..16 {
+        RasterProfile.scissor(2*i,0,2,16)
+        if i == 6 { RasterProfile.factors(1,1,0x800b) }
+        if i == 7 { RasterProfile.separate(1,1,1,1,0x8007,0x8008) }
+        if i < 8 { RasterProfile.mode(i) }
+        if i == 8 { RasterProfile.disable() }
+        if i == 9 { RasterProfile.channels(true,false,true,false) }
+        if i == 10 { RasterProfile.enable(); RasterProfile.mode(0) }
+        if i == 11 { RasterProfile.channels(false,true,false,true) }
+        if i == 12 { RasterProfile.channels(true,true,true,true) }
+        if i == 13 { RasterProfile.factors(0x300,0x307,0x8006); RasterProfile.mode(6) }
+        if i == 14 { RasterProfile.factors(0x308,1,0x8006); RasterProfile.mode(6) }
+        if i == 15 { RasterProfile.mode(0) }
+        translucent(0.0,204,153,51,85)
+    }
+    RasterProfile.unclip()
+    let bytes = Vec.filled<u8>(2048,0)
+    NativeBench.read(0,0,32,16,0x1908,0x1401,mut bytes)
+    emit("namespace scenes\n\n// Generated from raylib 6.2 with --blend-state.\n")?
+    emit("test \"rlgl blend state scene\" {\n    let image = blend_scene().replay()\n")?
+    for x in 0u64..16 {
+        let i = 8*x
+        let r = bytes[i]
+        let g = bytes[i+1]
+        let b = bytes[i+2]
+        let a = bytes[i+3]
+        for y in 0u64..16 {
+            for k in 0u64..8 { assert bytes[y*128+i+k] == bytes[i+k%4] }
+        }
+        emit("    check_strip(image,${x},bloodray.Color { r:${r},g:${g},b:${b},a:${a} })\n")?
     }
     emit("}\n")?
 }

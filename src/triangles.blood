@@ -9,7 +9,7 @@ priv fn mix3(x: u8, y: u8, z: u8, u: f32, v: f32, w: f32) -> u8 {
     byte((x.to_f32()*u+y.to_f32()*v+z.to_f32()*w).round())
 }
 priv fn raster_triangle(mut img: Image, a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color, blend: bool) {
-    triangle_depth(mut img,a,b,c,ca,cb,cc,blend,.None,FragmentShader {},RasterState {},full_region(img.width(),img.height()))
+    triangle_depth(mut img,a,b,c,ca,cb,cc,blend,.None,FragmentShader {},RasterState { image_blend:true },full_region(img.width(),img.height()))
 }
 priv fn triangle_depth(mut img: Image, a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color, blend: bool, depths: Option<Vector3>,shader:FragmentShader,state:RasterState,clip:PixelRegion) {
     let area = b.sub(a).cross_product(c.sub(a))
@@ -40,7 +40,7 @@ priv fn triangle_depth(mut img: Image, a: Vector2, b: Vector2, c: Vector2, ca: C
                     b: mix3(ca.b,cb.b,cc.b,i,j,k), a: mix3(ca.a,cb.a,cc.a,i,j,k)
                 }
             }
-            if blend { img.draw_pixel(x,y,shader.sample(color,x.to_u64(),y.to_u64())) } else { img.set_pixel(x,y,color) }
+            if blend { img.fragment(x,y,shader.sample(color,x.to_u64(),y.to_u64()),state) } else { img.set_pixel(x,y,color) }
         }
     }
 }

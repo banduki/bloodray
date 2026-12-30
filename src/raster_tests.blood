@@ -61,3 +61,43 @@ test "viewport scaling composes with a pass scissor" {
     assert p.viewport == PixelRegion { x:16,y:8,width:16,height:12 }
     assert p.scissor == PixelRegion { x:16,y:12,width:10,height:4 }
 }
+
+test "nested blend scopes restore the previous factors and drawing plane" {
+    let recorder = Recorder.new(6,2)
+    defer Recorder.close(move recorder)
+    provide { Record(recorder),Matrices(6,2) } {
+        ClearBackground(Color { r:20,g:30,b:40 })
+        let original = RenderState.raster()
+        BeginBlendMode(BLEND_ADD_COLORS)
+        let added = RenderState.raster()
+        DrawRectangle(0,0,2,2,Color { r:3,g:5,b:7 })
+        BeginBlendMode(BLEND_SUBTRACT_COLORS)
+        DrawRectangle(2,0,2,2,Color { r:50,g:50,b:50 })
+        EndBlendMode()
+        assert RenderState.raster() == added
+        DrawRectangle(4,0,2,2,Color { r:3,g:5,b:7 })
+        EndBlendMode()
+        assert RenderState.raster() == original
+        assert Drawing.plane() is .None
+    }
+    let img = recorder.take().replay()
+    assert img.get_pixel(0,0) == Color { r:23,g:35,b:47 }
+    assert img.get_pixel(2,0) == Color { r:30,g:20,b:10,a:0 }
+    assert img.get_pixel(4,0) == img.get_pixel(0,0)
+}
+test "custom factors latch on mode selection and invalid input leaves state intact" {
+    provide { Matrices(6,2) } {
+        rlSetBlendFactors(RL_ONE,RL_ZERO,RL_FUNC_ADD)
+        rlSetBlendMode(RL_BLEND_CUSTOM)
+        let replace = RenderState.raster()
+        rlSetBlendFactors(99,RL_ONE,RL_FUNC_ADD)
+        rlSetBlendMode(RL_BLEND_CUSTOM)
+        rlSetBlendMode(-1)
+        assert RenderState.raster() == replace
+        rlSetBlendFactors(RL_ZERO,RL_ONE,RL_FUNC_ADD)
+        assert RenderState.raster() == replace
+        rlSetBlendMode(RL_BLEND_CUSTOM)
+        assert RenderState.raster().blend.apply(RED,BLUE) == BLUE
+        assert replace.blend.apply(RED,BLUE) == RED
+    }
+}

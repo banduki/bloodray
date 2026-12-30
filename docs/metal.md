@@ -150,3 +150,13 @@ The [state scene](../examples/scenes/src/raster.blood) changes viewport, depth t
 blood test --release
 MTL_DEBUG_LAYER=1 blood run mac.main --release -- --verify
 ```
+
+## Blending and color writes
+
+The [blend scene](../examples/scenes/src/raster.blood) draws 16 strips over a translucent background. It checks all eight modes, separate RGB and alpha equations, disabling blending, write masks, custom factor changes and a return to alpha blending. The reference test checks every RGBA channel across all 512 pixels. Metal runs the scene twice to exercise pipeline reuse.
+
+Use `BeginBlendMode` and `EndBlendMode` for scoped shape draws. For explicit geometry, use `RasterState.blend`. The rlgl alpha mode weights source alpha by itself. Direct image drawing keeps the existing straight-alpha compositing rule. Each Metal renderer caches up to 128 pipeline variants keyed by the effective factors, operations and write mask. The cache resets on overflow and is released with the renderer.
+
+```sh
+(cd tools/reference && blood run -- --blend-state) | diff -u examples/scenes/src/blend_reference_tests.blood -
+```

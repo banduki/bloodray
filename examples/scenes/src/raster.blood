@@ -1,8 +1,11 @@
 namespace scenes
 
 priv fn tile(z:f32,r:u8,g:u8,b:u8) needs { bloodray.RenderState,bloodray.Drawing } {
+    translucent(z,r,g,b,255)
+}
+priv fn translucent(z:f32,r:u8,g:u8,b:u8,a:u8) needs { bloodray.RenderState,bloodray.Drawing } {
     bloodray.rlBegin(bloodray.RL_QUADS)
-    bloodray.rlColor4ub(r,g,b,255)
+    bloodray.rlColor4ub(r,g,b,a)
     bloodray.rlVertex3f(-1.0,-1.0,z)
     bloodray.rlVertex3f(1.0,-1.0,z)
     bloodray.rlVertex3f(1.0,1.0,z)
@@ -46,6 +49,34 @@ pub fn raster_scene() -> bloodray.Frame {
         bloodray.BeginScissorMode(12,0,8,3)
         tile(0.0,255,0,255)
         bloodray.EndScissorMode()
+    }
+    recorder.take()
+}
+pub fn blend_scene() -> bloodray.Frame {
+    let recorder = bloodray.Recorder.new(32,16)
+    defer bloodray.Recorder.close(move recorder)
+    provide { bloodray.Record(recorder),bloodray.Matrices(32,16) } {
+        bloodray.ClearBackground(bloodray.Color { r:51,g:102,b:153,a:204 })
+        let id = bloodray.MatrixIdentity()
+        bloodray.rlSetMatrixProjection(id)
+        bloodray.rlSetMatrixModelview(id)
+        bloodray.rlEnableScissorTest()
+        for i in 0i32..16 {
+            bloodray.rlScissor(2*i,0,2,16)
+            if i == 6 { bloodray.rlSetBlendFactors(1,1,bloodray.RL_FUNC_REVERSE_SUBTRACT) }
+            if i == 7 { bloodray.rlSetBlendFactorsSeparate(1,1,1,1,bloodray.RL_MIN,bloodray.RL_MAX) }
+            if i < 8 { bloodray.rlSetBlendMode(i) }
+            if i == 8 { bloodray.rlDisableColorBlend() }
+            if i == 9 { bloodray.rlColorMask(true,false,true,false) }
+            if i == 10 { bloodray.rlEnableColorBlend(); bloodray.rlSetBlendMode(0) }
+            if i == 11 { bloodray.rlColorMask(false,true,false,true) }
+            if i == 12 { bloodray.rlColorMask(true,true,true,true) }
+            if i == 13 { bloodray.rlSetBlendFactors(bloodray.RL_SRC_COLOR,bloodray.RL_ONE_MINUS_DST_COLOR,bloodray.RL_FUNC_ADD); bloodray.rlSetBlendMode(6) }
+            if i == 14 { bloodray.rlSetBlendFactors(bloodray.RL_SRC_ALPHA_SATURATE,1,bloodray.RL_FUNC_ADD); bloodray.rlSetBlendMode(6) }
+            if i == 15 { bloodray.rlSetBlendMode(0) }
+            translucent(0.0,204,153,51,85)
+        }
+        bloodray.rlDisableScissorTest()
     }
     recorder.take()
 }

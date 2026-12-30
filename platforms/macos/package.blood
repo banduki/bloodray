@@ -4,6 +4,9 @@ Package {
     deps: [Dep { name: "scenes" }, Dep { name: "bloodray", caps: [] }]
     ffi: Ffi {
         symbols: [
+            "NSMutableDictionary", "NSNumber", "numberWithUnsignedLongLong:", "removeAllObjects",
+            "setAlphaBlendOperation:", "setObject:forKey:", "setRgbBlendOperation:", "setSourceAlphaBlendFactor:",
+            "setWriteMask:",
             "width","height","setFrontFacingWinding:","setCullMode:",
             "maxBufferLength",
             "NSColor", "clearColor", "presentationOptions", "resignKeyWindow",
