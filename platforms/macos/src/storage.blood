@@ -1,0 +1,186 @@
+namespace mac
+
+// StorageModeShared is coherent across the CPU and GPU on Apple silicon.
+// Dispatch retires before returning, so subsequent mappings see its writes.
+@derive(Copy)
+priv struct AllocationSlot { id:u32,size:u32,buffer:Obj }
+priv struct MetalPool {
+    next:u32 = 1
+    buffers:Vec<AllocationSlot> = []
+    bound:[u32;16] = [0;16]
+    cached:Option<Obj> = .None
+    source:str = ""
+}
+priv fn metal_pool() -> std.sync.Shared<std.sync.Mutex<MetalPool>> {
+    std.sync.Shared.new_mutex<MetalPool>(MetalPool {})
+}
+priv fn find_buffer(pool:MetalPool,id:u32) -> Option<AllocationSlot> {
+    if id != 0 { for item in pool.buffers { if item.id == id { return .Some(item) } } }
+    .None
+}
+priv fn release_pool(state:view std.sync.Shared<std.sync.Mutex<MetalPool>>) needs { AppKit } {
+    let pool = state.with_mutex(|mut p:MetalPool| { std.mem.replace(mut p,MetalPool {}) })
+    for item in pool.buffers { if item.id != 0 { AppKit.release(item.buffer) } }
+    if pool.cached is .Some(pso) { AppKit.release(pso) }
+}
+priv fn write_bytes(item:AllocationSlot,offset:u32,data:[u8]) -> bool needs { Metal,std.Unsafe } {
+    if !bloodray.fits_buffer(item.size.to_u64(),offset.to_u64(),data.len()) { return false }
+    let ptr = Metal.mapped_bytes(item.buffer)
+    for i in 0..data.len() { ptr.add(offset.to_u64()+i).write(data[i]) }
+    true
+}
+priv fn read_bytes(item:AllocationSlot,offset:u32,count:u32) -> Option<Vec<u8>> needs { Metal,std.Unsafe } {
+    if !bloodray.fits_buffer(item.size.to_u64(),offset.to_u64(),count.to_u64()) { return .None }
+    let ptr = Metal.mapped_bytes(item.buffer)
+    let bytes = Vec.new<u8>()
+    for i in 0..count.to_u64() { bytes.push(ptr.add(offset.to_u64()+i).read()) }
+    .Some(move bytes)
+}
+priv fn compile_scalar(device:Obj,source:str) -> Option<Obj> needs { Device,Metal,AppKit } {
+    let text = title_string(source)
+    defer AppKit.release(text)
+    let .Some(lib) = Device.compile(device,text,.None,0) else { return .None }
+    defer AppKit.release(lib)
+    let .Some(fn_obj) = Metal.function(lib,AppKit.string(AppKit.string_class(),c"apply_scalar")) else { return .None }
+    defer AppKit.release(fn_obj)
+    Metal.compute(device,fn_obj,0)
+}
+priv fn execute_scalar(g:Gpu,mut pool:MetalPool,k:bloodray.BufferKernel,n:u32) -> bool needs { AppKit,Metal,Device } {
+    if !k.valid() || n == 0 { return false }
+    let .Some(item) = find_buffer(pool,pool.bound[k.slot.to_u64()]) else { return false }
+    if n > item.size/4 { return false }
+    let source = "#include <metal_stdlib>\nusing namespace metal;\nkernel void apply_scalar(device float* a [[buffer(0)]],uint i [[thread_position_in_grid]]) { float v=a[i];\n"
+    scalar_code(mut source,k.ops,"v")
+    source.push("a[i]=v; }\n")
+    if source != pool.source {
+        let .Some(pso) = compile_scalar(g.device,source) else { return false }
+        if pool.cached is .Some(old) { AppKit.release(old) }
+        pool.cached = .Some(pso)
+        pool.source = move source
+    }
+    let .Some(pso) = pool.cached else { return false }
+    let .Some(cmd) = Metal.command(g.queue) else { return false }
+    let .Some(enc) = Metal.kernel(cmd) else { return false }
+    Metal.select_kernel(enc,pso)
+    Metal.output(enc,item.buffer,0,0)
+    Metal.dispatch(enc,Grid { x:n.to_u64() },Grid { x:1 })
+    Metal.end(enc)
+    Metal.commit(cmd)
+    Metal.wait(cmd)
+    Metal.status(cmd) == 4
+}
+pub layer MetalStorage(owner:view Renderer): bloodray.Storage needs { Metal,AppKit,Device,std.Unsafe } {
+    let state:std.sync.Shared<std.sync.Mutex<MetalPool>> = metal_pool()
+    defer release_pool(state)
+    fn reserve(size:u32,initial:[u8],_usage:i32) -> u32 {
+        if size == 0 || size.to_u64() > Metal.max_buffer_length(owner.bindings.device) || initial.len() > size.to_u64() { return 0 }
+        let .Some(buffer) = Metal.allocate(owner.bindings.device,size.to_u64(),0) else { return 0 }
+        let item = AllocationSlot { id:0,size,buffer }
+        if !write_bytes(item,0,initial) { AppKit.release(buffer); return 0 }
+        let id = state.with_mutex(|mut p:MetalPool| {
+            let handle = p.next
+            if handle == std.u32.MAX { return 0u32 }
+            p.next += 1
+            let slot = AllocationSlot { id:handle,size,buffer }
+            for i in 0..p.buffers.len() {
+                if p.buffers[i].id == 0 { p.buffers[i] = slot; return handle }
+            }
+            p.buffers.push(slot)
+            handle
+        })
+        if id == 0 { AppKit.release(buffer) }
+        id
+    }
+    fn discard(id:u32) {
+        if id == 0 { return }
+        let old:Option<Obj> = state.with_mutex(|mut p:MetalPool| {
+            for i in 0..16 { if p.bound[i] == id { p.bound[i] = 0 } }
+            for i in 0..p.buffers.len() {
+                if p.buffers[i].id == id {
+                    p.buffers[i].id = 0
+                    return .Some(p.buffers[i].buffer)
+                }
+            }
+            .None
+        })
+        if old is .Some(buffer) { AppKit.release(buffer) }
+    }
+    fn size(id:u32) -> u32 {
+        state.with_mutex(|mut p:MetalPool| { if find_buffer(p,id) is .Some(item) { item.size } else { 0u32 } })
+    }
+    fn write(id:u32,offset:u32,data:[u8]) -> bool {
+        let .Some(item) = state.with_mutex(|mut p:MetalPool| { find_buffer(p,id) }) else { return false }
+        write_bytes(item,offset,data)
+    }
+    fn read(id:u32,offset:u32,count:u32) -> Option<Vec<u8>> {
+        let .Some(item) = state.with_mutex(|mut p:MetalPool| { find_buffer(p,id) }) else { return .None }
+        read_bytes(item,offset,count)
+    }
+    fn copy(dst:u32,src:u32,dst_offset:u32,src_offset:u32,count:u32) -> bool {
+        let .Some(a) = state.with_mutex(|mut p:MetalPool| { find_buffer(p,src) }) else { return false }
+        let .Some(b) = state.with_mutex(|mut p:MetalPool| { find_buffer(p,dst) }) else { return false }
+        let .Some(bytes) = read_bytes(a,src_offset,count) else { return false }
+        write_bytes(b,dst_offset,bytes)
+    }
+    fn bind(id:u32,index:u32) -> bool {
+        state.with_mutex(|mut p:MetalPool| {
+            if index < 16 && (id == 0 || find_buffer(p,id) is .Some(_)) {
+                p.bound[index.to_u64()] = id
+                true
+            } else { false }
+        })
+    }
+    fn binding(index:u32) -> u32 {
+        state.with_mutex(|mut p:MetalPool| { if index < 16 { p.bound[index.to_u64()] } else { 0u32 } })
+    }
+    fn execute(kernel:bloodray.BufferKernel,n:u32) -> bool {
+        let pool = state.with_mutex(|mut p:MetalPool| { std.mem.replace(mut p,MetalPool {}) })
+        let result = execute_scalar(owner.bindings,mut pool,kernel,n)
+        state.with_mutex(|mut p:MetalPool| { p = pool.clone() })
+        result
+    }
+}
+
+fn verify_storage(owner:view Renderer) needs { Device,Metal,AppKit,std.Unsafe } {
+    provide { MetalStorage(owner),bloodray.ShaderLibrary,bloodray.Profile(true) } {
+        let kernel = bloodray.BufferKernel { slot:3,ops:[.Multiply { value:2.0 },.Add { value:1.0 }] }
+        let stage = bloodray.rlLoadShader(.Compute { kernel:kernel.clone() })
+        let program = bloodray.rlLoadShaderProgramCompute(stage)
+        assert program != 0
+        bloodray.rlUnloadShader(stage)
+        bloodray.rlEnableShader(program)
+        let src = bloodray.rlLoadShaderBuffer(12,[0,0,128,63,0,0,0,64],bloodray.RL_DYNAMIC_DRAW)
+        assert src != 0 && bloodray.rlGetShaderBufferSize(src) == 12
+        let expected:Vec<u8> = [0,0,128,63,0,0,0,64,0,0,0,0]
+        assert kernel.interpret(mut expected,2)
+        let last:u32 = 0
+        for i in 0..12 {
+            let dst = bloodray.rlLoadShaderBuffer(12,[],bloodray.RL_DYNAMIC_DRAW)
+            assert dst != 0 && dst != last && bloodray.rlGetShaderBufferSize(last) == 0
+            bloodray.rlCopyShaderBuffer(dst,src,0,0,8)
+            bloodray.rlUpdateShaderBuffer(dst,[0,0,0,0],8)
+            bloodray.rlBindShaderBuffer(dst,3)
+            assert !bloodray.dispatch_compute(2,2,1)
+            assert bloodray.dispatch_compute(1,2,1)
+            provide { bloodray.Profile(false) } {
+                assert bloodray.rlLoadShaderBuffer(4,[],0) == 0
+                assert bloodray.rlGetShaderBufferSize(dst) == 0
+                bloodray.rlComputeShaderDispatch(1,1,1)
+                bloodray.rlBindShaderBuffer(0,3)
+                bloodray.rlUnloadShaderBuffer(dst)
+                let untouched:[u8;4] = [1,2,3,4]
+                bloodray.rlReadShaderBuffer(dst,mut untouched,4,0)
+                assert untouched[0] == 1 && untouched[3] == 4
+            }
+            assert bloodray.Storage.binding(3) == dst
+            let out:[u8;12] = [255;12]
+            bloodray.rlReadShaderBuffer(dst,mut out,12,0)
+            for j in 0..12 { assert out[j] == expected[j] }
+            bloodray.rlUnloadShaderBuffer(dst)
+            assert bloodray.Storage.binding(3) == 0
+            last = dst
+        }
+        bloodray.rlUnloadShaderProgram(program)
+        // Leave src live to exercise automatic cleanup at scope exit.
+    }
+}

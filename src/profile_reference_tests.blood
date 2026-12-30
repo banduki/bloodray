@@ -1,0 +1,38 @@
+namespace bloodray
+
+// Generated with tools/reference --capabilities on macOS ARM64.
+test "raylib 6.2 rlGetVersion" { assert rlGetVersion() == 3 }
+test "raylib 6.2 rlGetShaderIdDefault" { assert rlGetShaderIdDefault() == 3 }
+test "raylib 6.2 rlLoadShaderProgram" {
+    // Both profiles reject an invalid vertex stage.
+    provide { ShaderLibrary } {
+        let invalid = VertexShader { scale:f32.from_bits(0x7fc00000) }
+        assert rlLoadShaderProgram(invalid,FragmentShader {}) == 0
+        assert Programs.active() == 3
+    }
+}
+test "raylib 6.2 rlLoadShaderProgramCompute" {
+    provide { Profile(false),ShaderLibrary } { assert rlLoadShaderProgramCompute(0) == 0 }
+}
+test "raylib 6.2 rlLoadShaderBuffer" {
+    provide { Profile(false),MemoryStorage } {
+        assert rlLoadShaderBuffer(4,[11,22,33,44],RL_DYNAMIC_DRAW) == 0
+    }
+}
+test "raylib 6.2 rlGetShaderBufferSize" {
+    provide { Profile(false),MemoryStorage } { assert rlGetShaderBufferSize(0) == 0 }
+}
+test "raylib 6.2 rlReadShaderBuffer" {
+    provide { Profile(false),MemoryStorage,ShaderLibrary } {
+        let id = rlLoadShaderBuffer(4,[11,22,33,44],RL_DYNAMIC_DRAW)
+        rlUpdateShaderBuffer(id,[55,66],1)
+        rlBindShaderBuffer(id,0)
+        rlCopyShaderBuffer(id,id,2,0,2)
+        rlComputeShaderDispatch(1,1,1)
+        let dest:[u8;4] = [1,2,3,4]
+        rlReadShaderBuffer(id,mut dest,4,0)
+        let expected:[u8;4] = [1,2,3,4]
+        for i in 0..4 { assert dest[i] == expected[i] }
+        rlUnloadShaderBuffer(id)
+    }
+}

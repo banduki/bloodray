@@ -1,0 +1,53 @@
+namespace reference
+
+extern service RlProfile {
+    fn load(v:std.ffi.CStr,f:std.ffi.CStr) -> u32 = "rlLoadShaderProgram"
+    fn default_shader() -> u32 = "rlGetShaderIdDefault"
+    fn unload(program:u32) = "rlUnloadShaderProgram"
+    fn version() -> i32 = "rlGetVersion"
+    fn create(size:u32,@ptr data:[u8],usage:i32) -> u32 = "rlLoadShaderBuffer"
+    fn release(id:u32) = "rlUnloadShaderBuffer"
+    fn update(id:u32,@ptr data:[u8],n:u32,offset:u32) = "rlUpdateShaderBuffer"
+    fn size(id:u32) -> u32 = "rlGetShaderBufferSize"
+    fn bind(id:u32,slot:u32) = "rlBindShaderBuffer"
+    fn read(id:u32,@ptr mut dest:[u8],count:u32,offset:u32) = "rlReadShaderBuffer"
+    fn copy(dst:u32,src:u32,d:u32,s:u32,n:u32) = "rlCopyShaderBuffer"
+    fn image(id:u32,slot:u32,format:i32,readonly:bool) = "rlBindImageTexture"
+    fn compute(shader:u32) -> u32 = "rlLoadShaderProgramCompute"
+    fn dispatch(x:u32,y:u32,z:u32) = "rlComputeShaderDispatch"
+    fn error() -> u32 = "glGetError"
+}
+priv fn profile_capture() needs { RlProfile,NativeBench,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(32,32,c"bloodray capability profile")
+    assert NativeBench.ready()
+    defer NativeBench.close()
+    let version = RlProfile.version()
+    let fallback = RlProfile.default_shader()
+    let failed = RlProfile.load(c"#version 330\ninvalid shader",c"#version 330\nout vec4 pixel; void main(){pixel=vec4(1.0);}")
+    assert RlProfile.error() == 0
+    if failed != 0 && failed != fallback { RlProfile.unload(failed) }
+    let seed:[u8;4] = [11,22,33,44]
+    let id = RlProfile.create(4,seed,0x88e8)
+    let size = RlProfile.size(id)
+    let program = RlProfile.compute(0)
+    RlProfile.update(id,[55,66],2,1)
+    RlProfile.bind(id,0)
+    RlProfile.copy(id,id,2,0,2)
+    RlProfile.image(0,0,7,true)
+    RlProfile.dispatch(1,1,1)
+    let out:[u8;4] = [1,2,3,4]
+    RlProfile.read(id,mut out,4,0)
+    RlProfile.release(id)
+    let err = RlProfile.error()
+    assert err == 0
+    emit("namespace bloodray\n\n// Generated with tools/reference --capabilities on macOS ARM64.\n")?
+    emit("test \"raylib 6.2 rlGetVersion\" { assert rlGetVersion() == ${version} }\n")?
+    emit("test \"raylib 6.2 rlGetShaderIdDefault\" { assert rlGetShaderIdDefault() == ${fallback} }\n")?
+    emit("test \"raylib 6.2 rlLoadShaderProgram\" {\n    // Both profiles reject an invalid vertex stage.\n    provide { ShaderLibrary } {\n        let invalid = VertexShader { scale:f32.from_bits(0x7fc00000) }\n        assert rlLoadShaderProgram(invalid,FragmentShader {}) == ${failed}\n        assert Programs.active() == ${fallback}\n    }\n}\n")?
+    emit("test \"raylib 6.2 rlLoadShaderProgramCompute\" {\n    provide { Profile(false),ShaderLibrary } { assert rlLoadShaderProgramCompute(0) == ${program} }\n}\n")?
+    emit("test \"raylib 6.2 rlLoadShaderBuffer\" {\n    provide { Profile(false),MemoryStorage } {\n        assert rlLoadShaderBuffer(4,${literal(seed)},RL_DYNAMIC_DRAW) == ${id}\n    }\n}\n")?
+    emit("test \"raylib 6.2 rlGetShaderBufferSize\" {\n    provide { Profile(false),MemoryStorage } { assert rlGetShaderBufferSize(${id}) == ${size} }\n}\n")?
+    emit("test \"raylib 6.2 rlReadShaderBuffer\" {\n    provide { Profile(false),MemoryStorage,ShaderLibrary } {\n        let id = rlLoadShaderBuffer(4,${literal(seed)},RL_DYNAMIC_DRAW)\n        rlUpdateShaderBuffer(id,[55,66],1)\n        rlBindShaderBuffer(id,0)\n        rlCopyShaderBuffer(id,id,2,0,2)\n        rlComputeShaderDispatch(1,1,1)\n        let dest:[u8;4] = [1,2,3,4]\n        rlReadShaderBuffer(id,mut dest,4,0)\n        let expected:[u8;4] = ${literal(out)}\n        for i in 0..4 { assert dest[i] == expected[i] }\n        rlUnloadShaderBuffer(id)\n    }\n}\n")?
+}

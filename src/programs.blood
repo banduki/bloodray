@@ -1,0 +1,141 @@
+namespace bloodray
+
+// A scalar kernel runs once per float in a bound buffer. The logical grid is
+// flattened in x-major order. The interpreter and Metal share the same IR.
+pub struct BufferKernel { slot:u32 = 0, ops:Vec<ScalarOp> = [] }
+pub fn BufferKernel.valid(k:BufferKernel) -> bool {
+    if k.slot >= 16 || k.ops.len() > 128 { return false }
+    for op in k.ops { if !op.valid() { return false } }
+    true
+}
+pub fn work_items(x:u32,y:u32,z:u32) -> u32 {
+    if x == 0 || y == 0 || z == 0 { return 0 }
+    let area = x.to_u64()*y.to_u64()
+    if area > 0x3fffffffu64/z.to_u64() { return 0 }
+    (area*z.to_u64()).to_u32()
+}
+pub fn BufferKernel.interpret(k:BufferKernel,mut bytes:Vec<u8>,n:u32) -> bool {
+    if !k.valid() || n == 0 || 4*n.to_u64() > bytes.len() { return false }
+    for i in 0..n.to_u64() {
+        let word:u32 = 0
+        for j in 0..4 { word |= bytes[i*4+j].to_u32() << (8*j.to_u32()) }
+        let value = f32.from_bits(word)
+        for op in k.ops { value = op.run(value) }
+        let result = value.to_bits()
+        for j in 0..4 { bytes[i*4+j] = ((result >> (8*j.to_u32())) & 255).to_u8() }
+    }
+    true
+}
+pub enum ShaderStage {
+    Vertex { shader:VertexShader }
+    Fragment { shader:FragmentShader }
+    Compute { kernel:BufferKernel }
+}
+pub enum LinkedProgram {
+    Graphics { shader:Program }
+    Compute { kernel:BufferKernel }
+}
+struct ProgramState {
+    stages:Map<u32,ShaderStage>
+    programs:Map<u32,LinkedProgram>
+    next:u32 = 4
+    active:u32 = 3
+}
+priv fn program_table() -> std.sync.Shared<std.sync.Mutex<ProgramState>> {
+    let programs = Map.new<u32,LinkedProgram>()
+    programs.insert(rlGetShaderIdDefault(),.Graphics { shader:Program {} })
+    std.sync.Shared.new_mutex<ProgramState>(ProgramState { stages:Map.new<u32,ShaderStage>(),programs:move programs })
+}
+pub service Programs {
+    fn stage(code:ShaderStage) -> u32
+    fn source(id:u32) -> Option<ShaderStage>
+    fn link(program:LinkedProgram) -> u32
+    fn lookup(id:u32) -> Option<LinkedProgram>
+    fn use_program(id:u32) -> bool
+    fn active() -> u32
+    fn remove_stage(id:u32)
+    fn remove_program(id:u32)
+}
+pub layer ShaderLibrary: Programs {
+    let table:std.sync.Shared<std.sync.Mutex<ProgramState>> = program_table()
+    fn stage(code:ShaderStage) -> u32 {
+        table.with_mutex(|mut p:ProgramState| {
+            let id = p.next
+            p.next += 1
+            p.stages.insert(id,code.clone())
+            id
+        })
+    }
+    fn source(id:u32) -> Option<ShaderStage> {
+        table.with_mutex(|mut p:ProgramState| { p.stages.lookup(id) })
+    }
+    fn link(program:LinkedProgram) -> u32 {
+        table.with_mutex(|mut p:ProgramState| {
+            let id = p.next
+            p.next += 1
+            p.programs.insert(id,program.clone())
+            id
+        })
+    }
+    fn lookup(id:u32) -> Option<LinkedProgram> {
+        table.with_mutex(|mut p:ProgramState| { p.programs.lookup(id) })
+    }
+    fn use_program(id:u32) -> bool {
+        table.with_mutex(|mut p:ProgramState| {
+            if p.programs.contains(id) { p.active = id; true } else { false }
+        })
+    }
+    fn active() -> u32 { table.with_mutex(|mut p:ProgramState| { p.active }) }
+    fn remove_stage(id:u32) {
+        table.with_mutex(|mut p:ProgramState| { let _old = p.stages.remove(id) })
+    }
+    fn remove_program(id:u32) {
+        table.with_mutex(|mut p:ProgramState| {
+            if id > rlGetShaderIdDefault() {
+                if p.active == id { p.active = rlGetShaderIdDefault() }
+                let _old = p.programs.remove(id)
+            }
+        })
+    }
+}
+pub fn rlLoadShader(code:ShaderStage) -> u32 needs { Programs,GraphicsProfile } {
+    let valid = match code {
+        .Vertex { shader } => Program { vertex:shader.clone() }.valid()
+        .Fragment { shader } => Program { fragment:shader.clone() }.valid()
+        .Compute { kernel } => GraphicsProfile.enhanced() && kernel.valid()
+    }
+    if valid { Programs.stage(code) } else { 0 }
+}
+pub fn rlLoadShaderProgram(vs:VertexShader,fs:FragmentShader) -> u32 needs { Programs } {
+    let program = Program { vertex:vs.clone(),fragment:fs.clone() }
+    if !program.valid() { return 0 }
+    Programs.link(.Graphics { shader:move program })
+}
+pub fn rlLoadShaderProgramEx(vsId:u32,fsId:u32) -> u32 needs { Programs } {
+    let .Some(.Vertex { shader:v }) = Programs.source(vsId) else { return 0 }
+    let .Some(.Fragment { shader:f }) = Programs.source(fsId) else { return 0 }
+    rlLoadShaderProgram(v,f)
+}
+pub fn rlLoadShaderProgramCompute(csId:u32) -> u32 needs { Programs,GraphicsProfile } {
+    if !GraphicsProfile.enhanced() { return 0 }
+    let .Some(.Compute { kernel }) = Programs.source(csId) else { return 0 }
+    Programs.link(.Compute { kernel:kernel.clone() })
+}
+pub fn rlGetShaderIdDefault() -> u32 { 3 }
+pub fn rlUnloadShader(id:u32) needs { Programs } { Programs.remove_stage(id) }
+pub fn rlUnloadShaderProgram(id:u32) needs { Programs } { Programs.remove_program(id) }
+pub fn rlEnableShader(id:u32) needs { Programs,GraphicsProfile } {
+    if Programs.lookup(id) is .Some(.Compute { kernel:_ }) && !GraphicsProfile.enhanced() { return }
+    let _selected = Programs.use_program(id)
+}
+pub fn rlDisableShader() needs { Programs } { let _reset = Programs.use_program(rlGetShaderIdDefault()) }
+pub fn dispatch_compute(x:u32,y:u32,z:u32) -> bool needs { Programs,GraphicsProfile,Storage } {
+    if !GraphicsProfile.enhanced() { return false }
+    let .Some(.Compute { kernel }) = Programs.lookup(Programs.active()) else { return false }
+    let n = work_items(x,y,z)
+    if n == 0 { return false }
+    Storage.execute(kernel,n)
+}
+pub fn rlComputeShaderDispatch(x:u32,y:u32,z:u32) needs { Programs,GraphicsProfile,Storage } {
+    let _dispatched = dispatch_compute(x,y,z)
+}

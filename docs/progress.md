@@ -1,6 +1,6 @@
 # Progress against the twelve-phase plan
 
-Phase 3 now has native 2D and 3D Metal presentation. The [Metal report](metal.md) covers the renderer, validation and timing runs. Production coverage counts 538 shared names and 256 names with reference samples. Moving 68 OpenGL declarations to development tooling removed them from production coverage. Work on other production GPU backends remains deferred.
+Phase 3 now has native 2D and 3D Metal presentation. The [Metal report](metal.md) covers the renderer, validation and timing runs. Production coverage counts 556 shared names and 263 names with reference samples. Moving 68 OpenGL declarations to development tooling removed them from production coverage. Work on other production GPU backends remains deferred.
 
 | Phase | Evidence so far | Work still open |
 | --- | --- | --- |
@@ -9,7 +9,7 @@ Phase 3 now has native 2D and 3D Metal presentation. The [Metal report](metal.md
 | 3. macOS architecture | AppKit frame loop, scoped and explicit drawing, Metal texture readback, GLSL triangle readback, silent audio callback and controller enumeration. | Broader device input checks and failure recovery. Both Blood canvas paths agree. The 640 × 400 image variant matches the reference pixel for pixel. |
 | 4. Math and core | **Exit checks passed on macOS ARM64.** All 146 raymath and 12 rcamera names have native fixtures. Both raylib.h camera controllers have separate comparisons. The [core checks](../CONTRIBUTING.md#phase-4-exit-checks) cover transforms, degenerate inputs, clock pacing, seeded draws, files, paths, invalid data, checksums, allocation and callback order. | Cross-platform qualification and exhaustive parity remain open. |
 | 5. Input and windows | **Exit checks passed on available macOS ARM64 hardware.** [Window and input report](input.md) covers AppKit and Metal lifecycle checks, Retina sizing, clipboard, drops, controller polling, gestures and frame-by-frame replay. | One display and no physical gamepad were present. Multi-display transitions, physical controller hot-plug and live touch gestures remain untested. See the report for compatibility limits. |
-| 6. Graphics | Portable matrix stacks, ordered batches, Metal compute and indexed instancing. | Complete immediate mode, arbitrary passes, texture formats and shader bindings. Basic immediate lines, triangles and quads now render in software. |
+| 6. Graphics | 55 of 163 rlgl names. Portable matrix stacks, ordered batches, typed shader linking, scoped storage buffers, Metal compute and indexed instancing. See [capability checks](metal.md#storage-and-compute-profiles). | Complete immediate mode, arbitrary passes, texture formats and shader bindings. Basic immediate lines, triangles and quads now render in software. |
 | 7. 2D | CPU shapes, color transforms, image manipulation and TGA output. | Reference raster coverage, texture sampling, fonts and codecs. |
 | 8. 3D | Projection, picking, collision, clipping, software depth testing and basic 3D primitives. | Mesh rendering, materials, model import and animation. |
 | 9. Audio | Silent AudioToolbox output callback verified. | Public audio API, codecs, mixing and streaming. |

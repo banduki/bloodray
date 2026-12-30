@@ -4,6 +4,7 @@ Package {
     deps: [Dep { name: "scenes" }, Dep { name: "bloodray", caps: [] }]
     ffi: Ffi {
         symbols: [
+            "maxBufferLength",
             "NSColor", "clearColor", "presentationOptions", "resignKeyWindow",
             "setBackgroundColor:", "setPresentationOptions:", "windowBackgroundColor",
             "isKindOfClass:", "postEvent:atStart:", "windowNumber",

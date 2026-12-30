@@ -1,0 +1,76 @@
+namespace bloodray
+
+test "storage reuses space without resurrecting stale handles" {
+    provide { MemoryStorage,Profile(true) } {
+        let first = rlLoadShaderBuffer(8,[10,20,30,40],RL_DYNAMIC_DRAW)
+        assert first != 0 && rlGetShaderBufferSize(first) == 8
+        rlBindShaderBuffer(first,4)
+        assert Storage.binding(4) == first
+        rlCopyShaderBuffer(first,first,1,0,4)
+        rlUpdateShaderBuffer(first,[80,90],6)
+        assert !Storage.write(first,7,[11,12])
+        assert !Storage.copy(first,first,0,std.u32.MAX,2)
+        check_decoded(Storage.read(first,0,8),[10,10,20,30,40,0,80,90])
+        let out:[u8;3] = [1,2,3]
+        rlReadShaderBuffer(first,mut out,4,0)
+        assert out[0] == 1 && out[2] == 3
+        rlUnloadShaderBuffer(first)
+        let second = rlLoadShaderBuffer(8,[],RL_STATIC_DRAW)
+        assert first != second && rlGetShaderBufferSize(first) == 0 && Storage.binding(4) == 0
+        rlUnloadShaderBuffer(first)
+        assert rlGetShaderBufferSize(second) == 8
+        check_decoded(Storage.read(second,0,8),[0,0,0,0,0,0,0,0])
+        rlUnloadShaderBuffer(second)
+    }
+}
+
+test "compute bounds and capability switches preserve storage" {
+    provide { MemoryStorage,ShaderLibrary,Profile(true) } {
+        let b = rlLoadShaderBuffer(12,[0,0,128,63,0,0,0,64],RL_DYNAMIC_DRAW)
+        let k = BufferKernel { slot:3,ops:[.Multiply { value:2.0 },.Add { value:1.0 }] }
+        let stage = rlLoadShader(.Compute { kernel:k.clone() })
+        let p = rlLoadShaderProgramCompute(stage)
+        assert p != 0
+        rlUnloadShader(stage)
+        assert rlLoadShaderProgramCompute(stage) == 0
+        rlEnableShader(p)
+        assert !dispatch_compute(1,1,1)
+        rlBindShaderBuffer(b,3)
+        assert !dispatch_compute(2,2,1) && !dispatch_compute(std.u32.MAX,std.u32.MAX,2)
+        assert dispatch_compute(1,2,1)
+        provide { Profile(false) } {
+            assert rlLoadShader(.Compute { kernel:k }) == 0
+            assert rlGetShaderBufferSize(b) == 0
+            rlComputeShaderDispatch(1,1,1)
+            rlUnloadShaderBuffer(b)
+            rlBindShaderBuffer(0,3)
+            rlUpdateShaderBuffer(b,[1,2,3,4],0)
+            assert rlLoadShaderBuffer(1,[],RL_STATIC_DRAW) == 0
+        }
+        check_decoded(Storage.read(b,0,12),[0,0,64,64,0,0,160,64,0,0,0,0])
+        rlUnloadShaderProgram(p)
+        assert Programs.active() == rlGetShaderIdDefault()
+        assert !dispatch_compute(1,1,1)
+        rlUnloadShaderBuffer(b)
+    }
+}
+test "invalid stages never replace a linked program" {
+    provide { ShaderLibrary,Profile(false) } {
+        let v = rlLoadShader(.Vertex { shader:VertexShader {} })
+        let f = rlLoadShader(.Fragment { shader:FragmentShader {} })
+        let linked = rlLoadShaderProgramEx(v,f)
+        assert linked != 0 && rlLoadShaderProgramEx(f,v) == 0
+        rlEnableShader(linked)
+        let invalid = VertexShader { lift:f32.from_bits(0x7fc00000) }
+        assert rlLoadShader(.Vertex { shader:invalid.clone() }) == 0
+        assert rlLoadShaderProgram(invalid,FragmentShader {}) == 0
+        rlUnloadShader(v)
+        rlUnloadShader(f)
+        assert rlLoadShaderProgramEx(v,f) == 0
+        rlEnableShader(std.u32.MAX)
+        assert Programs.active() == linked
+        rlDisableShader()
+        assert Programs.active() == rlGetShaderIdDefault()
+        rlUnloadShaderProgram(linked)
+    }
+}

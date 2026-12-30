@@ -10,6 +10,8 @@ struct Viewport { x:f64,y:f64,width:f64,height:f64,near:f64=0.0,far:f64=1.0 }
 @repr(C) @derive(Copy)
 struct Scissor { x:u64,y:u64,width:u64,height:u64 }
 extern service Metal {
+    @objc("contents") fn mapped_bytes(buffer:Obj) -> std.ffi.MutPtr<u8>
+    @objc("maxBufferLength") fn max_buffer_length(device:Obj) -> u64
     @objc("setViewport:") fn viewport(enc:Obj,move v:Viewport)
     @objc("setScissorRect:") fn scissor(enc:Obj,move s:Scissor)
     @objc("setFragmentTexture:atIndex:") fn sample(enc:Obj,texture:Obj,index:u64)

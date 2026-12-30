@@ -1,0 +1,150 @@
+namespace bloodray
+
+// The macOS reference advertises the OpenGL 3.3 API profile, even on
+// machines where the native renderer has a compute queue.
+pub const RL_OPENGL_33:i32 = 3
+pub const RL_STATIC_DRAW:i32 = 0x88e4
+pub const RL_DYNAMIC_DRAW:i32 = 0x88e8
+pub const RL_STREAM_DRAW:i32 = 0x88e0
+pub fn rlGetVersion() -> i32 { RL_OPENGL_33 }
+
+pub service GraphicsProfile {
+    fn enhanced() -> bool
+}
+pub layer Profile(native_features:bool): GraphicsProfile {
+    fn enhanced() -> bool { native_features }
+}
+
+// Offset and length checks use subtraction so an oversized end cannot wrap.
+pub fn fits_buffer(size:u64,offset:u64,count:u64) -> bool {
+    offset <= size && count <= size-offset
+}
+pub service Storage {
+    fn execute(kernel:BufferKernel,n:u32) -> bool
+    fn reserve(size:u32,initial:[u8],usage:i32) -> u32
+    fn discard(id:u32)
+    fn size(id:u32) -> u32
+    fn write(id:u32,offset:u32,data:[u8]) -> bool
+    fn read(id:u32,offset:u32,count:u32) -> Option<Vec<u8>>
+    fn copy(dst:u32,src:u32,dst_offset:u32,src_offset:u32,count:u32) -> bool
+    fn bind(id:u32,index:u32) -> bool
+    fn binding(index:u32) -> u32
+}
+
+pub fn rlLoadShaderBuffer(size:u32,data:[u8],usageHint:i32) -> u32 needs { GraphicsProfile,Storage } {
+    if !GraphicsProfile.enhanced() || size == 0 || data.len() > size.to_u64() { return 0 }
+    Storage.reserve(size,data,usageHint)
+}
+pub fn rlUnloadShaderBuffer(id:u32) needs { GraphicsProfile,Storage } {
+    if GraphicsProfile.enhanced() { Storage.discard(id) }
+}
+pub fn rlGetShaderBufferSize(id:u32) -> u32 needs { GraphicsProfile,Storage } {
+    if GraphicsProfile.enhanced() { Storage.size(id) } else { 0 }
+}
+pub fn rlUpdateShaderBuffer(id:u32,data:[u8],offset:u32) needs { GraphicsProfile,Storage } {
+    if GraphicsProfile.enhanced() { let _updated = Storage.write(id,offset,data) }
+}
+pub fn rlReadShaderBuffer(id:u32,mut dest:[u8],count:u32,offset:u32) needs { GraphicsProfile,Storage } {
+    if !GraphicsProfile.enhanced() || count.to_u64() > dest.len() { return }
+    if Storage.read(id,offset,count) is .Some(bytes) {
+        for i in 0..bytes.len() { dest[i] = bytes[i] }
+    }
+}
+pub fn rlCopyShaderBuffer(dst:u32,src:u32,dstOffset:u32,srcOffset:u32,count:u32) needs { GraphicsProfile,Storage } {
+    if GraphicsProfile.enhanced() { let _copied = Storage.copy(dst,src,dstOffset,srcOffset,count) }
+}
+pub fn rlBindShaderBuffer(id:u32,index:u32) needs { GraphicsProfile,Storage } {
+    if GraphicsProfile.enhanced() { let _bound = Storage.bind(id,index) }
+}
+
+// IDs never alias another resource during the owner's lifetime. Reuse
+// vacant slots without retaining their payloads or reviving stale handles.
+struct Block { id:u32,bytes:Vec<u8> }
+struct BlockPool {
+    next:u32 = 1
+    slots:Vec<Block> = []
+    bindings:[u32;16] = [0;16]
+}
+fn BlockPool.index(pool:BlockPool,id:u32) -> Option<u64> {
+    if id == 0 { return .None }
+    for i in 0..pool.slots.len() { if pool.slots[i].id == id { return .Some(i) } }
+    .None
+}
+fn BlockPool.allocate(mut pool:BlockPool,size:u32,initial:[u8]) -> u32 {
+    if size == 0 || size > 268435456 || initial.len() > size.to_u64() || pool.next == std.u32.MAX { return 0 }
+    let bytes = initial.to_vec()
+    bytes.resize_u8(size.to_u64(),0)
+    let id = pool.next
+    pool.next += 1
+    for i in 0..pool.slots.len() {
+        if pool.slots[i].id == 0 {
+            pool.slots[i] = Block { id,bytes:move bytes }
+            return id
+        }
+    }
+    pool.slots.push(Block { id,bytes:move bytes })
+    id
+}
+fn BlockPool.release(mut pool:BlockPool,id:u32) {
+    let .Some(i) = pool.index(id) else { return }
+    pool.slots[i] = Block { id:0,bytes:[] }
+    for j in 0..16 { if pool.bindings[j] == id { pool.bindings[j] = 0 } }
+}
+fn BlockPool.update(mut pool:BlockPool,id:u32,offset:u32,data:[u8]) -> bool {
+    let .Some(i) = pool.index(id) else { return false }
+    let start = offset.to_u64()
+    if !fits_buffer(pool.slots[i].bytes.len(),start,data.len()) { return false }
+    pool.slots[i].bytes.copy_from_slice(start,data,0,data.len())
+    true
+}
+fn BlockPool.read(pool:BlockPool,id:u32,offset:u32,count:u32) -> Option<Vec<u8>> {
+    let .Some(i) = pool.index(id) else { return .None }
+    let start = offset.to_u64()
+    let n = count.to_u64()
+    if !fits_buffer(pool.slots[i].bytes.len(),start,n) { return .None }
+    .Some(pool.slots[i].bytes.slice(start,start+n))
+}
+priv fn new_storage() -> std.sync.Shared<std.sync.Mutex<BlockPool>> {
+    std.sync.Shared.new_mutex<BlockPool>(BlockPool {})
+}
+pub layer MemoryStorage: Storage {
+    let pool:std.sync.Shared<std.sync.Mutex<BlockPool>> = new_storage()
+    fn execute(kernel:BufferKernel,n:u32) -> bool {
+        if !kernel.valid() { return false }
+        pool.with_mutex(|mut p:BlockPool| {
+            let id = p.bindings[kernel.slot.to_u64()]
+            if p.index(id) is .Some(i) { kernel.interpret(mut p.slots[i].bytes,n) } else { false }
+        })
+    }
+    fn reserve(size:u32,initial:[u8],_usage:i32) -> u32 {
+        pool.with_mutex(|mut p:BlockPool| { p.allocate(size,initial) })
+    }
+    fn discard(id:u32) { pool.with_mutex(|mut p:BlockPool| { p.release(id) }) }
+    fn size(id:u32) -> u32 {
+        pool.with_mutex(|mut p:BlockPool| {
+            if p.index(id) is .Some(i) { p.slots[i].bytes.len().to_u32() } else { 0u32 }
+        })
+    }
+    fn write(id:u32,offset:u32,data:[u8]) -> bool {
+        pool.with_mutex(|mut p:BlockPool| { p.update(id,offset,data) })
+    }
+    fn read(id:u32,offset:u32,count:u32) -> Option<Vec<u8>> {
+        pool.with_mutex(|mut p:BlockPool| { p.read(id,offset,count) })
+    }
+    fn copy(dst:u32,src:u32,dst_offset:u32,src_offset:u32,count:u32) -> bool {
+        pool.with_mutex(|mut p:BlockPool| {
+            if p.read(src,src_offset,count) is .Some(data) { p.update(dst,dst_offset,data) } else { false }
+        })
+    }
+    fn bind(id:u32,index:u32) -> bool {
+        pool.with_mutex(|mut p:BlockPool| {
+            if index < 16 && (id == 0 || p.index(id) is .Some(_)) {
+                p.bindings[index.to_u64()] = id
+                true
+            } else { false }
+        })
+    }
+    fn binding(index:u32) -> u32 {
+        pool.with_mutex(|mut p:BlockPool| { if index < 16 { p.bindings[index.to_u64()] } else { 0u32 } })
+    }
+}

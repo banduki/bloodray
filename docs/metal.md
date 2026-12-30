@@ -122,3 +122,19 @@ done
 ## Open qualification work
 
 The window uses one pass per drawable. Offscreen recordings support multiple passes on one color target. A pass can end with one indexed grid. Rendering between multiple targets, independent resource updates, arbitrary mesh instances, additional texture samplers, general shader resource layouts and full diagnostics remain open. The renderer groups resources under one linear owner. A retained queue identity protects prepared frames. A multi-resource slot registry, pipeline cache across owners, live resource telemetry and independent mesh and texture unload operations remain open. The direct control isolates submission overhead within the same executable. A standalone control and broader device and failure testing remain to be done. Keep other production GPU backends deferred.
+
+## Storage and compute profiles
+
+The pinned macOS ARM64 build reports rlgl version 3. Its compute program and storage allocations returned handle zero. A sequence of writes, binds, copies, dispatch, readback and release left the destination unchanged and produced no GL error. An invalid GLSL vertex stage produced program zero. Blood tests check the corresponding failure with an invalid typed vertex stage. The two shader languages have different inputs.
+
+Use `Profile(false)` for the reference behavior. An inner `Profile(true)` enables the storage operations for that scope. The profile gates the raylib-style calls. Returning to compatibility mode hides enhanced handles and suppresses mutations. Switching back preserves their contents. `ShaderLibrary` owns the typed stages and linked programs. The graphics programs are currently validated and linked independently of draw submission.
+
+`MemoryStorage` executes scalar instructions in the headless interpreter. The macOS `MetalStorage(renderer)` layer owns shared Metal buffers, translates scalar operations into MSL and caches the most recent pipeline. A `BufferKernel` applies its sequence of operations to one float per invocation, using a flattened three-dimensional grid. Dispatch waits for completion before CPU reads. This path favors deterministic synchronization. The existing scene renderer still uses its separate in-flight command buffers.
+
+Regenerate the capability checks with the following command.
+
+```sh
+(cd tools/reference && blood run -- --capabilities) | diff -u src/profile_reference_tests.blood -
+```
+
+The release `--verify` run also compares twelve allocation and dispatch cycles with the interpreter. It tests invalid ranges, stale handles, profile switching and cleanup when the scope ends.
