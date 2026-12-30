@@ -1,0 +1,91 @@
+namespace mac
+
+// GameController already normalizes the physical device. Apply user button
+// overrides by product name to that canonical layout.
+fn mapped_pad(raw:bloodray.Gamepad,mappings:str) -> bloodray.Gamepad {
+    let pad = raw.clone()
+    if mappings.is_empty() { return pad }
+    let names = ["","dpup","dpright","dpdown","dpleft","y","b","a","x","leftshoulder","lefttrigger","rightshoulder","righttrigger","back","guide","start","leftstick","rightstick"]
+    let canonical = [7i32,6,8,5,9,11,13,15,14,16,17,1,2,3,4]
+    for line in std.text.lines(mappings) {
+        let parts = line.split(",")
+        if parts.len() < 3 || parts[1] != raw.name { continue }
+        for part in parts {
+            let pair = part.split(":")
+            if pair.len() != 2 || !pair[1].starts_with("b") { continue }
+            let n = std.text.parse_u64(pair[1][1..pair[1].len()]) ?? 99
+            if n >= canonical.len() { continue }
+            for i in 1..names.len() {
+                if pair[0] == names[i] { pad.button(i.to_i32(),raw.down(canonical[n])) }
+            }
+        }
+    }
+    pad
+}
+priv fn sample_pad(controller:Obj,profile:Obj) -> bloodray.Gamepad needs { AppKit,Device,FoundationPaths } {
+    let name = "Game Controller"
+    if AppKit.vendor(controller) is .Some(text) { name = owned_path(text) }
+    let d = AppKit.dpad(profile)
+    let a = stick_axes(Device.left_stick(profile))
+    let b = stick_axes(Device.right_stick(profile))
+    let lt = AppKit.lt(profile)
+    let rt = AppKit.rt(profile)
+    let pad = bloodray.Gamepad { connected:true,name:move name,count:6,
+        axes:[a.x,a.y,b.x,b.y,Device.axis_value(lt)*2.0-1.0,Device.axis_value(rt)*2.0-1.0] }
+    let buttons = [AppKit.up(d),AppKit.right(d),AppKit.down(d),AppKit.left(d),AppKit.y(profile),AppKit.b(profile),AppKit.a(profile),AppKit.x(profile),AppKit.ls(profile),lt,AppKit.rs(profile),rt]
+    for i in 0..buttons.len() { pad.button(i.to_i32()+1,AppKit.pressed(buttons[i])) }
+    if AppKit.options(profile) is .Some(btn) { pad.button(13,AppKit.pressed(btn)) }
+    if AppKit.home(profile) is .Some(btn) { pad.button(14,AppKit.pressed(btn)) }
+    pad.button(15,AppKit.pressed(AppKit.menu(profile)))
+    if AppKit.l3(profile) is .Some(btn) { pad.button(16,AppKit.pressed(btn)) }
+    if AppKit.r3(profile) is .Some(btn) { pad.button(17,AppKit.pressed(btn)) }
+    pad
+}
+fn poll_pads(mut s:Session,focused:bool) needs { AppKit,Metal,Device,FoundationPaths } {
+    let pads = Device.controllers(Device.controller_class())
+    let count = Device.count(pads)
+    for i in 0..4 {
+        if s.pad_ids[i] == 0 { continue }
+        let found = false
+        for j in 0..count { if Metal.at(pads,j).raw == s.pad_ids[i] { found = true } }
+        if !found {
+            s.pad_ids[i] = 0
+            s.input.update_pad(i.to_i32(),bloodray.Gamepad {})
+        }
+    }
+    for j in 0..count {
+        let controller = Metal.at(pads,j)
+        let .Some(profile) = Device.extended(controller) else { continue }
+        let slot:u64 = 4
+        for i in 0..4 {
+            if s.pad_ids[i] == controller.raw { slot = i; break }
+            if s.pad_ids[i] == 0 && slot == 4 { slot = i }
+        }
+        if slot == 4 { continue }
+        s.pad_ids[slot] = controller.raw
+        let pad = sample_pad(controller,profile)
+        if !focused { pad.buttons = 0; pad.axes = [0.0,0.0,0.0,0.0,-1.0,-1.0] }
+        s.input.update_pad(slot.to_i32(),mapped_pad(pad,s.mappings))
+    }
+    if !focused { s.input.camera_sticks = .None }
+}
+fn track_touches(mut s:Session,event:Obj) needs { AppKit,Metal,Device } {
+    let touches = AppKit.objects(AppKit.touches(event,std.u64.MAX,s.surface))
+    for i in 0..Device.count(touches) {
+        let touch = Metal.at(touches,i)
+        let id = (AppKit.hash_value(AppKit.identity(touch)) & 0x7fffffff).to_i32()
+        let p = AppKit.normalized(touch)
+        let active = (AppKit.phase(touch) & 24) == 0
+        s.input.touch(id,bloodray.Vector2 { x:p.x.to_f32()*s.width.to_f32(),y:(1.0-p.y).to_f32()*s.height.to_f32() },active)
+    }
+}
+
+test "controller overrides target the named gamepad and preserve the source" {
+    let pad = bloodray.Gamepad { connected:true,name:"Sample Pad" }
+    pad.button(7,true)
+    let changed = mapped_pad(pad,"guid,Sample Pad,a:b1,b:b0,platform:Mac OS X,")
+    assert !changed.down(7) && changed.down(6)
+    assert pad.down(7) && !pad.down(6)
+    let other = mapped_pad(pad,"guid,Different Pad,a:b1,b:b0,")
+    assert other.buttons == pad.buttons
+}

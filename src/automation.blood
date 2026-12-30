@@ -1,0 +1,188 @@
+namespace bloodray
+
+// Kinds 1 through 23 use the raylib event file layout. Text, focus and key repeats
+// need additional records because the original format only stores key codes.
+pub const EVENT_TEXT:u32 = 100
+pub const EVENT_FOCUS:u32 = 101
+pub const EVENT_REPEAT:u32 = 102
+@derive(Copy,Eq)
+pub struct AutomationEvent {
+    frame:u32 = 0
+    kind:u32
+    x:i32 = 0
+    y:i32 = 0
+    z:i32 = 0
+    w:i32 = 0
+}
+pub struct AutomationEventList { events:Vec<AutomationEvent> = [] }
+pub fn AutomationEventList.encode(list:AutomationEventList) -> str {
+    let native:u64 = 0
+    for e in list.events { if e.kind <= 23 { native += 1 } }
+    let out = "c ${native}\n"
+    for e in list.events {
+        // raylib ignores extension comments and sees only its own event IDs.
+        let prefix = if e.kind > 23 { "#bloodray" } else { "e" }
+        out.push("${prefix} ${e.frame} ${e.kind} ${e.x} ${e.y} ${e.z} ${e.w}\n")
+    }
+    out
+}
+pub fn decode_events(text:str) -> Option<AutomationEventList> {
+    let list = AutomationEventList {}
+    let count:i64 = -1
+    let last:u32 = 0
+    let native:i64 = 0
+    for line in std.text.lines(text) {
+        let fields = std.text.split_whitespace(line)
+        if fields.is_empty() { continue }
+        let extended = fields[0] == "#bloodray"
+        if !extended && (fields[0].starts_with("#") || fields[0].starts_with("//")) { continue }
+        if fields[0] == "c" && fields.len() >= 2 && count == -1 {
+            count = std.text.parse_i64(fields[1]) ?? -1
+            if count < 0 || count > 16384 { return .None }
+            continue
+        }
+        if (!extended && fields[0] != "e") || fields.len() < 7 || list.events.len() >= 16384 { return .None }
+        let v:[i64;6] = [0;6]
+        for i in 0..6 {
+            let number:Option<i64> = try std.text.parse_i64(fields[i+1])
+            let .Some(n) = number else { return .None }
+            if i < 2 && (n < 0 || n > 4294967295) { return .None }
+            if i >= 2 && (n < -2147483648 || n > 2147483647) { return .None }
+            v[i] = n
+        }
+        if extended {
+            if v[1] <= 23 { return .None }
+        } else { native += 1 }
+        if v[0].to_u32() < last { return .None }
+        last = v[0].to_u32()
+        list.events.push(AutomationEvent { frame:last,kind:v[1].to_u32(),x:v[2].to_i32(),y:v[3].to_i32(),z:v[4].to_i32(),w:v[5].to_i32() })
+    }
+    if count != native { return .None }
+    .Some(move list)
+}
+pub fn LoadAutomationEventList(path:str) -> AutomationEventList needs { FileHooks,std.sys.Fs } {
+    let .Some(text) = LoadFileText(path) else { return AutomationEventList {} }
+    decode_events(text) ?? AutomationEventList {}
+}
+pub fn ExportAutomationEventList(list:AutomationEventList,path:str) -> bool needs { FileHooks,std.sys.Fs } {
+    SaveFileText(path,list.encode())
+}
+pub fn UnloadAutomationEventList(move list:AutomationEventList) {}
+pub fn Input.focus(mut s:Input,value:bool) {
+    s.focused = value
+    if !value {
+        s.release_all()
+        s.touches.clear()
+        s.live_count = 0
+        s.camera_sticks = .None
+        s.gesture = GestureState { enabled:s.gesture.enabled }
+    }
+}
+pub fn Input.play(mut s:Input,e:AutomationEvent) {
+    if e.kind == 1 || e.kind == 2 { s.key(e.x,e.kind == 2) }
+    if e.kind == 3 && e.x > 0 && e.x < 360 { s.pressed.set(e.x,true) }
+    if e.kind == 4 && e.x > 0 && e.x < 360 { s.released.set(e.x,true) }
+    if e.kind == 5 || e.kind == 6 { s.button(e.x,e.kind == 6) }
+    if e.kind == 7 { s.position = Vector2 { x:e.x.to_f32(),y:e.y.to_f32() } }
+    if e.kind == 8 { s.wheel = Vector2 { x:e.x.to_f32(),y:e.y.to_f32() } }
+    if e.kind >= 9 && e.kind <= 13 {
+        let pad = s.pad(e.x)
+        if e.kind == 9 { pad.connected = true }
+        if e.kind == 10 { pad = Gamepad {} }
+        if e.kind == 11 || e.kind == 12 { pad.button(e.y,e.kind == 12) }
+        if e.kind == 13 && e.y >= 0 && e.y < 6 { pad.axes[e.y.to_u64()] = Clamp(e.z.to_f32()/32768.0,-1.0,1.0) }
+        s.update_pad(e.x,move pad)
+    }
+    if e.kind >= 14 && e.kind <= 16 {
+        s.update_contact(e.x,Vector2 { x:e.y.to_f32(),y:e.z.to_f32() },e.kind != 14)
+    }
+    if e.kind == 17 && e.x >= 0 { s.gesture.kind = e.x.to_u32() }
+    if e.kind == EVENT_TEXT { s.character(e.x) }
+    if e.kind == EVENT_FOCUS { s.focus(e.x != 0) }
+    if e.kind == EVENT_REPEAT { s.repeat_key(e.x) }
+}
+pub struct Replay {
+    input:Input = Input {}
+    frame:u32 = 0
+    priv cursor:u64 = 0
+}
+pub fn Replay.new() -> Replay { Replay {} }
+pub fn Replay.step(mut replay:Replay,list:AutomationEventList) {
+    replay.input.next_frame()
+    while replay.cursor < list.events.len() {
+        let e = list.events[replay.cursor]
+        if e.frame > replay.frame { break }
+        replay.input.play(e)
+        replay.cursor += 1
+    }
+    if replay.frame < std.u32.MAX { replay.frame += 1 }
+}
+pub struct EventRecorder {
+    list:AutomationEventList = AutomationEventList {}
+    frame:u32 = 0
+    active:bool = false
+    priv maximized:bool = false
+    priv minimized:bool = false
+    priv last:Input = Input {}
+}
+priv fn EventRecorder.add(mut r:EventRecorder,kind:u32,x:i32,y:i32,z:i32) {
+    if r.list.events.len() < 16384 { r.list.events.push(AutomationEvent { frame:r.frame,kind,x,y,z }) }
+    else { r.active = false }
+}
+pub fn EventRecorder.capture(mut r:EventRecorder,s:Input) {
+    if !r.active { return }
+    if s.focused != r.last.focused { r.add(EVENT_FOCUS,if s.focused { 1 } else { 0 },0,0) }
+    for i in 0..s.tail { r.add(2,s.queue[i],0,0) }
+    for k in 1i32..360 {
+        if s.key_down(k) && !s.key_pressed(k) && !r.last.key_down(k) { r.add(2,k,0,0) }
+        if s.repeated.has(k) { r.add(EVENT_REPEAT,k,0,0) }
+        if s.key_released(k) && !s.key_down(k) { r.add(1,k,0,0) }
+    }
+    for i in 0..s.char_tail { r.add(EVENT_TEXT,s.chars[i],0,0) }
+    for b in 0i32..7 {
+        if s.button_pressed(b) || (s.button_down(b) && !r.last.button_down(b)) { r.add(6,b,0,0) }
+        if s.button_released(b) { r.add(5,b,0,0) }
+    }
+    if s.position != r.last.position { r.add(7,s.position.x.to_i32(),s.position.y.to_i32(),0) }
+    if s.wheel != Vector2.zero() { r.add(8,s.wheel.x.to_i32(),s.wheel.y.to_i32(),0) }
+    for p in 0i32..4 {
+        let pad = s.pad(p)
+        let old = r.last.pad(p)
+        if pad.connected != old.connected { r.add(if pad.connected { 9 } else { 10 },p,0,0) }
+        if !pad.connected { continue }
+        for b in 1i32..18 {
+            if pad.down(b) != old.down(b) { r.add(if pad.down(b) { 12 } else { 11 },p,b,0) }
+        }
+        for i in 0..6 {
+            if pad.axes[i] != old.axes[i] { r.add(13,p,i.to_i32(),(pad.axes[i]*32768.0).to_i32()) }
+        }
+    }
+    for t in r.last.touches {
+        let found = false
+        for point in s.touches { if point.id == t.id { found = true } }
+        if !found { r.add(14,t.id,0,0) }
+    }
+    for t in s.touches {
+        let kind:u32 = 15
+        for prev in r.last.touches { if prev.id == t.id { kind = 16 } }
+        r.add(kind,t.id,t.position.x.to_i32(),t.position.y.to_i32())
+    }
+    if s.gesture.detected() != 0 { r.add(17,s.gesture.detected().to_i32(),0,0) }
+    r.last = s.clone()
+    if r.frame < std.u32.MAX { r.frame += 1 }
+}
+pub fn EventRecorder.new(list:AutomationEventList) -> EventRecorder {
+    EventRecorder { list:list.clone() }
+}
+
+@derive(Copy)
+pub struct WindowSample { width:i32,height:i32,resized:bool,maximized:bool,minimized:bool,closing:bool }
+pub fn EventRecorder.window(mut r:EventRecorder,s:WindowSample) {
+    if !r.active { return }
+    if s.resized { r.add(21,s.width,s.height,0) }
+    if s.maximized && !r.maximized { r.add(19,0,0,0) }
+    if s.minimized && !r.minimized { r.add(20,0,0,0) }
+    if s.closing { r.add(18,0,0,0) }
+    r.maximized = s.maximized
+    r.minimized = s.minimized
+}

@@ -1,0 +1,195 @@
+namespace bloodray
+
+pub const GAMEPAD_BUTTON_UNKNOWN:i32 = 0
+pub const GAMEPAD_BUTTON_LEFT_FACE_UP:i32 = 1
+pub const GAMEPAD_BUTTON_LEFT_FACE_RIGHT:i32 = 2
+pub const GAMEPAD_BUTTON_LEFT_FACE_DOWN:i32 = 3
+pub const GAMEPAD_BUTTON_LEFT_FACE_LEFT:i32 = 4
+pub const GAMEPAD_BUTTON_RIGHT_FACE_UP:i32 = 5
+pub const GAMEPAD_BUTTON_RIGHT_FACE_RIGHT:i32 = 6
+pub const GAMEPAD_BUTTON_RIGHT_FACE_DOWN:i32 = 7
+pub const GAMEPAD_BUTTON_RIGHT_FACE_LEFT:i32 = 8
+pub const GAMEPAD_BUTTON_LEFT_TRIGGER_1:i32 = 9
+pub const GAMEPAD_BUTTON_LEFT_TRIGGER_2:i32 = 10
+pub const GAMEPAD_BUTTON_RIGHT_TRIGGER_1:i32 = 11
+pub const GAMEPAD_BUTTON_RIGHT_TRIGGER_2:i32 = 12
+pub const GAMEPAD_BUTTON_MIDDLE_LEFT:i32 = 13
+pub const GAMEPAD_BUTTON_MIDDLE:i32 = 14
+pub const GAMEPAD_BUTTON_MIDDLE_RIGHT:i32 = 15
+pub const GAMEPAD_BUTTON_LEFT_THUMB:i32 = 16
+pub const GAMEPAD_BUTTON_RIGHT_THUMB:i32 = 17
+pub const GAMEPAD_AXIS_LEFT_X:i32 = 0
+pub const GAMEPAD_AXIS_LEFT_Y:i32 = 1
+pub const GAMEPAD_AXIS_RIGHT_X:i32 = 2
+pub const GAMEPAD_AXIS_RIGHT_Y:i32 = 3
+pub const GAMEPAD_AXIS_LEFT_TRIGGER:i32 = 4
+pub const GAMEPAD_AXIS_RIGHT_TRIGGER:i32 = 5
+pub const GESTURE_NONE:u32 = 0
+pub const GESTURE_TAP:u32 = 1
+pub const GESTURE_DOUBLETAP:u32 = 2
+pub const GESTURE_HOLD:u32 = 4
+pub const GESTURE_DRAG:u32 = 8
+pub const GESTURE_SWIPE_RIGHT:u32 = 16
+pub const GESTURE_SWIPE_LEFT:u32 = 32
+pub const GESTURE_SWIPE_UP:u32 = 64
+pub const GESTURE_SWIPE_DOWN:u32 = 128
+pub const GESTURE_PINCH_IN:u32 = 256
+pub const GESTURE_PINCH_OUT:u32 = 512
+
+pub struct Gamepad {
+    connected:bool = false
+    name:str = ""
+    buttons:u32 = 0
+    previous:u32 = 0
+    count:i32 = 0
+    axes:[f32;6] = [0.0,0.0,0.0,0.0,-1.0,-1.0]
+}
+priv fn button_mask(button:i32) -> u32 {
+    if button < 1 || button > 17 { return 0 }
+    1u32 << button.to_u32()
+}
+pub fn Gamepad.button(mut p:Gamepad,button:i32,down:bool) {
+    let bit = button_mask(button)
+    p.buttons = if down { p.buttons|bit } else { p.buttons & (std.u32.MAX-bit) }
+}
+pub fn Gamepad.axis(p:Gamepad,index:i32) -> f32 {
+    if !p.connected || index < 0 || index >= 6 { return 0.0 }
+    let a = p.axes[index.to_u64()]
+    if index < 4 && a.abs() < 0.1 { 0.0 } else { a }
+}
+pub fn Gamepad.down(p:Gamepad,b:i32) -> bool { p.connected && (p.buttons & button_mask(b)) != 0 }
+pub fn Gamepad.pressed(p:Gamepad,b:i32) -> bool { p.down(b) && (p.previous & button_mask(b)) == 0 }
+pub fn Gamepad.released(p:Gamepad,b:i32) -> bool { !p.down(b) && (p.previous & button_mask(b)) != 0 }
+pub fn Input.pad(s:Input,index:i32) -> Gamepad {
+    if index < 0 || index.to_u64() >= s.pads.len() { return Gamepad {} }
+    s.pads[index.to_u64()].clone()
+}
+pub fn Input.update_pad(mut s:Input,index:i32,move pad:Gamepad) {
+    if index < 0 || index >= 4 { return }
+    let i = index.to_u64()
+    for _slot in s.pads.len()..i+1 { s.pads.push(Gamepad {}) }
+    pad.previous = s.pads[i].previous
+    let changed = pad.buttons & (std.u32.MAX-s.pads[i].buttons)
+    if changed != 0 {
+        for b in 1i32..18 { if (changed & button_mask(b)) != 0 { s.last_button = b } }
+    }
+    if index == 0 {
+        s.camera_sticks = if pad.connected { .Some(CameraSticks {
+            left:Vector2 { x:pad.axis(0),y:pad.axis(1) },right:Vector2 { x:pad.axis(2),y:pad.axis(3) }
+        }) } else { .None }
+    }
+    s.pads[i] = move pad
+}
+pub fn IsGamepadAvailable(p:i32) -> bool needs { WindowHost } { WindowHost.input().pad(p).connected }
+pub fn GetGamepadName(p:i32) -> str needs { WindowHost } { WindowHost.input().pad(p).name }
+pub fn GetGamepadAxisCount(p:i32) -> i32 needs { WindowHost } { WindowHost.input().pad(p).count }
+pub fn GetGamepadAxisMovement(p:i32,a:i32) -> f32 needs { WindowHost } { WindowHost.input().pad(p).axis(a) }
+pub fn GetGamepadButtonPressed() -> i32 needs { WindowHost } { WindowHost.input().last_button }
+pub fn IsGamepadButtonPressed(p:i32,b:i32) -> bool needs { WindowHost } { WindowHost.input().pad(p).pressed(b) }
+pub fn IsGamepadButtonDown(p:i32,b:i32) -> bool needs { WindowHost } { WindowHost.input().pad(p).down(b) }
+pub fn IsGamepadButtonUp(p:i32,b:i32) -> bool needs { WindowHost } { !IsGamepadButtonDown(p,b) }
+pub fn IsGamepadButtonReleased(p:i32,b:i32) -> bool needs { WindowHost } { WindowHost.input().pad(p).released(b) }
+
+@derive(Copy)
+pub struct Contact { id:i32,position:Vector2 }
+pub fn Input.touch(mut s:Input,id:i32,point:Vector2,down:bool) {
+    s.update_contact(id,point,down)
+    s.live_count = s.touches.len().to_i32()
+}
+fn Input.update_contact(mut s:Input,id:i32,point:Vector2,down:bool) {
+    for i in 0..s.touches.len() {
+        if s.touches[i].id == id {
+            if down { s.touches[i].position = point }
+            else {
+                for j in i+1..s.touches.len() { s.touches[j-1] = s.touches[j] }
+                s.touches.truncate(s.touches.len()-1)
+            }
+            return
+        }
+    }
+    if down && s.touches.len() < 8 { s.touches.push(Contact { id,position:point }) }
+}
+pub fn Input.contact(s:Input,i:i32) -> Contact {
+    if i < 0 || i.to_u64() >= s.touches.len() { return Contact { id:0,position:Vector2.zero() } }
+    s.touches[i.to_u64()]
+}
+// Replayed positions are readable, but the native count describes hardware.
+pub fn Input.touch_count(s:Input) -> i32 { s.live_count }
+pub fn GetTouchPointCount() -> i32 needs { WindowHost } { WindowHost.input().touch_count() }
+pub fn GetTouchPointId(i:i32) -> i32 needs { WindowHost } { WindowHost.input().contact(i).id }
+pub fn GetTouchPosition(i:i32) -> Vector2 needs { WindowHost } { WindowHost.input().contact(i).position }
+pub fn GetTouchX() -> i32 needs { WindowHost } { GetTouchPosition(0).x.to_i32() }
+pub fn GetTouchY() -> i32 needs { WindowHost } { GetTouchPosition(0).y.to_i32() }
+
+@derive(Copy)
+pub struct GestureState {
+    enabled:u32 = 1023
+    kind:u32 = 0
+    drag:Vector2 = Vector2 { x:0.0,y:0.0 }
+    pinch:Vector2 = Vector2 { x:0.0,y:0.0 }
+    hold:f32 = 0.0
+    priv count:u64 = 0
+    priv origin:Vector2 = Vector2 { x:0.0,y:0.0 }
+    priv start:f64 = 0.0
+    priv tap:f64 = -1.0
+}
+pub fn GestureState.new() -> GestureState { GestureState {} }
+pub fn GestureState.detected(g:GestureState) -> u32 { g.kind & g.enabled }
+pub fn gesture_angle(v:Vector2) -> f32 {
+    let angle = -v.y.atan2(v.x)*57.29578
+    if angle < 0.0 { angle+360.0 } else { angle }
+}
+// Time in seconds, positions normalized to the content area.
+pub fn GestureState.update(mut g:GestureState,points:[Vector2],time:f64) {
+    let n = points.len()
+    g.kind = 0
+    g.hold = 0.0
+    if n >= 2 {
+        let v = points[1].sub(points[0])
+        let diff = v.length()-g.pinch.length()
+        if g.count >= 2 && diff.abs() > 0.005 {
+            g.kind = if diff > 0.0 { GESTURE_PINCH_OUT } else { GESTURE_PINCH_IN }
+        }
+        g.pinch = v
+        g.drag = Vector2.zero()
+    } else if n == 1 {
+        let p = points[0]
+        if g.count != 1 {
+            g.kind = if time-g.tap < 0.3 && g.origin.distance(p) < 0.03 { GESTURE_DOUBLETAP } else { GESTURE_TAP }
+            g.tap = time
+            g.start = time
+            g.origin = p
+            g.drag = Vector2.zero()
+        } else {
+            g.drag = p.sub(g.origin)
+            if g.drag.length() >= 0.015 { g.kind = GESTURE_DRAG }
+            else {
+                g.kind = GESTURE_HOLD
+                g.hold = ((time-g.start)*1000.0).to_f32()
+            }
+        }
+    } else if g.count == 1 && g.drag.length() >= 0.05 && time-g.start < 0.5 {
+        if g.drag.x.abs() > g.drag.y.abs() {
+            g.kind = if g.drag.x > 0.0 { GESTURE_SWIPE_RIGHT } else { GESTURE_SWIPE_LEFT }
+        } else { g.kind = if g.drag.y > 0.0 { GESTURE_SWIPE_DOWN } else { GESTURE_SWIPE_UP } }
+        g.tap = -1.0
+    }
+    if n < 2 { g.pinch = Vector2.zero() }
+    if n == 0 { g.drag = Vector2.zero() }
+    g.count = n
+}
+pub fn Input.gestures(mut s:Input,width:i32,height:i32,time:f64) {
+    if width <= 0 || height <= 0 { return }
+    let size = Vector2 { x:width.to_f32(),y:height.to_f32() }
+    let points = Vec.new<Vector2>()
+    for contact in s.touches { points.push(contact.position.divide(size)) }
+    if points.is_empty() && s.button_down(0) { points.push(s.position.divide(size)) }
+    s.gesture.update(points,time)
+}
+pub fn IsGestureDetected(kind:u32) -> bool needs { WindowHost } { (WindowHost.input().gesture.detected() & kind) != 0 }
+pub fn GetGestureDetected() -> i32 needs { WindowHost } { WindowHost.input().gesture.detected().to_i32() }
+pub fn GetGestureHoldDuration() -> f32 needs { WindowHost } { WindowHost.input().gesture.hold }
+pub fn GetGestureDragVector() -> Vector2 needs { WindowHost } { WindowHost.input().gesture.drag }
+pub fn GetGesturePinchVector() -> Vector2 needs { WindowHost } { WindowHost.input().gesture.pinch }
+pub fn GetGestureDragAngle() -> f32 needs { WindowHost } { gesture_angle(GetGestureDragVector()) }
+pub fn GetGesturePinchAngle() -> f32 needs { WindowHost } { gesture_angle(GetGesturePinchVector()) }

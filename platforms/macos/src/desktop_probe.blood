@@ -1,0 +1,152 @@
+namespace mac
+
+// Exercise the same exchange routines without reading or replacing the
+// user's general pasteboard. File paths need not exist to test delivery.
+priv fn check_exchange(win:Obj) needs { AppKit,FoundationPaths,bloodray.WindowHost,bloodray.Desktop } {
+    let board = AppKit.private_board(AppKit.board_class())
+    defer AppKit.discard_board(board)
+    put_text(board,"é🙂\n雪")
+    assert read_text(board) == "é🙂\n雪"
+    assert read_image(board) is .None
+    let pixels = bloodray.gen_image_color(3,2,bloodray.RED)
+    pixels.set_pixel(2,1,bloodray.BLUE)
+    let data = AppKit.buffer(AppKit.data_class(),pixels.to_tga())
+    let .Some(icon) = AppKit.image(AppKit.allocate(AppKit.image_class()),data) else { assert false; return }
+    defer AppKit.release(icon)
+    let .Some(tiff) = AppKit.tiff(icon) else { assert false; return }
+    let _clear = AppKit.clear_board(board)
+    assert AppKit.store_data(board,tiff,AppKit.string(AppKit.string_class(),c"public.tiff"))
+    let .Some(image) = read_image(board) else { assert false; return }
+    assert image.width() == 3 && image.height() == 2
+    assert image.get_pixel(2,1) == bloodray.BLUE && image.get_pixel(0,0) == bloodray.RED
+    let png = AppKit.buffer(AppKit.data_class(),pixels.to_png())
+    let _reset = AppKit.clear_board(board)
+    assert AppKit.store_data(board,png,AppKit.string(AppKit.string_class(),c"public.png"))
+    let .Some(roundtrip) = read_image(board) else { assert false; return }
+    assert roundtrip.get_pixel(0,0) == bloodray.RED && roundtrip.get_pixel(2,1) == bloodray.BLUE
+    let path = title_string("/tmp/bloodray 雪.png")
+    defer AppKit.release(path)
+    let _empty = AppKit.clear_board(board)
+    assert AppKit.store_property(board,AppKit.singleton(AppKit.array_class(),path),files_type())
+    assert accept_drop(AppKit.content_view(win),board)
+    bloodray.PollInputEvents()
+    assert bloodray.IsFileDropped()
+    let files = bloodray.LoadDroppedFiles()
+    assert files.count == 1 && files.paths[0] == "/tmp/bloodray 雪.png"
+    bloodray.UnloadDroppedFiles(move files)
+    assert !bloodray.IsFileDropped()
+}
+fn desktop_probe() needs { AppKit,Device,FoundationPaths,bloodray.WindowHost,bloodray.Desktop,std.sys.Stdio } fails { std.sys.IoError } {
+    let n = bloodray.GetMonitorCount()
+    let current = bloodray.GetCurrentMonitor()
+    assert current >= 0 && current < n
+    let pad_count = Device.count(Device.controllers(Device.controller_class()))
+    std.sys.Stdio.write_out("Displays ${n}, connected controllers ${pad_count}\n")?
+    for i in 0i32..n {
+        let m = bloodray.Desktop.monitor(i)
+        assert m.width > 0 && m.height > 0 && !m.name.is_empty()
+        std.sys.Stdio.write_out("${m.name} ${m.width} x ${m.height}, ${m.mm_width} x ${m.mm_height} mm, ${m.hz} Hz\n")?
+    }
+    assert bloodray.GetMonitorWidth(-1) == 0 && bloodray.GetMonitorName(n) == ""
+    bloodray.SetWindowMonitor(current)
+    bloodray.SetWindowPosition(75,100)
+    let pos = bloodray.GetWindowPosition()
+    assert (pos.x-75.0).abs() < 2.0 && (pos.y-100.0).abs() < 2.0
+    bloodray.SetWindowMinSize(120,100)
+    bloodray.SetWindowMaxSize(1400,1100)
+    bloodray.SetWindowSize(417,259)
+    assert bloodray.GetScreenWidth() == 417 && bloodray.GetScreenHeight() == 259
+    let dpi = bloodray.GetWindowScaleDPI()
+    assert dpi.x > 0.0 && dpi.y > 0.0
+    assert bloodray.GetRenderWidth() == (417.0*dpi.x).round().to_i32()
+    assert bloodray.GetRenderHeight() == (259.0*dpi.y).round().to_i32()
+    bloodray.PollInputEvents()
+    assert bloodray.IsWindowResized()
+    bloodray.PollInputEvents()
+    assert !bloodray.IsWindowResized()
+    bloodray.ClearWindowState(bloodray.FLAG_WINDOW_HIGHDPI)
+    assert bloodray.GetWindowScaleDPI().x == 1.0 && bloodray.GetRenderWidth() == 417
+    bloodray.SetWindowState(bloodray.FLAG_WINDOW_HIGHDPI)
+    assert bloodray.GetWindowScaleDPI() == dpi
+    bloodray.MaximizeWindow()
+    assert bloodray.IsWindowMaximized()
+    bloodray.RestoreWindow()
+    assert !bloodray.IsWindowMaximized() && bloodray.GetScreenWidth() == 417
+    bloodray.ToggleFullscreen()
+    assert bloodray.IsWindowFullscreen()
+    bloodray.ToggleFullscreen()
+    assert !bloodray.IsWindowFullscreen() && bloodray.GetScreenHeight() == 259
+    bloodray.ToggleBorderlessWindowed()
+    assert bloodray.IsWindowState(bloodray.FLAG_BORDERLESS_WINDOWED_MODE)
+    bloodray.ToggleBorderlessWindowed()
+    bloodray.SetWindowState(bloodray.FLAG_WINDOW_HIDDEN)
+    bloodray.PollInputEvents()
+    assert bloodray.IsWindowHidden() && !bloodray.WindowShouldClose()
+    bloodray.ClearWindowState(bloodray.FLAG_WINDOW_HIDDEN)
+    bloodray.SetWindowFocused()
+    bloodray.HideCursor()
+    assert bloodray.IsCursorHidden()
+    bloodray.ShowCursor()
+    assert !bloodray.IsCursorHidden()
+    for shape in 0i32..11 { bloodray.SetMouseCursor(shape) }
+    bloodray.SetMouseCursor(0)
+    let win = Obj { raw:bloodray.GetWindowHandle() }
+    probe_composition(text_client(AppKit.content_view(win)))
+    check_exchange(win)
+    probe_key_loop(win)
+    bloodray.SetAutomationEventList(bloodray.AutomationEventList {})
+    bloodray.SetAutomationEventBaseFrame(42)
+    bloodray.StartAutomationEventRecording()
+    bloodray.SetWindowSize(420,260)
+    bloodray.PollInputEvents()
+    let events = bloodray.StopAutomationEventRecording()
+    let resized = false
+    for event in events.events {
+        assert event.frame == 42
+        if event.kind == 21 && event.x == 420 && event.y == 260 { resized = true }
+    }
+    assert resized
+    bloodray.PlayAutomationEvent(bloodray.AutomationEvent { kind:2,x:bloodray.KEY_Z })
+    assert bloodray.IsKeyPressed(bloodray.KEY_Z)
+    bloodray.PlayAutomationEvent(bloodray.AutomationEvent { kind:bloodray.EVENT_TEXT,x:0x1f642 })
+    assert bloodray.GetCharPressed() == 0x1f642
+    bloodray.PlayAutomationEvent(bloodray.AutomationEvent { kind:bloodray.EVENT_FOCUS,x:0 })
+    assert bloodray.IsKeyReleased(bloodray.KEY_Z) && !bloodray.IsWindowFocused()
+    bloodray.PlayAutomationEvent(bloodray.AutomationEvent { kind:bloodray.EVENT_FOCUS,x:1 })
+    assert bloodray.IsWindowFocused()
+    bloodray.PlayAutomationEvent(bloodray.AutomationEvent { kind:21,x:412,y:250 })
+    assert bloodray.GetScreenWidth() == 412 && bloodray.GetScreenHeight() == 250
+}
+
+// Post solely to this application's event queue, never to the system.
+fn probe_key_loop(win:Obj) needs { AppKit,bloodray.WindowHost,bloodray.Desktop } {
+    let text = title_string("a")
+    defer AppKit.release(text)
+    let app = AppKit.shared(AppKit.app_class())
+    let cls = AppKit.event_class()
+    let pt = Point { x:0.0,y:0.0 }
+    let number = AppKit.window_id(win)
+    let down = AppKit.key_event(cls,10,pt,0,0.0,number,0,text,text,false,0)
+    let up = AppKit.key_event(cls,11,pt,0,0.0,number,0,text,text,false,0)
+    bloodray.SetAutomationEventList(bloodray.AutomationEventList {})
+    bloodray.StartAutomationEventRecording()
+    AppKit.post(app,down,true)
+    bloodray.EnableEventWaiting()
+    bloodray.PollInputEvents()
+    bloodray.DisableEventWaiting()
+    assert bloodray.IsKeyPressed(65) && bloodray.GetKeyPressed() == 65
+    assert bloodray.GetCharPressed() == 97 && bloodray.GetCharPressed() == 0
+    bloodray.PollInputEvents()
+    assert bloodray.IsKeyDown(65) && !bloodray.IsKeyPressed(65)
+    AppKit.post(app,up,true)
+    bloodray.PollInputEvents()
+    assert bloodray.IsKeyReleased(65)
+    let list = bloodray.StopAutomationEventRecording()
+    let replay = bloodray.Replay.new()
+    replay.step(list)
+    assert replay.input.key_pressed(65) && replay.input.pop_char() == 97
+    replay.step(list)
+    assert replay.input.key_down(65) && !replay.input.key_pressed(65)
+    replay.step(list)
+    assert replay.input.key_released(65)
+}

@@ -176,6 +176,9 @@ fn append_text(mut input:bloodray.Input,text:Obj) needs { AppKit } {
 }
 
 fn keyboard_event(mut input:bloodray.Input,event:Obj,kind:u64) -> i32 needs { AppKit } {
+    key_input(mut input,event,kind,.None)
+}
+fn key_input(mut input:bloodray.Input,event:Obj,kind:u64,editor:Option<Obj>) -> i32 needs { AppKit } {
     let id = AppKit.key(event)
     let key = map_key(id)
     let flags = AppKit.flags(event)
@@ -191,7 +194,10 @@ fn keyboard_event(mut input:bloodray.Input,event:Obj,kind:u64) -> i32 needs { Ap
     if AppKit.repeated(event) { input.repeat_key(key) }
     else { input.key(key,true) }
     if (flags & 0x100000) == 0 {
-        if AppKit.characters(event) is .Some(text) { append_text(mut input,text) }
+        if editor is .Some(client) {
+            AppKit.interpret(client,AppKit.singleton(AppKit.array_class(),event))
+            commit_text(mut input,client)
+        } else if AppKit.characters(event) is .Some(text) { append_text(mut input,text) }
     }
     key
 }
@@ -232,4 +238,43 @@ fn probe_keyboard() needs { AppKit } {
     let released = AppKit.key_event(cls,12,origin,0,0.0,0,0,text,text,false,56)
     assert keyboard_event(mut input,released,12) == 0
     assert input.key_released(bloodray.KEY_LEFT_SHIFT)
+}
+
+@repr(C) @derive(Copy)
+struct TextRange { location:u64,length:u64 }
+
+// Let the native text system hold pre-edit text across key events. Only
+// committed Unicode reaches the public queue. The view owns the editor.
+fn text_client(view_obj:Obj) -> Obj needs { AppKit } {
+    let frame = Rect { x:0.0,y:0.0,w:0.0,h:0.0 }
+    let editor = AppKit.surface(AppKit.allocate(AppKit.text_class()),frame)
+    AppKit.rich_text(editor,false)
+    AppKit.quotes(editor,false)
+    AppKit.dashes(editor,false)
+    AppKit.spelling(editor,false)
+    AppKit.add_view(view_obj,editor)
+    AppKit.release(editor)
+    editor
+}
+fn clear_text(editor:Obj) needs { AppKit } {
+    if AppKit.marked(editor) { AppKit.unmark(editor) }
+    AppKit.reset_text(editor,AppKit.string(AppKit.string_class(),c""))
+}
+fn commit_text(mut input:bloodray.Input,editor:Obj) needs { AppKit } {
+    if AppKit.marked(editor) { return }
+    append_text(mut input,AppKit.value_text(editor))
+    clear_text(editor)
+}
+fn probe_composition(editor:Obj) needs { AppKit } {
+    let s = bloodray.Input.new()
+    let preedit = title_string("ni")
+    defer AppKit.release(preedit)
+    let text = title_string("你🙂")
+    defer AppKit.release(text)
+    AppKit.mark(editor,preedit,TextRange { location:2,length:0 },TextRange { location:0,length:0 })
+    commit_text(mut s,editor)
+    assert AppKit.marked(editor) && s.pop_char() == 0
+    AppKit.insert_text(editor,text,TextRange { location:0,length:2 })
+    commit_text(mut s,editor)
+    assert s.pop_char() == 0x4f60 && s.pop_char() == 0x1f642 && s.pop_char() == 0
 }

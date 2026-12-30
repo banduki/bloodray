@@ -57,7 +57,7 @@ Explicit `ctx.draw` callbacks borrow the image under a lock. Do not reenter the 
 | Cameras and picking | [2D](src/geometry.blood), [3D](src/camera.blood), [controllers](src/controllers.blood), [rays](src/ray.blood) |
 | CPU drawing | [Shapes](src/draw.blood), [triangles](src/triangles.blood), [splines](src/splines.blood) |
 | Image processing | [Pixels](src/image.blood), [transforms](src/transform.blood), [colors](src/color.blood) |
-| Window and input | [Window host](src/window.blood), [frame timing](src/timing.blood), [event state](src/input.blood), [macOS](platforms/macos/src/main.blood) |
+| Window and input | [Window host](src/window.blood), [frame timing](src/timing.blood), [event state](src/input.blood), [desktop](src/desktop.blood), [devices](src/devices.blood), [automation](src/automation.blood), [macOS](platforms/macos/src/main.blood) |
 | Graphics state | [Portable matrix stack](src/rlgl.blood), [shared frames](src/frame.blood), [Blood shaders](src/shader.blood), [Metal](platforms/macos/src/metal.blood) |
 
 The compatibility API follows raylib names where supported. Blood slices carry their own lengths, output parameters use `mut`, and quaternions use `Vector4`. C ABI compatibility is outside this package's current scope.
@@ -104,6 +104,10 @@ Run `blood run city.main` to render [a field of 121 towers](examples/scenes/src/
 
 ### macOS input
 
-Use `GetKeyPressed` for physical keys and `GetCharPressed` for Unicode scalar values. Drain each queue until it returns zero. Each accepts up to 16 entries per frame. AppKit key events supply text, including repeats. Command shortcuts and function keys do not emit text. Full input method composition remains open.
+Use `GetKeyPressed` for physical keys and `GetCharPressed` for Unicode scalar values. Drain each queue until it returns zero. Each accepts up to 16 entries per frame. AppKit key events supply text, including repeats. Command shortcuts and function keys do not emit text. AppKit holds marked text until the user commits it.
 
 `Input.position` holds the raw pointer position. `mouse_position()` and `GetMousePosition()` apply the offset before scaling. Movement and camera controls use the scaled delta without the offset.
+
+Use `SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_WINDOW_HIGHDPI)` before opening a window to enable resizing and Retina rendering. Use `GetScreenWidth` for logical width and `GetRenderWidth` for the drawable width in pixels.
+
+The [window and input report](docs/input.md) describes recording, replay, the macOS smoke tests and device limits.

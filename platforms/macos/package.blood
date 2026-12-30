@@ -4,6 +4,45 @@ Package {
     deps: [Dep { name: "scenes" }, Dep { name: "bloodray", caps: [] }]
     ffi: Ffi {
         symbols: [
+            "NSColor", "clearColor", "presentationOptions", "resignKeyWindow",
+            "setBackgroundColor:", "setPresentationOptions:", "windowBackgroundColor",
+            "isKindOfClass:", "postEvent:atStart:", "windowNumber",
+            "bloodray_can_be_key",
+            "NSURL", "NSWorkspace", "URLWithString:", "openURL:",
+            "sharedWorkspace",
+            "NSTextView", "addSubview:", "charactersIgnoringModifiers", "distantFuture",
+            "hasMarkedText", "insertText:replacementRange:", "interpretKeyEvents:", "setAutomaticDashSubstitutionEnabled:",
+            "setAutomaticQuoteSubstitutionEnabled:", "setAutomaticSpellingCorrectionEnabled:", "setMarkedText:selectedRange:replacementRange:", "setRichText:",
+            "setString:", "string", "unmarkText", "window",
+            "colorSpace", "colorSpaceModel",
+            "TIFFRepresentation", "contentView",
+            "buttonA", "buttonB", "buttonHome", "buttonMenu",
+            "buttonOptions", "buttonX", "buttonY", "down",
+            "dpad", "isPressed", "left", "leftShoulder",
+            "leftThumbstickButton", "leftTrigger", "right", "rightShoulder",
+            "rightThumbstickButton", "rightTrigger", "up", "vendorName",
+            "objc_getClass", "objc_allocateClassPair", "objc_registerClassPair", "sel_registerName",
+            "bloodray_drag_enter", "bloodray_drag_files", "class_addMethod", "objc_setAssociatedObject", "objc_getAssociatedObject",
+            "NSArray", "NSBitmapImageRep", "NSColorSpace", "NSData",
+            "NSImage", "NSPasteboard", "allObjects", "alphaComponent",
+            "arrayWithObject:", "blueComponent", "clearContents", "colorAtX:y:",
+            "colorUsingColorSpace:", "dataForType:", "dataWithBytes:length:", "draggingPasteboard",
+            "frameResizeCursorFromPosition:inDirections:", "generalPasteboard", "greenComponent", "hash",
+            "identity", "imageRepWithData:", "initWithData:", "normalizedPosition",
+            "pasteboardWithUniqueName", "phase", "pixelsHigh", "pixelsWide",
+            "propertyListForType:", "redComponent", "registerForDraggedTypes:", "releaseGlobally",
+            "sRGBColorSpace", "setAcceptsTouchEvents:", "setApplicationIconImage:", "setData:forType:",
+            "setPropertyList:forType:", "setString:forType:", "stringForType:", "touchesMatchingPhase:inView:",
+            "IBeamCursor", "NSCursor", "NSScreen", "arrowCursor",
+            "convertPointToScreen:", "crosshairCursor", "deltaX", "deltaY",
+            "deviceDescription", "frame", "hide", "localizedName",
+            "maximumFramesPerSecond", "objectForKey:", "openHandCursor", "operationNotAllowedCursor",
+            "orderFront:", "orderOut:", "pointingHandCursor", "resizeLeftRightCursor",
+            "resizeUpDownCursor", "screen", "screens", "set",
+            "setContentMaxSize:", "setContentMinSize:", "setDisplaySyncEnabled:", "setFrame:display:",
+            "setFrameTopLeftPoint:", "setIgnoresMouseEvents:", "setLevel:", "setOpaque:",
+            "setStyleMask:", "unhide", "unsignedIntValue", "visibleFrame",
+            "CGDisplayScreenSize", "CGWarpMouseCursorPosition", "CGAssociateMouseAndMouseCursorPosition",
             "NSFileManager", "defaultManager", "currentDirectoryPath", "changeCurrentDirectoryPath:",
             "NSBundle", "mainBundle", "executablePath", "stringByDeletingLastPathComponent", "dataUsingEncoding:", "getBytes:length:",
             "extendedGamepad", "leftThumbstick", "rightThumbstick", "xAxis", "yAxis", "value",
@@ -41,6 +80,6 @@ Package {
             "stringWithUTF8String:", "supportsTextureSampleCount:", "texture", "texture2DDescriptorWithPixelFormat:width:height:mipmapped:",
             "type", "updateWindows", "waitUntilCompleted",
         ]
-        macos: Link { frameworks: ["AppKit", "Foundation", "Metal", "GameController", "AudioToolbox", "QuartzCore"] }
+        macos: Link { frameworks: ["AppKit", "CoreGraphics", "Foundation", "Metal", "GameController", "AudioToolbox", "QuartzCore"] }
     }
 }

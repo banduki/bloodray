@@ -1,0 +1,199 @@
+namespace bloodray
+
+test "record, save and replay key queue, text, repeats and focus one frame at a time" {
+    let r = EventRecorder.new(AutomationEventList {})
+    r.active = true
+    r.frame = 1
+    let s = Input.new()
+    s.key(KEY_Z,true)
+    s.key(KEY_A,true)
+    s.character(0x1f642)
+    s.character(0xe9)
+    s.button(2,true)
+    r.capture(s)
+    s.next_frame()
+    s.repeat_key(KEY_A)
+    s.character(97)
+    r.capture(s)
+    s.next_frame()
+    s.key(KEY_Z,false)
+    r.capture(s)
+    s.next_frame()
+    s.focus(false)
+    r.capture(s)
+    s.next_frame()
+    s.focus(true)
+    s.key(KEY_B,true)
+    s.key(KEY_B,false)
+    r.capture(s)
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            assert ExportAutomationEventList(r.list,"events.rae")
+            let list = LoadAutomationEventList("events.rae")
+            assert list.encode() == r.list.encode()
+            let replay = Replay {}
+            replay.step(list)
+            assert !replay.input.key_down(KEY_A)
+            replay.step(list)
+            assert replay.input.key_pressed(KEY_A) && replay.input.button_down(2)
+            assert replay.input.pop_key() == KEY_Z && replay.input.pop_key() == KEY_A
+            assert replay.input.pop_char() == 0x1f642 && replay.input.pop_char() == 0xe9
+            replay.step(list)
+            assert !replay.input.key_pressed(KEY_A) && replay.input.key_down(KEY_A)
+            assert replay.input.repeated.has(KEY_A) && replay.input.pop_char() == 97
+            replay.step(list)
+            assert replay.input.key_released(KEY_Z) && replay.input.key_down(KEY_A)
+            assert replay.input.pop_char() == 0 && replay.input.pop_key() == 0
+            replay.step(list)
+            assert !replay.input.focused && replay.input.key_released(KEY_A) && replay.input.button_released(2)
+            replay.step(list)
+            assert replay.input.focused && replay.input.key_pressed(KEY_B) && replay.input.key_released(KEY_B)
+            assert !replay.input.key_down(KEY_B)
+            UnloadAutomationEventList(move list)
+        }
+    }
+}
+test "automation rejects partial or unsorted files and out of range numbers" {
+    for text in ["", "c 1\n", "c -1", "c 1\ne 0 2 1 2 3", "c 1\ne 0 2 2147483648 0 0 0",
+        "c 2\ne 4 2 65 0 0 0\ne 3 1 65 0 0 0", "c 1\ne -1 2 65 0 0 0"] {
+        assert decode_events(text) is .None
+    }
+    let .Some(valid) = decode_events("# comment\nc 1 // Count\ne 2 8 -1 2 0 0 // wheel\n") else { assert false; return }
+    assert valid.events[0].x == -1 && valid.events[0].frame == 2
+}
+
+test "pad press, hold, disconnect, reconnect and per-frame axis replay" {
+    let s = Input.new()
+    let r = EventRecorder.new(AutomationEventList {})
+    r.active = true
+    let p = Gamepad { connected:true,name:"test",count:6,axes:[0.03,-0.5,0.25,0.0,-1.0,1.0] }
+    p.button(7,true)
+    s.update_pad(0,p.clone())
+    assert s.pad(0).pressed(7) && s.last_button == 7
+    assert s.pad(0).axis(0) == 0.0 && s.pad(0).axis(1) == -0.5
+    assert !s.pad(-1).connected && !s.pad(4).connected
+    r.capture(s)
+    s.next_frame()
+    s.update_pad(0,p.clone())
+    assert s.pad(0).down(7) && !s.pad(0).pressed(7) && s.last_button == 0
+    r.capture(s)
+    s.next_frame()
+    s.update_pad(0,Gamepad {})
+    assert s.pad(0).released(7) && s.camera_sticks is .None
+    r.capture(s)
+    s.next_frame()
+    s.update_pad(0,move p)
+    assert s.pad(0).pressed(7)
+    r.capture(s)
+    let replay = Replay {}
+    replay.step(r.list)
+    assert replay.input.pad(0).axis(1) == -0.5 && replay.input.pad(0).pressed(7)
+    replay.step(r.list)
+    assert replay.input.pad(0).down(7) && !replay.input.pad(0).pressed(7)
+    replay.step(r.list)
+    assert !replay.input.pad(0).connected && replay.input.pad(0).released(7)
+    replay.step(r.list)
+    assert replay.input.pad(0).pressed(7)
+}
+test "touch contacts stay stable through movement, pinch and release" {
+    let s = Input.new()
+    s.touch(42,Vector2 { x:20.0,y:50.0 },true)
+    s.gestures(100,100,0.0)
+    assert s.gesture.detected() == GESTURE_TAP
+    s.gestures(100,100,0.4)
+    assert s.gesture.detected() == GESTURE_HOLD && s.gesture.hold == 400.0
+    s.touch(77,Vector2 { x:60.0,y:50.0 },true)
+    s.gestures(100,100,0.5)
+    s.touch(77,Vector2 { x:90.0,y:50.0 },true)
+    s.gestures(100,100,0.6)
+    assert s.gesture.detected() == GESTURE_PINCH_OUT && gesture_angle(s.gesture.pinch) == 0.0
+    s.touch(77,Vector2 { x:40.0,y:50.0 },true)
+    s.gestures(100,100,0.7)
+    assert s.gesture.detected() == GESTURE_PINCH_IN
+    s.touch(42,Vector2.zero(),false)
+    assert s.contact(0).id == 77 && s.contact(1).id == 0
+    s.focus(false)
+    assert s.touches.is_empty() && s.gesture.detected() == 0
+}
+test "mouse gesture double tap, drag, mask and directional flicks" {
+    let s = Input.new()
+    s.button(0,true)
+    s.gestures(100,100,0.0)
+    s.button(0,false)
+    s.gestures(100,100,0.05)
+    s.button(0,true)
+    s.gestures(100,100,0.1)
+    assert s.gesture.detected() == GESTURE_DOUBLETAP
+    s.position.y = -50.0
+    s.gestures(100,100,0.2)
+    assert s.gesture.detected() == GESTURE_DRAG && gesture_angle(s.gesture.drag) == 90.0
+    s.gesture.enabled = GESTURE_SWIPE_UP
+    assert s.gesture.detected() == 0
+    s.button(0,false)
+    s.gestures(100,100,0.3)
+    assert s.gesture.detected() == GESTURE_SWIPE_UP
+    s.gestures(100,100,0.4)
+    assert s.gesture.detected() == 0
+}
+
+test "recording mouse, touch, wheel and gestures survives a file round trip" {
+    let s = Input.new()
+    let r = EventRecorder.new(AutomationEventList {})
+    r.active = true
+    s.touch(4,Vector2 { x:40.0,y:30.0 },true)
+    s.position = Vector2 { x:5.0,y:8.0 }
+    s.wheel = Vector2 { x:0.0,y:-1.0 }
+    s.gestures(100,100,0.0)
+    r.capture(s)
+    s.next_frame()
+    s.touch(4,Vector2 { x:45.0,y:15.0 },true)
+    s.gestures(100,100,0.1)
+    r.capture(s)
+    s.next_frame()
+    s.touch(4,Vector2.zero(),false)
+    s.gestures(100,100,0.15)
+    r.capture(s)
+    let .Some(list) = decode_events(r.list.encode()) else { assert false; return }
+    let replay = Replay {}
+    replay.step(list)
+    assert replay.input.wheel.y == -1.0 && replay.input.position == s.position
+    assert replay.input.touches.len() == 1 && replay.input.contact(0).position.x == 40.0
+    replay.step(list)
+    assert replay.input.gesture.detected() == GESTURE_DRAG && replay.input.contact(0).position.y == 15.0
+    assert replay.input.wheel.y == 0.0
+    replay.step(list)
+    assert replay.input.touches.is_empty() && replay.input.gesture.detected() == GESTURE_SWIPE_UP
+}
+
+test "extended recordings keep raylib event counts and physical inputs separate" {
+    let list = AutomationEventList { events:[
+        AutomationEvent { kind:2,x:65 },
+        AutomationEvent { kind:EVENT_TEXT,x:97 },
+        AutomationEvent { frame:1,kind:EVENT_FOCUS,x:0 },
+        AutomationEvent { frame:2,kind:1,x:65 }
+    ] }
+    let text = list.encode()
+    assert text.starts_with("c 2\ne 0 2 65 0 0 0\n#bloodray 0 100 97")
+    let .Some(parsed) = decode_events(text) else { assert false; return }
+    assert parsed.events.len() == 4 && parsed.events[2].kind == EVENT_FOCUS
+    let s = Input.new()
+    s.play(AutomationEvent { kind:3,x:360 })
+    assert !s.button_pressed(0)
+    s.touch(1,Vector2.zero(),true)
+    assert s.touch_count() == 1
+    s.touch(1,Vector2.zero(),false)
+    assert s.touch_count() == 0
+}
+test "screenshots honor the file extension and stay within the supplied filesystem" {
+    provide { std.sys.MemFs() } {
+        let image = gen_image_color(3,2,BLUE)
+        assert write_screenshot(image,"shot.png")
+        assert write_screenshot(image,"shot.tga")
+        assert !write_screenshot(image,"shot.other")
+        let files = FileContext {}
+        let png = files.load_data("shot.png") ?? []
+        assert png.len() > 57 && png[0] == 137 && png[1] == 80
+        assert png[19] == 3 && png[23] == 2
+        assert GetFileLength("shot.tga") == 42
+    }
+}

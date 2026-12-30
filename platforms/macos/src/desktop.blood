@@ -1,0 +1,204 @@
+namespace mac
+
+fn displays() -> Obj needs { AppKit } { AppKit.screens(AppKit.screen_class()) }
+fn screen_at(i:i32) -> Option<Obj> needs { AppKit,Device,Metal } {
+    let screens = displays()
+    if i < 0 || i.to_u64() >= Device.count(screens) { return .None }
+    .Some(Metal.at(screens,i.to_u64()))
+}
+fn screen_index(win:Obj) -> i32 needs { AppKit,Device,Metal } {
+    let .Some(current) = AppKit.screen(win) else { return 0 }
+    let screens = displays()
+    for i in 0..Device.count(screens) {
+        if Metal.at(screens,i).raw == current.raw { return i.to_i32() }
+    }
+    0
+}
+fn desktop_top() -> f64 needs { AppKit,Metal } { AppKit.frame(Metal.at(displays(),0)).h }
+fn monitor_info(i:i32) -> bloodray.Monitor needs { AppKit,Metal,Device,FoundationPaths } {
+    let .Some(screen) = screen_at(i) else { return bloodray.Monitor {} }
+    let frame = AppKit.frame(screen)
+    let key = title_string("NSScreenNumber")
+    defer AppKit.release(key)
+    let mm = Point { x:0.0,y:0.0 }
+    if AppKit.lookup(AppKit.description(screen),key) is .Some(id) {
+        mm = AppKit.display_size(AppKit.number(id))
+    }
+    bloodray.Monitor {
+        position:bloodray.Vector2 { x:frame.x.to_f32(),y:(desktop_top()-frame.y-frame.h).to_f32() },
+        width:frame.w.to_i32(),height:frame.h.to_i32(),mm_width:mm.x.to_i32(),mm_height:mm.y.to_i32(),
+        name:owned_path(AppKit.screen_name(screen)),hz:AppKit.refresh(screen).to_i32()
+    }
+}
+fn sync_bounds(mut s:Session) needs { Metal } {
+    let b = Metal.bounds(s.surface)
+    let w = b.w.round().to_i32()
+    let h = b.h.round().to_i32()
+    if w > 0 && h > 0 && (w != s.width || h != s.height) {
+        s.width = w
+        s.height = h
+        s.resized = true
+    }
+}
+fn metrics_for(s:Session) -> bloodray.WindowMetrics needs { AppKit,Metal } {
+    let scale = render_scale(s)
+    let bounds = Metal.bounds(s.surface)
+    let top = AppKit.to_screen(s.win,Point { x:0.0,y:bounds.h })
+    let pos = AppKit.mouse(s.win)
+    let flags = s.flags & (std.u32.MAX-0xa00)
+    if !AppKit.focused(s.win) { flags |= bloodray.FLAG_WINDOW_UNFOCUSED }
+    if AppKit.minimized(s.win) { flags |= bloodray.FLAG_WINDOW_MINIMIZED }
+    bloodray.WindowMetrics {
+        position:bloodray.Vector2 { x:top.x.to_f32(),y:(desktop_top()-top.y).to_f32() },
+        scale:bloodray.Vector2 { x:scale.to_f32(),y:scale.to_f32() },
+        render_width:(bounds.w*scale).round().to_i32(),render_height:(bounds.h*scale).round().to_i32(),
+        flags,resized:s.resized,cursor_hidden:s.cursor_hidden,
+        inside:pos.x >= 0.0 && pos.y >= 0.0 && pos.x < bounds.w && pos.y < bounds.h
+    }
+}
+fn measured_resize(mut s:Session,w:i32,h:i32) needs { AppKit,Metal } {
+    if w <= 0 || h <= 0 { return }
+    AppKit.resize(s.win,Point { x:w.to_f64(),y:h.to_f64() })
+    sync_bounds(mut s)
+    s.resize_pending = s.resized
+}
+fn window_flags(mut s:Session,mask:u32,on:bool) needs { AppKit,Metal } {
+    let old = s.flags
+    let flags = if on { old|mask } else { old & (std.u32.MAX-mask) }
+    let full = bloodray.FLAG_FULLSCREEN_MODE | bloodray.FLAG_BORDERLESS_WINDOWED_MODE
+    let expanded = full | bloodray.FLAG_WINDOW_MAXIMIZED
+    if on && (mask & full) != 0 {
+        flags = (flags & (std.u32.MAX-expanded)) | (mask & full)
+    }
+    if ((old^flags) & bloodray.FLAG_FULLSCREEN_MODE) != 0 {
+        if (flags & bloodray.FLAG_FULLSCREEN_MODE) != 0 {
+            s.presentation = .Some(AppKit.presentation(s.app))
+            // Hide the Dock and menu bar for this application only.
+            AppKit.set_presentation(s.app,5)
+        } else if s.presentation is .Some(original) {
+            AppKit.set_presentation(s.app,original)
+            s.presentation = .None
+        }
+    }
+    if (flags & expanded) != 0 && (old & expanded) == 0 { s.saved_frame = .Some(AppKit.frame(s.win)) }
+    if ((flags^old) & (full|12)) != 0 {
+        let style:u64 = if (flags & (full|8)) != 0 { 0 } else { 7 }
+        if (flags & 4) != 0 && (flags & full) == 0 { style += 8 }
+        AppKit.style(s.win,style)
+    }
+    if (flags & expanded) != 0 {
+        if AppKit.screen(s.win) is .Some(screen) {
+            let f = if (flags & full) != 0 { AppKit.frame(screen) } else { AppKit.usable(screen) }
+            AppKit.set_frame(s.win,f,true)
+        }
+    } else if s.saved_frame is .Some(frame) {
+        AppKit.set_frame(s.win,frame,true)
+        s.saved_frame = .None
+    }
+    if (mask & 0x1000) != 0 { AppKit.level(s.win,if on { 3 } else { 0 }) }
+    if (mask & 0x4000) != 0 { AppKit.passthrough(s.win,on) }
+    if (mask & bloodray.FLAG_WINDOW_TRANSPARENT) != 0 {
+        let cls = AppKit.color_class()
+        AppKit.set_background(s.win,if on { AppKit.clear_color(cls) } else { AppKit.background(cls) })
+        AppKit.opaque(s.win,!on)
+        AppKit.opaque(s.metal_layer,!on)
+    }
+    if (mask & bloodray.FLAG_WINDOW_UNFOCUSED) != 0 {
+        if on { AppKit.resign(s.win) } else { AppKit.show(s.win,s.app) }
+    }
+    if (mask & 64) != 0 { AppKit.vsync(s.metal_layer,on) }
+    if (mask & 512) != 0 {
+        if on { AppKit.minimize(s.win,s.app) } else { AppKit.restore(s.win,s.app) }
+    }
+    if (mask & 128) != 0 {
+        if on { AppKit.hide(s.win,s.app) } else { AppKit.show(s.win,s.app) }
+    }
+    s.flags = flags
+    sync_bounds(mut s)
+    s.resize_pending = s.resized
+}
+fn hide_pointer(mut s:Session,hidden:bool) needs { AppKit } {
+    if hidden == s.cursor_hidden { return }
+    if hidden { AppKit.hide_cursor(AppKit.cursor_class()) }
+    else { AppKit.show_cursor(AppKit.cursor_class()) }
+    s.cursor_hidden = hidden
+}
+fn capture_pointer(mut s:Session,on:bool) needs { AppKit } {
+    if s.captured != on {
+        if AppKit.associate(!on) != 0 { return }
+        s.captured = on
+    }
+    hide_pointer(mut s,on)
+}
+fn select_cursor(shape:i32) needs { AppKit } {
+    let cls = AppKit.cursor_class()
+    let cursor = match shape {
+        2 => AppKit.beam(cls)
+        3 => AppKit.cross(cls)
+        4 => AppKit.hand(cls)
+        5 => AppKit.horizontal_cursor(cls)
+        6 => AppKit.vertical_cursor(cls)
+        7 => AppKit.diagonal(cls,3,3)
+        8 => AppKit.diagonal(cls,9,3)
+        9 => AppKit.open_hand(cls)
+        10 => AppKit.denied(cls)
+        _ => AppKit.arrow(cls)
+    }
+    AppKit.set_cursor(cursor)
+}
+
+fn initial_config() -> std.cell.Cell<u32> { std.cell.Cell.new<u32>(0) }
+fn new_tape() -> std.sync.Shared<std.sync.Mutex<bloodray.EventRecorder>> {
+    std.sync.Shared.new_mutex<bloodray.EventRecorder>(bloodray.EventRecorder.new(bloodray.AutomationEventList {}))
+}
+
+// Re-encode the last submitted scene into a readable texture. No desktop
+// capture permission or permanently readable swapchain is required.
+fn snapshot(s:Session,g:Gpu) -> Option<bloodray.Image> needs { AppKit,Device,Metal } {
+    let .Some(frame) = s.commands else { return .None }
+    let w = s.pixels_w
+    let h = s.pixels_h
+    if w == 0 || h == 0 { return .None }
+    if s.pending[s.slot] is .Some(prior) { Metal.wait(prior) }
+    let .Some(target) = attachment(g,w,h,false) else { return .None }
+    defer AppKit.release(target)
+    let .Some(depth) = attachment(g,w,h,true) else { return .None }
+    defer AppKit.release(depth)
+    let .Some(cmd) = encode(g,frame,s.slot,target,depth,s.resident) else { return .None }
+    Metal.commit(cmd)
+    Metal.wait(cmd)
+    if Metal.status(cmd) != 4 { return .None }
+    let bytes = Vec.filled<u8>(w*h*4,0)
+    Device.readback(target,mut bytes,w*4,Region { w,h },0)
+    let img = bloodray.gen_image_color(w.to_i32(),h.to_i32(),bloodray.BLANK)
+    for i in 0..w*h {
+        img.set_pixel((i%w).to_i32(),(i/w).to_i32(),bloodray.Color {
+            r:bytes[4*i+2],g:bytes[4*i+1],b:bytes[4*i],a:bytes[4*i+3] })
+    }
+    .Some(move img)
+}
+
+// Borderless windows otherwise cannot become the keyboard destination.
+@c_fn("bloodray_can_be_key")
+fn can_be_key(_window:u64,_selector:u64) -> bool { true }
+fn window_class() -> Obj needs { AppKit } {
+    if AppKit.find_class(c"BloodrayWindow") is .Some(cls) { return cls }
+    let cls = AppKit.subclass(AppKit.window_class(),c"BloodrayWindow",0)
+    assert AppKit.add_key(cls,AppKit.selector(c"canBecomeKeyWindow"),AppKit.key_callback(),c"B@:")
+    AppKit.publish(cls)
+    cls
+}
+fn capture_events(tape:view std.sync.Shared<std.sync.Mutex<bloodray.EventRecorder>>,s:Session) needs { AppKit } {
+    let minimized = AppKit.minimized(s.win)
+    std.sync.Shared.with_mutex<bloodray.EventRecorder,()>(tape,|mut r:bloodray.EventRecorder| {
+        if r.active {
+            r.window(bloodray.WindowSample { width:s.width,height:s.height,resized:s.resized,
+                maximized:(s.flags & bloodray.FLAG_WINDOW_MAXIMIZED) != 0,minimized,closing:s.closing })
+            r.capture(s.input)
+        }
+    })
+}
+
+fn render_scale(s:Session) -> f64 needs { Metal } {
+    if (s.flags & bloodray.FLAG_WINDOW_HIGHDPI) != 0 { Metal.scale(s.win) } else { 1.0 }
+}

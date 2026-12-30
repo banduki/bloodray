@@ -1,0 +1,51 @@
+namespace bloodray
+
+priv fn png_word(mut bytes:Vec<u8>,n:u32) {
+    for shift in [24u32,16,8,0] { bytes.push(((n>>shift)&255).to_u8()) }
+}
+priv fn png_chunk(mut bytes:Vec<u8>,tag:str,data:[u8]) {
+    png_word(mut bytes,data.len().to_u32())
+    let start = bytes.len()
+    for b in std.bytes.of_str(tag) { bytes.push(b) }
+    for b in data { bytes.push(b) }
+    let crc = crc32(bytes.view_range(start,bytes.len()))
+    png_word(mut bytes,crc)
+}
+// RGBA8 scanlines, no interlace, filter 0. A single zlib stream spans the image.
+pub fn Image.to_png(img:Image) -> Vec<u8> {
+    let bytes:Vec<u8> = [137,80,78,71,13,10,26,10]
+    let header = Vec.new<u8>()
+    png_word(mut header,img.width().to_u32())
+    png_word(mut header,img.height().to_u32())
+    for b in [8u8,6,0,0,0] { header.push(b) }
+    png_chunk(mut bytes,"IHDR",header)
+    let raw = Vec.new<u8>()
+    for y in 0i32..img.height() {
+        raw.push(0)
+        for x in 0i32..img.width() {
+            let c = img.get_pixel(x,y)
+            raw.push(c.r)
+            raw.push(c.g)
+            raw.push(c.b)
+            raw.push(c.a)
+        }
+    }
+    png_chunk(mut bytes,"IDAT",std.compress.deflate.deflate_zlib(raw))
+    png_chunk(mut bytes,"IEND",[])
+    bytes
+}
+pub fn write_screenshot(img:Image,path:str) -> bool needs { std.sys.Fs } {
+    let files = FileContext {}
+    if has_extension(path,".png") { return files.save_data(path,img.to_png()) }
+    if has_extension(path,".tga") { return files.save_data(path,img.to_tga()) }
+    false
+}
+pub fn TakeScreenshot(path:str) needs { Desktop,std.sys.Fs } {
+    if Desktop.capture() is .Some(img) { let _saved = write_screenshot(img,path) }
+}
+pub fn SwapScreenBuffer() needs { Desktop } { Desktop.swap() }
+pub fn OpenURL(url:str) needs { Desktop } {
+    if url.starts_with("https://") || url.starts_with("http://") {
+        let _accepted = Desktop.open_url(url)
+    }
+}

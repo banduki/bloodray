@@ -1,0 +1,77 @@
+namespace bloodray
+
+// Captured in a hidden raylib 6.2 window on macOS with --input.
+test "raylib 6.2 GetKeyName" {
+    assert key_name(0) == ""
+    assert key_name(32) == ""
+    assert key_name(39) == "'"
+    assert key_name(48) == "0"
+    assert key_name(65) == "a"
+    assert key_name(90) == "z"
+    assert key_name(96) == "`"
+    assert key_name(256) == ""
+    assert key_name(257) == ""
+    assert key_name(258) == ""
+    assert key_name(265) == ""
+    assert key_name(290) == ""
+    assert key_name(320) == "0"
+    assert key_name(330) == "."
+    assert key_name(331) == "/"
+    assert key_name(332) == "*"
+    assert key_name(333) == "-"
+    assert key_name(334) == "+"
+    assert key_name(335) == ""
+    assert key_name(336) == "="
+    assert key_name(340) == ""
+    assert key_name(348) == ""
+    assert key_name(359) == ""
+}
+test "raylib 6.2 PlayAutomationEvent" {
+    let s = Input.new()
+    s.play(AutomationEvent { kind:2,x:65 })
+    assert s.key_pressed(65) == true && s.key_down(65) == true
+    assert s.pop_key() == 65 && s.pop_key() == 0
+    s.next_frame()
+    assert s.key_down(65) == true && s.key_pressed(65) == false
+    s.play(AutomationEvent { kind:1,x:65 })
+    assert s.key_released(65) == true
+}
+test "raylib 6.2 IsGamepadAvailable" {
+    let s = Input.new()
+    s.play(AutomationEvent { kind:9 })
+    assert s.pad(0).connected == true && s.pad(0).count == 0
+    s.play(AutomationEvent { kind:10 })
+    assert s.pad(0).connected == false
+}
+test "raylib 6.2 IsGamepadButtonDown" {
+    let s = Input.new()
+    s.play(AutomationEvent { kind:9 })
+    s.play(AutomationEvent { kind:12,y:7 })
+    assert s.pad(0).down(7) == true
+    s.play(AutomationEvent { kind:11,y:7 })
+    assert s.pad(0).down(7) == false
+}
+test "raylib 6.2 GetGamepadAxisMovement" {
+    let s = Input.new()
+    s.play(AutomationEvent { kind:9 })
+    s.play(AutomationEvent { kind:13,y:3,z:-16384 })
+    assert s.pad(0).axis(3) == -0.5
+}
+test "raylib 6.2 GetTouchPointCount" {
+    let s = Input.new()
+    s.play(AutomationEvent { kind:15 })
+    s.play(AutomationEvent { kind:16,y:33,z:57 })
+    assert s.touch_count() == 0
+    assert s.contact(0).position.x.to_i32() == 33 && s.contact(0).position.y.to_i32() == 57
+}
+test "raylib 6.2 GetTouchPosition" {
+    let s = Input.new()
+    s.play(AutomationEvent { kind:15 })
+    s.play(AutomationEvent { kind:16,y:33,z:57 })
+    assert s.contact(0).position == Vector2 { x:33.0,y:57.0 } && s.contact(0).id == 0
+}
+test "raylib 6.2 GetGestureDetected" {
+    let s = Input.new()
+    s.play(AutomationEvent { kind:17,x:8 })
+    assert s.gesture.detected() == 8
+}

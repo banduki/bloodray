@@ -108,6 +108,8 @@ priv fn emit(s: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys
 
 pub fn main() fails { std.sys.IoError, std.Malformed } {
     provide { std.sys.Host, Ref, Spatial, Pixels, Raster, NativeBench } {
+        if std.os.args().contains("--events") { provide { std.Unsafe } { provide { std.mem.Arena,InputRef,ControlRef } { events_capture()? } }; return }
+        if std.os.args().contains("--input") { provide { std.Unsafe } { provide { InputRef,ControlRef,CoreRef } { input_capture()? } }; return }
         if std.os.args().contains("--process") { provide { std.Unsafe } { provide { std.mem.Arena,ControlRef,CoreRef } { process_capture()? } }; return }
         if std.os.args().contains("--edges") { provide { ControlRef,CoreRef } { edge_capture()? }; return }
         if std.os.args().contains("--timing") { provide { ControlRef,CoreRef } { timing_capture()? }; return }

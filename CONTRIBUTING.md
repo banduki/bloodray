@@ -115,3 +115,15 @@ The edge capture checks transform order, a singular inverse, zero-length normali
 The runtime capture checks zero initialization, resize prefix preservation and callback order across threshold changes. The process capture compares the exported data declaration by CRC32 after excluding the banner. The macOS probe checks the working directory by file identity to allow path aliases. A reserved DEFLATE block yields no native payload and maps to `.None`.
 
 For timing, run on an idle machine. Each probe waits 5 ms, warms up for 45 frames and measures 30 frames at a target of 60 Hz. Both require 490–540 ms elapsed, 55–62 reported FPS and less than 5 ms disagreement with summed frame times. The native harness uses a hidden window. The Blood probe isolates the frame clock. This checks pacing only. See [Metal benchmarks](docs/metal.md) for rendering performance.
+
+## Phase 5 exit checks
+
+Run the debug and release suites and both native smoke commands above. Compare the input and event-file captures in the isolated reference workspace.
+
+```sh
+(cd tools/reference && blood run -- --input) | diff -u src/input_reference_tests.blood -
+(cd tools/reference && blood run -- --events) | diff -u src/automation_reference_tests.blood -
+(cd tools/reference && blood run -- --input --displays)
+```
+
+The display command reports machine-dependent measurements for comparison with the smoke output. The input fixture assumes the reference US keyboard layout. The event-file capture uses a private scratch directory. The [window and input report](docs/input.md) lists the native checks and hardware still awaiting qualification.

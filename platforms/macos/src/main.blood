@@ -10,6 +10,152 @@ struct Rect { x: f64, y: f64, w: f64, h: f64 }
 struct Point { x: f64, y: f64 }
 
 extern service AppKit {
+    @objc_class("NSColor") fn color_class() -> Obj
+    @objc("clearColor") fn clear_color(cls:Obj) -> Obj
+    @objc("windowBackgroundColor") fn background(cls:Obj) -> Obj
+    @objc("setBackgroundColor:") fn set_background(window:Obj,color:Obj)
+    @objc("presentationOptions") fn presentation(app:Obj) -> u64
+    @objc("setPresentationOptions:") fn set_presentation(app:Obj,options:u64)
+    @objc("resignKeyWindow") fn resign(win:Obj)
+    @objc("windowNumber") fn window_id(win:Obj) -> i64
+    @objc("postEvent:atStart:") fn post(app:Obj,event:Obj,first:bool)
+    @objc("isKindOfClass:") fn kind_of(obj:Obj,cls:Obj) -> bool
+    @c_symbol("bloodray_can_be_key") fn key_callback() -> std.ffi.CFn<fn(u64,u64) -> bool>
+    fn add_key(cls:Obj,sel:u64,impl_fn:std.ffi.CFn<fn(u64,u64) -> bool>,types:std.ffi.CStr) -> bool = "class_addMethod"
+    @objc_class("NSWorkspace") fn workspace_class() -> Obj
+    @objc("sharedWorkspace") fn workspace(cls:Obj) -> Obj
+    @objc_class("NSURL") fn url_class() -> Obj
+    @objc("URLWithString:") fn url(cls:Obj,text:Obj) -> Option<Obj>
+    @objc("openURL:") fn open_url(workspace:Obj,target:Obj) -> bool
+    @objc_class("NSTextView") fn text_class() -> Obj
+    @objc("addSubview:") fn add_view(view_obj:Obj,child:Obj)
+    @objc("setRichText:") fn rich_text(editor:Obj,on:bool)
+    @objc("setAutomaticQuoteSubstitutionEnabled:") fn quotes(editor:Obj,on:bool)
+    @objc("setAutomaticDashSubstitutionEnabled:") fn dashes(editor:Obj,on:bool)
+    @objc("setAutomaticSpellingCorrectionEnabled:") fn spelling(editor:Obj,on:bool)
+    @objc("interpretKeyEvents:") fn interpret(editor:Obj,events:Obj)
+    @objc("hasMarkedText") fn marked(editor:Obj) -> bool
+    @objc("unmarkText") fn unmark(editor:Obj)
+    @objc("string") fn value_text(editor:Obj) -> Obj
+    @objc("setString:") fn reset_text(editor:Obj,text:Obj)
+    @objc("insertText:replacementRange:") fn insert_text(editor:Obj,text:Obj,move range:TextRange)
+    @objc("setMarkedText:selectedRange:replacementRange:") fn mark(editor:Obj,text:Obj,move selected:TextRange,move replacement:TextRange)
+    @objc("distantFuture") fn forever(cls:Obj) -> Obj
+    @objc("window") fn event_window(event:Obj) -> Option<Obj>
+    @objc("charactersIgnoringModifiers") fn plain(event:Obj) -> Option<Obj>
+    @objc("colorSpace") fn color_space(color:Obj) -> Obj
+    @objc("colorSpaceModel") fn model(space:Obj) -> i64
+    @objc("contentView") fn content_view(win:Obj) -> Obj
+    @objc("TIFFRepresentation") fn tiff(image:Obj) -> Option<Obj>
+    @objc("vendorName") fn vendor(pad:Obj) -> Option<Obj>
+    @objc("dpad") fn dpad(profile:Obj) -> Obj
+    @objc("up") fn up(pad:Obj) -> Obj
+    @objc("right") fn right(pad:Obj) -> Obj
+    @objc("down") fn down(pad:Obj) -> Obj
+    @objc("left") fn left(pad:Obj) -> Obj
+    @objc("buttonA") fn a(profile:Obj) -> Obj
+    @objc("buttonB") fn b(profile:Obj) -> Obj
+    @objc("buttonX") fn x(profile:Obj) -> Obj
+    @objc("buttonY") fn y(profile:Obj) -> Obj
+    @objc("leftShoulder") fn ls(profile:Obj) -> Obj
+    @objc("rightShoulder") fn rs(profile:Obj) -> Obj
+    @objc("leftTrigger") fn lt(profile:Obj) -> Obj
+    @objc("rightTrigger") fn rt(profile:Obj) -> Obj
+    @objc("buttonMenu") fn menu(profile:Obj) -> Obj
+    @objc("buttonOptions") fn options(profile:Obj) -> Option<Obj>
+    @objc("buttonHome") fn home(profile:Obj) -> Option<Obj>
+    @objc("leftThumbstickButton") fn l3(profile:Obj) -> Option<Obj>
+    @objc("rightThumbstickButton") fn r3(profile:Obj) -> Option<Obj>
+    @objc("isPressed") fn pressed(button:Obj) -> bool
+    fn find_class(name:std.ffi.CStr) -> Option<Obj> = "objc_getClass"
+    fn subclass(parent:Obj,name:std.ffi.CStr,extra:u64) -> Obj = "objc_allocateClassPair"
+    fn publish(cls:Obj) = "objc_registerClassPair"
+    fn selector(name:std.ffi.CStr) -> u64 = "sel_registerName"
+    @c_symbol("bloodray_drag_enter") fn enter_callback() -> std.ffi.CFn<fn(u64,u64,u64) -> u64>
+    @c_symbol("bloodray_drag_files") fn drop_callback() -> std.ffi.CFn<fn(u64,u64,u64) -> bool>
+    fn add_enter(cls:Obj,sel:u64,impl_fn:std.ffi.CFn<fn(u64,u64,u64) -> u64>,types:std.ffi.CStr) -> bool = "class_addMethod"
+    fn add_drop(cls:Obj,sel:u64,impl_fn:std.ffi.CFn<fn(u64,u64,u64) -> bool>,types:std.ffi.CStr) -> bool = "class_addMethod"
+    fn associate_files(obj:Obj,key:u64,array:u64,policy:u64) = "objc_setAssociatedObject"
+    fn attached_files(obj:Obj,key:u64) -> Option<Obj> = "objc_getAssociatedObject"
+    @objc("frameResizeCursorFromPosition:inDirections:") fn diagonal(cls:Obj,position:u64,directions:u64) -> Obj
+    @objc_class("NSPasteboard") fn board_class() -> Obj
+    @objc("generalPasteboard") fn board(cls:Obj) -> Obj
+    @objc("pasteboardWithUniqueName") fn private_board(cls:Obj) -> Obj
+    @objc("releaseGlobally") fn discard_board(board:Obj)
+    @objc("clearContents") fn clear_board(board:Obj) -> i64
+    @objc("stringForType:") fn board_text(board:Obj,kind:Obj) -> Option<Obj>
+    @objc("setString:forType:") fn store_text(board:Obj,text:Obj,kind:Obj) -> bool
+    @objc("dataForType:") fn board_data(board:Obj,kind:Obj) -> Option<Obj>
+    @objc("setData:forType:") fn store_data(board:Obj,data:Obj,kind:Obj) -> bool
+    @objc_class("NSBitmapImageRep") fn bitmap_class() -> Obj
+    @objc("imageRepWithData:") fn bitmap(cls:Obj,data:Obj) -> Option<Obj>
+    @objc("pixelsWide") fn wide(rep:Obj) -> i64
+    @objc("pixelsHigh") fn high(rep:Obj) -> i64
+    @objc("colorAtX:y:") fn pixel(rep:Obj,x:i64,y:i64) -> Option<Obj>
+    @objc_class("NSColorSpace") fn space_class() -> Obj
+    @objc("sRGBColorSpace") fn srgb(cls:Obj) -> Obj
+    @objc("colorUsingColorSpace:") fn convert(color:Obj,space:Obj) -> Option<Obj>
+    @objc("redComponent") fn red(color:Obj) -> f64
+    @objc("greenComponent") fn green(color:Obj) -> f64
+    @objc("blueComponent") fn blue(color:Obj) -> f64
+    @objc("alphaComponent") fn opacity(color:Obj) -> f64
+    @objc_class("NSImage") fn image_class() -> Obj
+    @objc("initWithData:") fn image(obj:Obj,data:Obj) -> Option<Obj>
+    @objc("setApplicationIconImage:") fn app_icon(app:Obj,img:Obj)
+    @objc_class("NSData") fn data_class() -> Obj
+    @objc("dataWithBytes:length:") fn buffer(cls:Obj,bytes:[u8]) -> Obj
+    @objc_class("NSArray") fn array_class() -> Obj
+    @objc("arrayWithObject:") fn singleton(cls:Obj,obj:Obj) -> Obj
+    @objc("registerForDraggedTypes:") fn register_types(view_obj:Obj,types:Obj)
+    @objc("draggingPasteboard") fn drag_board(info:Obj) -> Obj
+    @objc("propertyListForType:") fn property(board:Obj,kind:Obj) -> Option<Obj>
+    @objc("setPropertyList:forType:") fn store_property(board:Obj,value:Obj,kind:Obj) -> bool
+    @objc("setAcceptsTouchEvents:") fn accept_touch(view_obj:Obj,on:bool)
+    @objc("touchesMatchingPhase:inView:") fn touches(event:Obj,mask:u64,view_obj:Obj) -> Obj
+    @objc("allObjects") fn objects(set_obj:Obj) -> Obj
+    @objc("identity") fn identity(touch:Obj) -> Obj
+    @objc("hash") fn hash_value(obj:Obj) -> u64
+    @objc("normalizedPosition") fn normalized(touch:Obj) -> Point
+    @objc("phase") fn phase(touch:Obj) -> u64
+    fn display_size(id:u32) -> Point = "CGDisplayScreenSize"
+    fn warp(move pt:Point) -> i32 = "CGWarpMouseCursorPosition"
+    fn associate(on:bool) -> i32 = "CGAssociateMouseAndMouseCursorPosition"
+    @objc_class("NSScreen") fn screen_class() -> Obj
+    @objc("screens") fn screens(cls:Obj) -> Obj
+    @objc("screen") fn screen(win:Obj) -> Option<Obj>
+    @objc("frame") fn frame(obj:Obj) -> Rect
+    @objc("visibleFrame") fn usable(obj:Obj) -> Rect
+    @objc("localizedName") fn screen_name(obj:Obj) -> Obj
+    @objc("maximumFramesPerSecond") fn refresh(obj:Obj) -> i64
+    @objc("deviceDescription") fn description(obj:Obj) -> Obj
+    @objc("objectForKey:") fn lookup(obj:Obj,key:Obj) -> Option<Obj>
+    @objc("unsignedIntValue") fn number(obj:Obj) -> u32
+    @objc("setFrame:display:") fn set_frame(win:Obj,move frame:Rect,display:bool)
+    @objc("setFrameTopLeftPoint:") fn top_left(win:Obj,move pos:Point)
+    @objc("setContentMinSize:") fn minimum(win:Obj,move size:Point)
+    @objc("setContentMaxSize:") fn maximum(win:Obj,move size:Point)
+    @objc("setStyleMask:") fn style(win:Obj,mask:u64)
+    @objc("setLevel:") fn level(win:Obj,level:i64)
+    @objc("setOpaque:") fn opaque(obj:Obj,opaque:bool)
+    @objc("setIgnoresMouseEvents:") fn passthrough(win:Obj,pass:bool)
+    @objc("orderOut:") fn hide(win:Obj,sender:Obj)
+    @objc("orderFront:") fn front(win:Obj,sender:Obj)
+    @objc("setDisplaySyncEnabled:") fn vsync(obj:Obj,on:bool)
+    @objc("convertPointToScreen:") fn to_screen(win:Obj,move pos:Point) -> Point
+    @objc("deltaX") fn dx(event:Obj) -> f64
+    @objc("deltaY") fn dy(event:Obj) -> f64
+    @objc_class("NSCursor") fn cursor_class() -> Obj
+    @objc("hide") fn hide_cursor(cls:Obj)
+    @objc("unhide") fn show_cursor(cls:Obj)
+    @objc("arrowCursor") fn arrow(cls:Obj) -> Obj
+    @objc("IBeamCursor") fn beam(cls:Obj) -> Obj
+    @objc("pointingHandCursor") fn hand(cls:Obj) -> Obj
+    @objc("crosshairCursor") fn cross(cls:Obj) -> Obj
+    @objc("resizeLeftRightCursor") fn horizontal_cursor(cls:Obj) -> Obj
+    @objc("resizeUpDownCursor") fn vertical_cursor(cls:Obj) -> Obj
+    @objc("openHandCursor") fn open_hand(cls:Obj) -> Obj
+    @objc("operationNotAllowedCursor") fn denied(cls:Obj) -> Obj
+    @objc("set") fn set_cursor(cursor:Obj)
     @objc_class("NSEvent") fn event_class() -> Obj
     @objc("keyEventWithType:location:modifierFlags:timestamp:windowNumber:context:characters:charactersIgnoringModifiers:isARepeat:keyCode:")
     fn key_event(cls:Obj,kind:u64,move location:Point,flags:u64,time:f64,window:i64,context:u64,text:Obj,plain:Obj,repeated:bool,code:u16) -> Obj
@@ -66,8 +212,23 @@ priv fn title_string(title: str) -> Obj needs { AppKit } {
 }
 
 priv struct Session {
+    labels:Vec<(i32,str)> = []
+    mappings:str = ""
+    screenshot:u32 = 0
+    flags:u32 = 0
+    presentation:Option<u64> = .None
+    saved_frame:Option<Rect> = .None
+    resized:bool = false
+    resize_pending:bool = false
+    waiting:bool = false
+    cursor_hidden:bool = false
+    captured:bool = false
+    shape:i32 = 0
+    dropped:Vec<str> = []
+    pad_ids:[u64;4] = [0;4]
     clock:bloodray.FrameClock
     win: Obj
+    editor: Obj
     surface: Obj
     metal_layer: Obj
     pending: [Option<Obj>;3] = [.None,.None,.None]
@@ -92,9 +253,11 @@ priv fn open_session(g:Gpu,w: i32, h: i32, title: str) -> Session needs { AppKit
     assert w > 0 && h > 0
     let app = AppKit.shared(AppKit.app_class())
     let frame = Rect { x: 0.0, y: 0.0, w: w.to_f64(), h: h.to_f64() }
-    let win = AppKit.window(AppKit.allocate(AppKit.window_class()),frame,15,2,false)
+    let win = AppKit.window(AppKit.allocate(window_class()),frame,7,2,false)
     AppKit.auto_release(win,false)
-    let v = AppKit.surface(AppKit.allocate(AppKit.view_class()), frame)
+    let v = AppKit.surface(AppKit.allocate(destination_class()), frame)
+    AppKit.register_types(v,AppKit.singleton(AppKit.array_class(),files_type()))
+    AppKit.accept_touch(v,true)
     let layer_obj = AppKit.create(Metal.layer_class())
     Metal.device(layer_obj,g.device)
     Metal.format(layer_obj,80)
@@ -107,34 +270,43 @@ priv fn open_session(g:Gpu,w: i32, h: i32, title: str) -> Session needs { AppKit
     AppKit.title(win,label)
     AppKit.release(label)
     AppKit.center(win)
-    AppKit.show(win,app)
-    Session { clock:bloodray.FrameClock.start(),input: bloodray.Input.new(), win, surface: v, metal_layer:layer_obj, app, width: w, height: h }
+    Session { clock:bloodray.FrameClock.start(),input: bloodray.Input.new(), win, editor:text_client(v), surface: v, metal_layer:layer_obj, app, width: w, height: h }
 }
 
-priv fn stick_axes(stick:Obj) -> bloodray.Vector2 needs { Device } {
+fn stick_axes(stick:Obj) -> bloodray.Vector2 needs { Device } {
     bloodray.Vector2 { x:Device.axis_value(Device.horizontal(stick)),y:-Device.axis_value(Device.vertical(stick)) }
 }
-priv fn camera_sticks() -> Option<bloodray.CameraSticks> needs { Device,Metal } {
-    let pads = Device.controllers(Device.controller_class())
-    if Device.count(pads) == 0 { return .None }
-    let .Some(profile) = Device.extended(Metal.at(pads,0)) else { return .None }
-    .Some(bloodray.CameraSticks {
-        left:stick_axes(Device.left_stick(profile)),right:stick_axes(Device.right_stick(profile))
-    })
-}
-priv fn poll_session(mut s: Session) needs { AppKit,Metal,Device } {
+priv fn poll_session(mut s: Session) needs { AppKit,Metal,Device,FoundationPaths,std.sys.Clock } {
     let pool = AppKit.create(AppKit.pool_class())
     defer AppKit.drain(pool)
     s.input.next_frame()
+    s.resized = s.resize_pending
+    s.resize_pending = false
     let mode = AppKit.string(AppKit.string_class(), c"kCFRunLoopDefaultMode")
     for i in 0..128 {
-        let timeout: f64 = if i == 0 && AppKit.minimized(s.win) { 0.05 } else { 0.0 }
-        let until = AppKit.later(AppKit.date_class(),timeout)
+        let timeout: f64 = if i == 0 && AppKit.minimized(s.win) && (s.flags & 256) == 0 { 0.05 } else { 0.0 }
+        let until = if i == 0 && s.waiting { AppKit.forever(AppKit.date_class()) } else { AppKit.later(AppKit.date_class(),timeout) }
         let .Some(event) = AppKit.next(s.app,std.u64.MAX,until,mode,true) else { break }
+        if AppKit.event_window(event) is .Some(owner) {
+            if owner.raw != s.win.raw { AppKit.send(s.app,event); continue }
+        }
         let kind = AppKit.kind(event)
         if kind == 10 || kind == 11 || kind == 12 {
-            let pressed = keyboard_event(mut s.input,event,kind)
+            let pressed = key_input(mut s.input,event,kind,.Some(s.editor))
+            if kind == 10 && (AppKit.flags(event) & 0x1f0000) == 0 && !bloodray.key_name(pressed).is_empty() {
+                if AppKit.plain(event) is .Some(text) {
+                    let label = owned_path(text)
+                    if !label.is_empty() {
+                        let known = false
+                        for i in 0..s.labels.len() {
+                            if s.labels[i].0 == pressed { s.labels[i] = (pressed,label.clone()); known = true }
+                        }
+                        if !known { s.labels.push((pressed,move label)) }
+                    }
+                }
+            }
             if pressed != 0 && pressed == s.exit_key { s.closing = true }
+            if kind == 10 && (AppKit.flags(event) & 0x100000) == 0 { continue }
         }
         if kind == 1 || kind == 2 || kind == 3 || kind == 4 || kind == 25 || kind == 26 {
             s.input.button(AppKit.button_number(event).to_i32(),kind == 1 || kind == 3 || kind == 25)
@@ -145,20 +317,31 @@ priv fn poll_session(mut s: Session) needs { AppKit,Metal,Device } {
                 y: AppKit.wheel_y(event).to_f32()
             })
         }
+        if s.captured && (kind == 5 || kind == 6 || kind == 7 || kind == 27) {
+            s.input.position = s.input.position.add(bloodray.Vector2 { x:AppKit.dx(event).to_f32(),y:AppKit.dy(event).to_f32() })
+        }
+        if kind == 37 || kind == 29 || kind == 30 || kind == 18 || kind == 19 || kind == 20 || kind == 31 {
+            track_touches(mut s,event)
+        }
         AppKit.send(s.app,event)
     }
+    sync_bounds(mut s)
+    collect_files(mut s)
     let pos = AppKit.mouse(s.win)
     let bounds = Metal.bounds(s.surface)
-    if bounds.w > 0.0 && bounds.h > 0.0 {
+    if !s.captured && bounds.w > 0.0 && bounds.h > 0.0 {
         s.input.position = bloodray.Vector2 { x: (pos.x/bounds.w).to_f32()*s.width.to_f32(),
             y: (1.0-pos.y/bounds.h).to_f32()*s.height.to_f32() }
     }
     let focused = AppKit.focused(s.win)
-    if s.focused && !focused { s.input.release_all() }
-    s.input.camera_sticks = if focused { camera_sticks() } else { .None }
+    if !focused && s.focused { clear_text(s.editor); capture_pointer(mut s,false) }
+    if focused != s.input.focused { s.input.focus(focused) }
+    if focused && s.shape != 0 && pos.x >= 0.0 && pos.y >= 0.0 && pos.x < bounds.w && pos.y < bounds.h { select_cursor(s.shape) }
+    poll_pads(mut s,focused)
+    s.input.gestures(s.width,s.height,s.clock.elapsed())
     s.focused = focused
     AppKit.update(s.app)
-    if !AppKit.visible(s.win) && !AppKit.minimized(s.win) { s.closing = true }
+    if (s.flags & 128) == 0 && !AppKit.visible(s.win) && !AppKit.minimized(s.win) { s.closing = true }
 }
 
 priv fn session(state: view std.sync.Shared<std.sync.Mutex<Vec<Session>>>) -> Session {
@@ -179,6 +362,10 @@ priv fn release_window(state: view std.sync.Shared<std.sync.Mutex<Vec<Session>>>
         }
     })
     if old is .Some(last) {
+        if last.presentation is .Some(options) { AppKit.set_presentation(last.app,options) }
+        if last.captured { let _restored = AppKit.associate(true) }
+        if last.cursor_hidden { AppKit.show_cursor(AppKit.cursor_class()) }
+        if last.shape != 0 { select_cursor(0) }
         let win = last.win
         for item in last.pending {
             if item is .Some(cmd) { Metal.wait(cmd); AppKit.release(cmd) }
@@ -190,12 +377,180 @@ priv fn release_window(state: view std.sync.Shared<std.sync.Mutex<Vec<Session>>>
     }
 }
 
-pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.WindowHost,bloodray.CameraControls needs { AppKit,Metal,Device,std.sys.Clock } {
+pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.WindowHost,bloodray.CameraControls,bloodray.Desktop needs { AppKit,Metal,Device,FoundationPaths,std.sys.Clock,std.sys.Stdio,std.sys.Fs } {
     let state: std.sync.Shared<std.sync.Mutex<Vec<Session>>> = std.sync.Shared.new_mutex<Vec<Session>>([])
+    let config:std.cell.Cell<u32> = initial_config()
+    let tape:std.sync.Shared<std.sync.Mutex<bloodray.EventRecorder>> = new_tape()
     defer release_window(state)
+    fn capture() -> Option<bloodray.Image> { snapshot(session(state),renderer.bindings) }
+    fn open_url(url:str) -> bool {
+        let text = title_string(url)
+        defer AppKit.release(text)
+        let .Some(target) = AppKit.url(AppKit.url_class(),text) else { return false }
+        AppKit.open_url(AppKit.workspace(AppKit.workspace_class()),target)
+    }
+    fn swap() {
+        let s = session(state)
+        let pool = AppKit.create(AppKit.pool_class())
+        defer AppKit.drain(pool)
+        if !present(mut s,renderer.bindings,ctx.take()) { s.failed = true; s.closing = true }
+        s.drawing = false
+        save(state,[move s])
+    }
+    fn metrics() -> bloodray.WindowMetrics { metrics_for(session(state)) }
+    fn configure(flags:u32) { config.set(flags) }
+    fn change_flags(flags:u32,on:bool) {
+        let s = session(state)
+        window_flags(mut s,flags,on)
+        save(state,[move s])
+    }
+    fn focus() {
+        let s = session(state)
+        AppKit.show(s.win,s.app)
+        s.flags = s.flags & (std.u32.MAX-bloodray.FLAG_WINDOW_HIDDEN)
+        s.input.focus(AppKit.focused(s.win))
+        save(state,[move s])
+    }
+    fn handle() -> u64 { session(state).win.raw }
+    fn move_to(x:i32,y:i32) {
+        let s = session(state)
+        let f = AppKit.frame(s.win)
+        let b = Metal.bounds(s.surface)
+        AppKit.top_left(s.win,Point { x:x.to_f64(),y:desktop_top()-y.to_f64()+f.h-b.h })
+    }
+    fn resize(w:i32,h:i32) {
+        let s = session(state)
+        measured_resize(mut s,w,h)
+        save(state,[move s])
+    }
+    fn minimum(w:i32,h:i32) {
+        if w > 0 && h > 0 { AppKit.minimum(session(state).win,Point { x:w.to_f64(),y:h.to_f64() }) }
+    }
+    fn maximum(w:i32,h:i32) {
+        if w > 0 && h > 0 { AppKit.maximum(session(state).win,Point { x:w.to_f64(),y:h.to_f64() }) }
+    }
+    fn screens() -> i32 { Device.count(displays()).to_i32() }
+    fn current_screen() -> i32 { screen_index(session(state).win) }
+    fn monitor(index:i32) -> bloodray.Monitor { monitor_info(index) }
+    fn move_screen(index:i32) {
+        if screen_at(index) is .Some(screen) {
+            let s = session(state)
+            let area = AppKit.usable(screen)
+            let frame = AppKit.frame(s.win)
+            if (s.flags & 0x8002) != 0 { AppKit.set_frame(s.win,AppKit.frame(screen),true) }
+            else { AppKit.top_left(s.win,Point { x:area.x+(area.w-frame.w)/2.0,y:area.y+(area.h+frame.h)/2.0 }) }
+            sync_bounds(mut s)
+            save(state,[move s])
+        }
+    }
+    fn wait_events(enabled:bool) {
+        let s = session(state)
+        s.waiting = enabled
+        save(state,[move s])
+    }
+    fn cursor_hidden(hidden:bool) {
+        let s = session(state)
+        hide_pointer(mut s,hidden)
+        save(state,[move s])
+    }
+    fn capture_mouse(enabled:bool) {
+        let s = session(state)
+        capture_pointer(mut s,enabled)
+        save(state,[move s])
+    }
+    fn pointer(x:i32,y:i32) {
+        let s = session(state)
+        let pt = AppKit.to_screen(s.win,Point { x:x.to_f64(),y:s.height.to_f64()-y.to_f64() })
+        if AppKit.warp(Point { x:pt.x,y:desktop_top()-pt.y }) == 0 {
+            s.input.warp(x,y)
+            save(state,[move s])
+        }
+    }
+    fn cursor(shape:i32) {
+        let s = session(state)
+        s.shape = shape
+        select_cursor(shape)
+        save(state,[move s])
+    }
+    fn clipboard() -> str { read_text(pasteboard()) }
+    fn copy_text(text:str) { put_text(pasteboard(),text) }
+    fn clipboard_image() -> Option<bloodray.Image> { read_image(pasteboard()) }
+    fn icon(image:bloodray.Image) { install_icon(session(state).app,image) }
+    fn has_files() -> bool { !session(state).dropped.is_empty() }
+    fn take_files() -> bloodray.FilePathList {
+        let s = session(state)
+        let paths = std.mem.take(mut s.dropped)
+        save(state,[move s])
+        bloodray.FilePathList { count:paths.len().to_u32(),paths:move paths }
+    }
+    fn gestures(mask:u32) {
+        let s = session(state)
+        s.input.gesture.enabled = mask
+        save(state,[move s])
+    }
+    fn key_name(key:i32) -> str {
+        let s = session(state)
+        for item in s.labels { if item.0 == key { return item.1.clone() } }
+        bloodray.key_name(key)
+    }
+    fn install(list:bloodray.AutomationEventList) {
+        std.sync.Shared.with_mutex<bloodray.EventRecorder,()>(tape,|mut r:bloodray.EventRecorder| {
+            r = bloodray.EventRecorder.new(list)
+        })
+    }
+    fn base(frame:u32) {
+        std.sync.Shared.with_mutex<bloodray.EventRecorder,()>(tape,|mut r:bloodray.EventRecorder| { r.frame = frame })
+    }
+    fn recording(enabled:bool) {
+        std.sync.Shared.with_mutex<bloodray.EventRecorder,()>(tape,|mut r:bloodray.EventRecorder| { r.active = enabled })
+    }
+    fn recorded() -> bloodray.AutomationEventList {
+        std.sync.Shared.with_mutex<bloodray.EventRecorder,bloodray.AutomationEventList>(tape,|mut r:bloodray.EventRecorder| { r.list.clone() })
+    }
+    fn play(event:bloodray.AutomationEvent) {
+        let active = std.sync.Shared.with_mutex<bloodray.EventRecorder,bool>(tape,|mut r:bloodray.EventRecorder| { r.active })
+        if active { return }
+        let s = session(state)
+        s.input.play(event)
+        if event.kind == 2 && event.x != 0 && event.x == s.exit_key { s.closing = true }
+        if event.kind == 18 { s.closing = true }
+        if event.kind == 19 { window_flags(mut s,bloodray.FLAG_WINDOW_MAXIMIZED,true) }
+        if event.kind == 20 { window_flags(mut s,bloodray.FLAG_WINDOW_MINIMIZED,true) }
+        if event.kind == 21 { measured_resize(mut s,event.x,event.y) }
+        if event.kind == 22 {
+            if snapshot(s,renderer.bindings) is .Some(img) {
+                let index = s.screenshot
+                s.screenshot += 1
+                let path = "screenshot${index}.png"
+                if !bloodray.FileExists(path) { let _saved = bloodray.write_screenshot(img,path) }
+            }
+        }
+        if event.kind == 23 { s.clock.limit(event.x) }
+        save(state,[move s])
+    }
+    fn map_pads(text:str) -> i32 {
+        let s = session(state)
+        s.mappings = text.clone()
+        save(state,[move s])
+        1
+    }
+    fn vibrate(_pad:i32,_left:f32,_right:f32,_duration:f32) -> bool {
+        // The pinned macOS backend reports this operation as unsupported.
+        std.sys.Stdio.eprintln("WARNING: SetGamepadVibration() not available on target platform")
+        false
+    }
+
     fn open(width: i32, height: i32, title: str) {
         release_window(state)
         let s = open_session(renderer.bindings,width,height,title)
+        let flags = config.get()
+        if (flags & bloodray.FLAG_WINDOW_HIDDEN) == 0 {
+            if (flags & bloodray.FLAG_WINDOW_UNFOCUSED) != 0 { AppKit.front(s.win,s.app) }
+            else { AppKit.show(s.win,s.app) }
+        }
+        if flags != 0 { window_flags(mut s,flags,true) }
+        s.focused = AppKit.focused(s.win)
+        s.input.focus(s.focused)
         save(state,[move s])
     }
     fn ready() -> bool {
@@ -212,10 +567,14 @@ pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.W
     fn delta() -> f32 { session(state).clock.delta() }
     fn fps() -> i32 { session(state).clock.fps() }
     fn size() -> (i32,i32) { let s = session(state); (s.width,s.height) }
-    fn focused() -> bool { AppKit.focused(session(state).win) }
+    fn focused() -> bool { session(state).input.focused }
     fn minimized() -> bool { AppKit.minimized(session(state).win) }
     fn minimize() { let s = session(state); AppKit.minimize(s.win,s.app) }
-    fn restore() { let s = session(state); AppKit.restore(s.win,s.app) }
+    fn restore() {
+        let s = session(state)
+        window_flags(mut s,1536,false)
+        save(state,[move s])
+    }
     fn set_title(title: str) {
         let label = title_string(title)
         AppKit.title(session(state).win,label)
@@ -239,11 +598,13 @@ pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.W
         }
         s.clock.finish()
         poll_session(mut s)
+        capture_events(tape,s)
         save(state,[move s])
     }
     fn poll() {
         let s = session(state)
         poll_session(mut s)
+        capture_events(tape,s)
         save(state,[move s])
     }
     fn sample() -> (bloodray.Input,f32) {
@@ -292,9 +653,9 @@ priv fn present(mut s:Session,g:Gpu,move f:bloodray.Frame) -> bool needs { Metal
         f.vertices = []
         s.commands = .Some(move f)
     }
-    if AppKit.minimized(s.win) { return true }
+    if AppKit.minimized(s.win) || (s.flags & 128) != 0 { return true }
     let bounds = Metal.bounds(s.surface)
-    let scale = Metal.scale(s.win)
+    let scale = render_scale(s)
     let w = (bounds.w*scale).round().to_u64()
     let h = (bounds.h*scale).round().to_u64()
     if w == 0 || h == 0 { return true }
@@ -327,7 +688,7 @@ priv fn present(mut s:Session,g:Gpu,move f:bloodray.Frame) -> bool needs { Metal
 
 pub fn main() -> u8 fails { std.sys.IoError,std.NotFound } {
     provide { std.Unsafe } {
-        provide { std.sys.Host, AppKit, Device, Audio, Metal } {
+        provide { std.sys.Host, AppKit, Device, Audio, Metal, FoundationPaths } {
             let args = std.os.args()
             if args.contains("--compare-native") { return compare_native()? }
             if args.contains("--recording") { recording()?; return 0 }
@@ -335,7 +696,7 @@ pub fn main() -> u8 fails { std.sys.IoError,std.NotFound } {
             if args.contains("--timing") { check_clock()?; return 0 }
             let pool = AppKit.create(AppKit.pool_class())
             defer AppKit.drain(pool)
-            if args.contains("--paths") { provide { FoundationPaths } { check_paths() }; return 0 }
+            if args.contains("--paths") { check_paths(); return 0 }
             let selected:Option<Obj> = if args.contains("--test-no-device") { .None } else { Device.default_gpu() }
             let .Some(device) = selected else {
                 std.sys.Stdio.write_out("bloodray requires a Metal device on macOS.\n")?
@@ -370,7 +731,7 @@ pub fn main() -> u8 fails { std.sys.IoError,std.NotFound } {
     }
 }
 
-priv fn run(renderer:view Renderer,smoke:bool,city:bool,pace:bool) -> u8 needs { AppKit,Device,Metal,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError } {
+priv fn run(renderer:view Renderer,smoke:bool,city:bool,pace:bool) -> u8 needs { AppKit,Device,Metal,FoundationPaths,std.sys.Clock,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
     let app = AppKit.shared(AppKit.app_class())
     let _ok = AppKit.policy(app,0)
     AppKit.launch(app)
@@ -385,6 +746,19 @@ priv fn run(renderer:view Renderer,smoke:bool,city:bool,pace:bool) -> u8 needs {
     defer bloodray.Recorder.close(move r)
     let _matrix = record(r,city,false)
     provide { Native(r,renderer) } {
+        if smoke {
+            bloodray.SetConfigFlags(bloodray.FLAG_WINDOW_RESIZABLE | bloodray.FLAG_WINDOW_HIGHDPI)
+            for i in 0i32..3 {
+                bloodray.InitWindow(320,240,"bloodray | Window checks")
+                assert bloodray.IsWindowReady()
+                if i == 0 { desktop_probe()? }
+                bloodray.SetWindowSize(350+i,220+i)
+                bloodray.PollInputEvents()
+                assert bloodray.GetScreenWidth() == 350+i
+                bloodray.CloseWindow()
+                assert !bloodray.IsWindowReady()
+            }
+        }
         bloodray.InitWindow(w,h,if city { "bloodray | City" } else { "bloodray | Sunset" })
         defer bloodray.CloseWindow()
         if smoke {
@@ -427,12 +801,15 @@ priv fn run(renderer:view Renderer,smoke:bool,city:bool,pace:bool) -> u8 needs {
                     return 0
                 }
             }
+            if smoke && frames == 2 {
+                let .Some(image) = bloodray.Desktop.capture() else { return 14 }
+                assert image.width() == bloodray.GetRenderWidth() && image.height() == bloodray.GetRenderHeight()
+            }
             if smoke && frames == 3 {
                 assert bloodray.GetTime() > 0.0 && bloodray.GetFrameTime() > 0.0 && bloodray.GetFPS() > 0
                 bloodray.SetTargetFPS(0)
-                if AppKit.key_window(app) is .Some(win) {
-                    AppKit.resize(win,Point { x:w.to_f64()+42.0,y:h.to_f64()+32.0 })
-                }
+                bloodray.SetWindowSize(w+42,h+32)
+                assert bloodray.IsWindowResized()
             }
             if smoke && frames == 5 { bloodray.MinimizeWindow() }
             if smoke && frames == 7 { bloodray.RestoreWindow() }

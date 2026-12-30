@@ -1,0 +1,158 @@
+namespace bloodray
+
+pub const FLAG_VSYNC_HINT:u32 = 64
+pub const FLAG_FULLSCREEN_MODE:u32 = 2
+pub const FLAG_WINDOW_RESIZABLE:u32 = 4
+pub const FLAG_WINDOW_UNDECORATED:u32 = 8
+pub const FLAG_WINDOW_HIDDEN:u32 = 128
+pub const FLAG_WINDOW_MINIMIZED:u32 = 512
+pub const FLAG_WINDOW_MAXIMIZED:u32 = 1024
+pub const FLAG_WINDOW_UNFOCUSED:u32 = 2048
+pub const FLAG_WINDOW_TOPMOST:u32 = 4096
+pub const FLAG_WINDOW_ALWAYS_RUN:u32 = 256
+pub const FLAG_WINDOW_TRANSPARENT:u32 = 16
+pub const FLAG_WINDOW_HIGHDPI:u32 = 8192
+pub const FLAG_WINDOW_MOUSE_PASSTHROUGH:u32 = 16384
+pub const FLAG_BORDERLESS_WINDOWED_MODE:u32 = 32768
+pub const FLAG_MSAA_4X_HINT:u32 = 32
+pub const FLAG_INTERLACED_HINT:u32 = 65536
+pub const MOUSE_CURSOR_DEFAULT:i32 = 0
+pub const MOUSE_CURSOR_ARROW:i32 = 1
+pub const MOUSE_CURSOR_IBEAM:i32 = 2
+pub const MOUSE_CURSOR_CROSSHAIR:i32 = 3
+pub const MOUSE_CURSOR_POINTING_HAND:i32 = 4
+pub const MOUSE_CURSOR_RESIZE_EW:i32 = 5
+pub const MOUSE_CURSOR_RESIZE_NS:i32 = 6
+pub const MOUSE_CURSOR_RESIZE_NWSE:i32 = 7
+pub const MOUSE_CURSOR_RESIZE_NESW:i32 = 8
+pub const MOUSE_CURSOR_RESIZE_ALL:i32 = 9
+pub const MOUSE_CURSOR_NOT_ALLOWED:i32 = 10
+
+pub struct Monitor {
+    name:str = ""
+    position:Vector2 = Vector2 { x:0.0,y:0.0 }
+    width:i32 = 0
+    height:i32 = 0
+    mm_width:i32 = 0
+    mm_height:i32 = 0
+    hz:i32 = 0
+}
+@derive(Copy)
+pub struct WindowMetrics {
+    position:Vector2
+    scale:Vector2
+    render_width:i32
+    render_height:i32
+    flags:u32
+    resized:bool
+    cursor_hidden:bool
+    inside:bool
+}
+pub service Desktop {
+    fn capture() -> Option<Image>
+    fn swap()
+    fn open_url(url:str) -> bool
+    fn metrics() -> WindowMetrics
+    fn configure(flags:u32)
+    fn change_flags(flags:u32,on:bool)
+    fn focus()
+    fn handle() -> u64
+    fn move_to(x:i32,y:i32)
+    fn resize(w:i32,h:i32)
+    fn minimum(w:i32,h:i32)
+    fn maximum(w:i32,h:i32)
+    fn screens() -> i32
+    fn current_screen() -> i32
+    fn monitor(index:i32) -> Monitor
+    fn move_screen(index:i32)
+    fn wait_events(enabled:bool)
+    fn cursor_hidden(hidden:bool)
+    fn capture_mouse(enabled:bool)
+    fn pointer(x:i32,y:i32)
+    fn cursor(shape:i32)
+    fn clipboard() -> str
+    fn copy_text(text:str)
+    fn clipboard_image() -> Option<Image>
+    fn icon(image:Image)
+    fn has_files() -> bool
+    fn take_files() -> FilePathList
+    fn gestures(mask:u32)
+    fn key_name(key:i32) -> str
+    fn map_pads(text:str) -> i32
+    fn vibrate(pad:i32,left:f32,right:f32,duration:f32) -> bool
+    fn install(list:AutomationEventList)
+    fn base(frame:u32)
+    fn recording(enabled:bool)
+    fn recorded() -> AutomationEventList
+    fn play(event:AutomationEvent)
+}
+pub fn SetWindowIcons(images:[Image]) needs { Desktop } {
+    if images.is_empty() { return }
+    let best:u64 = 0
+    for i in 1..images.len() { if images[i].width() > images[best].width() { best = i } }
+    Desktop.icon(images[best])
+}
+pub fn IsWindowState(flag:u32) -> bool needs { Desktop } { (Desktop.metrics().flags & flag) != 0 }
+pub fn IsWindowFullscreen() -> bool needs { Desktop } { IsWindowState(FLAG_FULLSCREEN_MODE) }
+pub fn IsWindowHidden() -> bool needs { Desktop } { IsWindowState(FLAG_WINDOW_HIDDEN) }
+pub fn IsWindowMaximized() -> bool needs { Desktop } { IsWindowState(FLAG_WINDOW_MAXIMIZED) }
+pub fn ToggleFullscreen() needs { Desktop } { Desktop.change_flags(FLAG_FULLSCREEN_MODE,!IsWindowFullscreen()) }
+pub fn ToggleBorderlessWindowed() needs { Desktop } {
+    Desktop.change_flags(FLAG_BORDERLESS_WINDOWED_MODE,!IsWindowState(FLAG_BORDERLESS_WINDOWED_MODE))
+}
+pub fn MaximizeWindow() needs { Desktop } { Desktop.change_flags(FLAG_WINDOW_MAXIMIZED,true) }
+pub fn UnloadDroppedFiles(move files:FilePathList) { UnloadDirectoryFiles(move files) }
+pub fn SetGamepadVibration(pad:i32,left:f32,right:f32,duration:f32) needs { Desktop } {
+    let _supported = Desktop.vibrate(pad,Clamp(left,0.0,1.0),Clamp(right,0.0,1.0),Clamp(duration,0.0,2.0))
+}
+pub fn StopAutomationEventRecording() -> AutomationEventList needs { Desktop } {
+    Desktop.recording(false)
+    Desktop.recorded()
+}
+pub fn SetConfigFlags(flags:u32) needs { Desktop } { Desktop.configure(flags) }
+pub fn SetWindowState(flags:u32) needs { Desktop } { Desktop.change_flags(flags,true) }
+pub fn ClearWindowState(flags:u32) needs { Desktop } { Desktop.change_flags(flags,false) }
+pub fn SetWindowIcon(image:Image) needs { Desktop } { Desktop.icon(image) }
+pub fn SetWindowPosition(x:i32,y:i32) needs { Desktop } { Desktop.move_to(x,y) }
+pub fn SetWindowMonitor(index:i32) needs { Desktop } { Desktop.move_screen(index) }
+pub fn SetWindowMinSize(w:i32,h:i32) needs { Desktop } { Desktop.minimum(w,h) }
+pub fn SetWindowMaxSize(w:i32,h:i32) needs { Desktop } { Desktop.maximum(w,h) }
+pub fn SetWindowSize(w:i32,h:i32) needs { Desktop } { Desktop.resize(w,h) }
+pub fn SetWindowFocused() needs { Desktop } { Desktop.focus() }
+pub fn GetWindowHandle() -> u64 needs { Desktop } { Desktop.handle() }
+pub fn GetRenderWidth() -> i32 needs { Desktop } { Desktop.metrics().render_width }
+pub fn GetRenderHeight() -> i32 needs { Desktop } { Desktop.metrics().render_height }
+pub fn GetWindowPosition() -> Vector2 needs { Desktop } { Desktop.metrics().position }
+pub fn GetWindowScaleDPI() -> Vector2 needs { Desktop } { Desktop.metrics().scale }
+pub fn IsWindowResized() -> bool needs { Desktop } { Desktop.metrics().resized }
+pub fn GetMonitorCount() -> i32 needs { Desktop } { Desktop.screens() }
+pub fn GetCurrentMonitor() -> i32 needs { Desktop } { Desktop.current_screen() }
+pub fn GetMonitorPosition(i:i32) -> Vector2 needs { Desktop } { Desktop.monitor(i).position }
+pub fn GetMonitorWidth(i:i32) -> i32 needs { Desktop } { Desktop.monitor(i).width }
+pub fn GetMonitorHeight(i:i32) -> i32 needs { Desktop } { Desktop.monitor(i).height }
+pub fn GetMonitorPhysicalWidth(i:i32) -> i32 needs { Desktop } { Desktop.monitor(i).mm_width }
+pub fn GetMonitorPhysicalHeight(i:i32) -> i32 needs { Desktop } { Desktop.monitor(i).mm_height }
+pub fn GetMonitorRefreshRate(i:i32) -> i32 needs { Desktop } { Desktop.monitor(i).hz }
+pub fn GetMonitorName(i:i32) -> str needs { Desktop } { Desktop.monitor(i).name }
+pub fn SetClipboardText(text:str) needs { Desktop } { Desktop.copy_text(text) }
+pub fn GetClipboardText() -> str needs { Desktop } { Desktop.clipboard() }
+pub fn GetClipboardImage() -> Option<Image> needs { Desktop } { Desktop.clipboard_image() }
+pub fn EnableEventWaiting() needs { Desktop } { Desktop.wait_events(true) }
+pub fn DisableEventWaiting() needs { Desktop } { Desktop.wait_events(false) }
+pub fn ShowCursor() needs { Desktop } { Desktop.cursor_hidden(false) }
+pub fn HideCursor() needs { Desktop } { Desktop.cursor_hidden(true) }
+pub fn IsCursorHidden() -> bool needs { Desktop } { Desktop.metrics().cursor_hidden }
+pub fn EnableCursor() needs { Desktop } { Desktop.capture_mouse(false) }
+pub fn DisableCursor() needs { Desktop } { Desktop.capture_mouse(true) }
+pub fn IsCursorOnScreen() -> bool needs { Desktop } { Desktop.metrics().inside }
+pub fn SetMousePosition(x:i32,y:i32) needs { Desktop } { Desktop.pointer(x,y) }
+pub fn SetMouseCursor(shape:i32) needs { Desktop } { Desktop.cursor(shape) }
+pub fn IsFileDropped() -> bool needs { Desktop } { Desktop.has_files() }
+pub fn LoadDroppedFiles() -> FilePathList needs { Desktop } { Desktop.take_files() }
+pub fn SetGesturesEnabled(mask:u32) needs { Desktop } { Desktop.gestures(mask) }
+pub fn GetKeyName(k:i32) -> str needs { Desktop } { Desktop.key_name(k) }
+pub fn SetGamepadMappings(text:str) -> i32 needs { Desktop } { Desktop.map_pads(text) }
+pub fn SetAutomationEventList(list:AutomationEventList) needs { Desktop } { Desktop.install(list) }
+pub fn SetAutomationEventBaseFrame(frame:i32) needs { Desktop } { Desktop.base(std.num.max(frame,0i32).to_u32()) }
+pub fn StartAutomationEventRecording() needs { Desktop } { Desktop.recording(true) }
+pub fn PlayAutomationEvent(e:AutomationEvent) needs { Desktop } { Desktop.play(e) }

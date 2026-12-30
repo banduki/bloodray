@@ -1,0 +1,97 @@
+namespace mac
+
+fn pasteboard() -> Obj needs { AppKit } { AppKit.board(AppKit.board_class()) }
+fn put_text(board:Obj,text:str) needs { AppKit } {
+    let obj = title_string(text)
+    defer AppKit.release(obj)
+    let kind = AppKit.string(AppKit.string_class(),c"public.utf8-plain-text")
+    let _cleared = AppKit.clear_board(board)
+    let _written = AppKit.store_text(board,obj,kind)
+}
+fn read_text(board:Obj) -> str needs { AppKit,FoundationPaths } {
+    let kind = AppKit.string(AppKit.string_class(),c"public.utf8-plain-text")
+    let .Some(text) = AppKit.board_text(board,kind) else { return "" }
+    owned_path(text)
+}
+priv fn byte(value:f64) -> u8 { bloodray.Clamp((value*255.0).to_f32(),0.0,255.0).round().to_u8() }
+fn read_image(board:Obj) -> Option<bloodray.Image> needs { AppKit } {
+    for name in ["public.png","public.tiff"] {
+        let kind = title_string(name)
+        defer AppKit.release(kind)
+        let .Some(data) = AppKit.board_data(board,kind) else { continue }
+        let .Some(rep) = AppKit.bitmap(AppKit.bitmap_class(),data) else { continue }
+        let w = AppKit.wide(rep)
+        let h = AppKit.high(rep)
+        if w <= 0 || h <= 0 || w > 32768 || h > 32768 || w*h > 33554432 { continue }
+        let image = bloodray.gen_image_color(w.to_i32(),h.to_i32(),bloodray.BLANK)
+        let space = AppKit.srgb(AppKit.space_class())
+        for y in 0i64..h {
+            let pool = AppKit.create(AppKit.pool_class())
+            defer AppKit.drain(pool)
+            for x in 0i64..w {
+                let .Some(pixel) = AppKit.pixel(rep,x,y) else { continue }
+                let c = pixel
+                if AppKit.model(AppKit.color_space(pixel)) != 1 {
+                    let .Some(rgb) = AppKit.convert(pixel,space) else { continue }
+                    c = rgb
+                }
+                image.set_pixel(x.to_i32(),y.to_i32(),bloodray.Color {
+                    r:byte(AppKit.red(c)),g:byte(AppKit.green(c)),b:byte(AppKit.blue(c)),a:byte(AppKit.opacity(c))
+                })
+            }
+        }
+        return .Some(move image)
+    }
+    .None
+}
+fn install_icon(app:Obj,image:bloodray.Image) needs { AppKit } {
+    if image.width() > 65535 || image.height() > 65535 { return }
+    let data = AppKit.buffer(AppKit.data_class(),image.to_tga())
+    if AppKit.image(AppKit.allocate(AppKit.image_class()),data) is .Some(icon) {
+        AppKit.app_icon(app,icon)
+        AppKit.release(icon)
+    }
+}
+
+// Use the selector address as an association key. AppKit retains the array
+// until Blood takes its own copies or the destination view is destroyed.
+fn files_type() -> Obj needs { AppKit } { AppKit.string(AppKit.string_class(),c"NSFilenamesPboardType") }
+fn drop_key() -> u64 needs { AppKit } { AppKit.selector(c"performDragOperation:") }
+@c_fn("bloodray_drag_enter")
+fn drag_enter(_view:u64,_cmd:u64,info:u64) -> u64 {
+    provide { AppKit } {
+        let board = AppKit.drag_board(Obj { raw:info })
+        if AppKit.property(board,files_type()) is .Some(_) { return 1 }
+        0
+    }
+}
+@c_fn("bloodray_drag_files")
+fn drag_files(view_id:u64,_cmd:u64,info:u64) -> bool {
+    provide { AppKit } {
+        accept_drop(Obj { raw:view_id },AppKit.drag_board(Obj { raw:info }))
+    }
+}
+fn accept_drop(destination:Obj,board:Obj) -> bool needs { AppKit } {
+    let .Some(array) = AppKit.property(board,files_type()) else { return false }
+    if !AppKit.kind_of(array,AppKit.array_class()) { return false }
+    AppKit.associate_files(destination,drop_key(),array.raw,1)
+    true
+}
+fn collect_files(mut s:Session) needs { AppKit,Device,Metal,FoundationPaths } {
+    let .Some(array) = AppKit.attached_files(s.surface,drop_key()) else { return }
+    for i in 0..Device.count(array) {
+        let item = Metal.at(array,i)
+        if !AppKit.kind_of(item,AppKit.string_class()) { continue }
+        let path = owned_path(item)
+        if !path.is_empty() { s.dropped.push(move path) }
+    }
+    AppKit.associate_files(s.surface,drop_key(),0,1)
+}
+fn destination_class() -> Obj needs { AppKit } {
+    if AppKit.find_class(c"BloodrayMetalView") is .Some(cls) { return cls }
+    let cls = AppKit.subclass(AppKit.view_class(),c"BloodrayMetalView",0)
+    assert AppKit.add_enter(cls,AppKit.selector(c"draggingEntered:"),AppKit.enter_callback(),c"Q@:@")
+    assert AppKit.add_drop(cls,drop_key(),AppKit.drop_callback(),c"B@:@")
+    AppKit.publish(cls)
+    cls
+}

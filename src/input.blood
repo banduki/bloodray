@@ -120,12 +120,12 @@ pub const MOUSE_BUTTON_BACK: i32 = 6
 
 @derive(Copy)
 struct Bits { words: [u64; 6] = [0,0,0,0,0,0] }
-priv fn Bits.has(b: Bits, i: i32) -> bool {
+fn Bits.has(b: Bits, i: i32) -> bool {
     if i < 0 || i >= 384 { return false }
     let n = i.to_u64()
     (b.words[n/64] & (1u64 << (n%64))) != 0
 }
-priv fn Bits.set(mut b: Bits, i: i32, down: bool) {
+fn Bits.set(mut b: Bits, i: i32, down: bool) {
     if i < 0 || i >= 384 { return }
     let n = i.to_u64()
     let mask = 1u64 << (n%64)
@@ -134,6 +134,12 @@ priv fn Bits.set(mut b: Bits, i: i32, down: bool) {
 }
 
 pub struct Input {
+    focused:bool = true
+    pads:Vec<Gamepad> = []
+    last_button:i32 = 0
+    priv live_count:i32 = 0
+    touches:Vec<Contact> = []
+    gesture:GestureState = GestureState {}
     camera_sticks:Option<CameraSticks> = .None
     priv held: Bits = Bits {}
     priv pressed: Bits = Bits {}
@@ -153,6 +159,9 @@ pub struct Input {
 }
 pub fn Input.new() -> Input { Input {} }
 pub fn Input.next_frame(mut s: Input) {
+    s.last_button = 0
+    for i in 0..s.pads.len() { s.pads[i].previous = s.pads[i].buttons }
+    s.gesture.kind = 0
     s.pressed = Bits {}
     s.released = Bits {}
     s.repeated = Bits {}
@@ -248,4 +257,21 @@ pub fn GetMouseWheelMoveV() -> Vector2 needs { WindowHost } { WindowHost.input()
 pub fn GetMouseWheelMove() -> f32 needs { WindowHost } {
     let v = GetMouseWheelMoveV()
     if v.x.abs() > v.y.abs() { v.x } else { v.y }
+}
+
+pub fn Input.warp(mut s:Input,x:i32,y:i32) {
+    s.position = Vector2 { x:x.to_f32(),y:y.to_f32() }
+    s.previous = s.position
+}
+pub fn key_name(key:i32) -> str {
+    if key >= KEY_KP_0 && key <= KEY_KP_9 { return "${key-KEY_KP_0}" }
+    if key >= KEY_KP_DECIMAL && key <= KEY_KP_EQUAL {
+        let symbols = [".","/","*","-","+","","="]
+        return symbols[(key-KEY_KP_DECIMAL).to_u64()].clone()
+    }
+    if (key >= 44 && key <= 57) || key == 39 || key == 59 || key == 61 || (key >= 65 && key <= 93) || key == 96 {
+        let b = std.text.ascii_lower(key.to_u8())
+        return std.bytes.to_str([b]) ?? ""
+    }
+    ""
 }
