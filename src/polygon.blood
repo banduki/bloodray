@@ -1,0 +1,124 @@
+namespace bloodray
+
+pub const POLYGON_FILL:i32 = 0
+pub const POLYGON_LINE:i32 = 1
+pub const POLYGON_POINT:i32 = 2
+priv fn polygon(mode:i32) needs { RenderState } {
+    let state = RenderState.raster()
+    RenderState.set_raster(RasterState { polygon:mode,..state })
+}
+pub fn rlEnablePointMode() needs { RenderState } { polygon(POLYGON_POINT) }
+pub fn rlDisablePointMode() needs { RenderState } { polygon(POLYGON_FILL) }
+pub fn rlEnableWireMode() needs { RenderState } { polygon(POLYGON_LINE) }
+pub fn rlDisableWireMode() needs { RenderState } { polygon(POLYGON_FILL) }
+pub fn rlEnableSmoothLines() needs { RenderState } {
+    let s = RenderState.raster()
+    RenderState.set_raster(RasterState { smooth:true,..s })
+}
+pub fn rlDisableSmoothLines() needs { RenderState } {
+    let s = RenderState.raster()
+    RenderState.set_raster(RasterState { smooth:false,..s })
+}
+pub fn rlSetPointSize(size:f32) needs { RenderState,GraphicsProfile } {
+    if !GraphicsProfile.enhanced() || size <= 0.0 || !size.is_finite() { return }
+    let s = RenderState.raster()
+    RenderState.set_raster(RasterState { point_size:std.num.min(511.0f32,size),..s })
+}
+pub fn rlGetPointSize() -> f32 needs { RenderState,GraphicsProfile } {
+    if GraphicsProfile.enhanced() { RenderState.raster().point_size } else { 1.0 }
+}
+pub fn rlSetLineWidth(width:f32) needs { RenderState,GraphicsProfile } {
+    if width <= 0.0 || !width.is_finite() || (!GraphicsProfile.enhanced() && width > 1.0) {
+        RenderState.reject()
+        return
+    }
+    let s = RenderState.raster()
+    RenderState.set_raster(RasterState { line_width:std.num.min(511.0f32,width),..s })
+}
+pub fn rlGetLineWidth() -> f32 needs { RenderState,GraphicsProfile } {
+    let width = RenderState.raster().line_width
+    if GraphicsProfile.enhanced() { width } else { std.num.min(1.0f32,width) }
+}
+
+// GL assigns a horizontal edge through sample centers to the polygon
+// above it. Metal's top-left rule assigns it to the one below. Move the
+// affected endpoints one subpixel down, preserving homogeneous depth.
+fn align_edges(v:[ClipVertex],m:Matrix,r:RasterState,h:i32) -> Vec<ClipVertex> {
+    let out:Vec<ClipVertex> = []
+    if r.image_blend || r.polygon != POLYGON_FILL || v.len() < 3 { return out }
+    let height = if r.viewport is .Some(rect) { rect.height } else { h }
+    if height <= 0 { return out }
+    let affected:[bool;4] = [false;4]
+    let any = false
+    for i in 0..v.len() {
+        let j = (i+1)%v.len()
+        let a = v[i].position
+        let b = v[j].position
+        if a.y != b.y || a.z != b.z || a.w != b.w || m.m1 != 0.0 || m.m3 != 0.0 { continue }
+        let p = QuaternionTransform(a,m)
+        if p.w <= 0.0 { continue }
+        let y = (1.0-p.y/p.w)*height.to_f32()*0.5
+        if y-y.floor() == 0.5 { affected[i] = true; affected[j] = true; any = true }
+    }
+    if any {
+        for i in 0..v.len() {
+            let p = QuaternionTransform(v[i].position,m)
+            if affected[i] {
+                // Extend along the incident nonhorizontal edge so its
+                // diagonal sample ownership is unchanged.
+                let delta = 1.0f32/(128.0*height.to_f32())
+                for j in [(i+1)%v.len(),(i+v.len()-1)%v.len()] {
+                    let q = QuaternionTransform(v[j].position,m)
+                    let dy = q.y*p.w-p.y*q.w
+                    if dy.abs() > 0.000001 {
+                        p.x -= delta*p.w*(q.x*p.w-p.x*q.w)/dy
+                        break
+                    }
+                }
+                p.y -= delta*p.w
+            }
+            out.push(ClipVertex { position:p,color:v[i].color })
+        }
+    }
+    out
+}
+priv fn offset_vertex(v:ClipVertex,normal:Vector2,offset:f32,clear:bool) -> ClipVertex {
+    let p = v.position
+    p.x += normal.x*offset*p.w
+    p.y += normal.y*offset*p.w
+    let color = v.color
+    if clear { color.a = 0 }
+    ClipVertex { position:p,color }
+}
+priv fn band(mut f:Frame,a:ClipVertex,b:ClipVertex,normal:Vector2,lo:f32,hi:f32,fade_lo:bool,fade_hi:bool,r:RasterState) {
+    if lo >= hi { return }
+    f.raw_geometry([offset_vertex(a,normal,lo,fade_lo),offset_vertex(b,normal,lo,fade_lo),
+        offset_vertex(b,normal,hi,fade_hi),offset_vertex(a,normal,hi,fade_hi)],MatrixIdentity(),r)
+}
+// Extrude in viewport pixels. The feather bands interpolate coverage over
+// one pixel on each side while the interior retains the original alpha.
+fn Frame.stroke(mut f:Frame,v:ClipVertex,w:ClipVertex,m:Matrix,r:RasterState) {
+    let a = ClipVertex { position:QuaternionTransform(v.position,m),color:v.color }
+    let b = ClipVertex { position:QuaternionTransform(w.position,m),color:w.color }
+    for plane in 0..6 {
+        let da = plane_distance(a.position,plane)
+        let db = plane_distance(b.position,plane)
+        if da < 0.0 && db < 0.0 { return }
+        if da < 0.0 { a = crossing(a,b,da,db) }
+        else if db < 0.0 { b = crossing(a,b,da,db) }
+    }
+    let area = r.viewport ?? full_region(f.width,f.height)
+    if a.position.w <= 0.0 || b.position.w <= 0.0 || area.width <= 0 || area.height <= 0 { return }
+    let edge = screen(b.position,area).sub(screen(a.position,area))
+    let len = edge.length()
+    if len <= 0.0 { return }
+    let normal = Vector2 { x:-2.0*edge.y/(len*area.width.to_f32()),y:-2.0*edge.x/(len*area.height.to_f32()) }
+    let half = r.line_width*0.5
+    let inner = if r.smooth { std.num.max(0.0f32,half-0.5) } else { half }
+    let flat = RasterState { polygon:POLYGON_FILL,cull:false,..r }
+    band(mut f,a,b,normal,-inner,inner,false,false,flat)
+    if r.smooth {
+        band(mut f,a,b,normal,-half-0.5,-inner,true,false,flat)
+        band(mut f,a,b,normal,inner,half+0.5,false,true,flat)
+    }
+}

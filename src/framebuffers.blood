@@ -202,7 +202,10 @@ fn submit_target() -> bool needs { Framebuffers,Textures,TargetBackend } {
 pub fn rlDrawRenderBatchActive() needs { Framebuffers,Textures,TargetBackend } {
     if !submit_target() { Framebuffers.error() }
 }
-pub fn rlCheckErrors() -> bool needs { Framebuffers } { Framebuffers.check() }
+pub fn rlCheckErrors() -> bool needs { Framebuffers,RenderState } {
+    let rejected = RenderState.check()
+    Framebuffers.check() || rejected
+}
 pub fn rlGetActiveFramebuffer() -> u32 needs { Framebuffers } { Framebuffers.active(false) }
 pub fn rlBindFramebuffer(target:u32,id:u32) needs { Framebuffers,Textures,TargetBackend } {
     rlDrawRenderBatchActive()

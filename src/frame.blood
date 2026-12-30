@@ -59,6 +59,16 @@ pub fn Frame.geometry(mut f: Frame,v: [ClipVertex],m: Matrix) {
 }
 pub fn Frame.geometry_state(mut f:Frame,v:[ClipVertex],m:Matrix,raster:RasterState) {
     assert v.len() >= 2 && v.len() <= 4
+    if (raster.smooth || raster.line_width > 1.0) && (v.len() == 2 || raster.polygon == POLYGON_LINE) {
+        let n = if v.len() == 2 { 1u64 } else { v.len() }
+        for i in 0..n { f.stroke(v[i],v[(i+1)%v.len()],m,raster) }
+        return
+    }
+    let adjusted = align_edges(v,m,raster,f.height)
+    if !adjusted.is_empty() { f.raw_geometry(adjusted,MatrixIdentity(),raster) }
+    else { f.raw_geometry(v,m,raster) }
+}
+fn Frame.raw_geometry(mut f:Frame,v:[ClipVertex],m:Matrix,raster:RasterState) {
     batch(mut f,m,if v.len() == 4 { 6 } else { v.len() },v.len() == 2,true,raster)
     f.vertices.push(v[0])
     f.vertices.push(v[1])

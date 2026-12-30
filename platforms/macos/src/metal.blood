@@ -18,6 +18,7 @@ extern service Metal {
     @objc("width") fn width(texture:Obj) -> u64
     @objc("height") fn height(texture:Obj) -> u64
     @objc("setFrontFacingWinding:") fn winding(encoder:Obj,order:u64)
+    @objc("setTriangleFillMode:") fn fill(enc:Obj,mode:u64)
     @objc("setCullMode:") fn cull(encoder:Obj,mode:u64)
     @objc("contents") fn mapped_bytes(buffer:Obj) -> std.ffi.MutPtr<u8>
     @objc("maxBufferLength") fn max_buffer_length(device:Obj) -> u64
@@ -124,16 +125,16 @@ priv fn source(p:bloodray.Program,side:u64) -> str {
     let s = p.compute
     let v = p.vertex
     let code = "#include <metal_stdlib>\nusing namespace metal;\n"
-    code.push("struct V { packed_float4 pos; uchar4 color; }; struct Out { float4 pos [[position]]; float4 color; };\n")
+    code.push("struct V { packed_float4 pos; uchar4 color; }; struct Out { float4 pos [[position]]; float4 color; float size [[point_size]]; };\n")
     code.push("kernel void heights(device float4 *out [[buffer(0)]], uint i [[thread_position_in_grid]]) { if(i>=${count}) return; float2 xz=float2(i/${side},i%${side})-float(${center});")
     code.push("float h=float(${s.base})+float(${s.amplitude})*(cos(dot(xz,float2(0.84f,0.44f)))+1.0f)+float(${s.peak})*saturate(1.0f-length(xz)/5.5f);\n")
     scalar_code(mut code,s.ops,"h")
     code.push("out[i]=float4(xz,h,1); }\n")
-    code.push("vertex Out vs(uint i [[vertex_id]],uint j [[instance_id]],device const V *in [[buffer(0)]],constant float4x4 &m [[buffer(1)]],device const float4 *inst [[buffer(2)]]) { float4 a=in[i].pos; float4 c=float4(in[i].color)/255.0f;")
+    code.push("vertex Out vs(uint i [[vertex_id]],uint j [[instance_id]],device const V *in [[buffer(0)]],constant float4x4 &m [[buffer(1)]],device const float4 *inst [[buffer(2)]],constant float &size [[buffer(3)]]) { float4 a=in[i].pos; float4 c=float4(in[i].color)/255.0f;")
     code.push("if(inst[j].w<0){c=float4(inst[j].xyz,-inst[j].w-1.0f);} else if(inst[j].w>0){ float4 t=inst[j]; a.xz+=t.xy; a.y*=t.z; a.w=1; c.rgb=floor(c.rgb*floor(mix(float3(76,191,213),float3(255,175,121),saturate(t.z/4.6f))))/255.0f; }")
     code.push("a.y=a.y*float(${v.scale})+float(${v.lift});\n")
     scalar_code(mut code,v.ops,"a.y")
-    code.push("float4 q=m*a; q.z=(q.z+q.w)*0.5f; return Out{q,c}; }\n")
+    code.push("float4 q=m*a; q.z=(q.z+q.w)*0.5f; return Out{q,c,size}; }\n")
     code.push("fragment float4 fs(Out o [[stage_in]]")
     if p.fragment.pattern is .Some(_) { code.push(",texture2d<float> tex [[texture(0)]]") }
     code.push(") { float4 c=o.color;\n")
@@ -336,7 +337,7 @@ priv fn encode_surface(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,
             let depth_state = if !current.depth_test { g.flat } else if current.depth_write { g.depth } else { g.read_depth }
             Metal.depth(enc,depth_state)
             Metal.matrix(enc,bloodray.MatrixToFloatV(b.matrix),64,1)
-            if b.colors.is_empty() { Metal.draw(enc,if b.lines { 1 } else { 3 },b.first,b.count) }
+            if b.colors.is_empty() { Metal.draw(enc,if b.lines { 1 } else if current.polygon == bloodray.POLYGON_POINT { 0 } else { 3 },b.first,b.count) }
             else { draw_instances(enc,b) }
         }
     }
@@ -360,6 +361,8 @@ priv fn configure_raster(enc:Obj,w:i32,h:i32,base:bloodray.Pass,state:bloodray.R
     if v.width <= 0 || v.height <= 0 || s.width <= 0 || s.height <= 0 { return false }
     Metal.viewport(enc,Viewport { x:v.x.to_f64(),y:v.y.to_f64(),width:v.width.to_f64(),height:v.height.to_f64() })
     Metal.scissor(enc,Scissor { x:s.x.to_u64(),y:s.y.to_u64(),width:s.width.to_u64(),height:s.height.to_u64() })
+    Metal.fill(enc,if state.polygon == bloodray.POLYGON_LINE { 1 } else { 0 })
+    Metal.matrix(enc,[state.point_size],4,3)
     Metal.winding(enc,1)
     Metal.cull(enc,if !state.cull { 0 } else if state.face == bloodray.RL_CULL_FACE_BACK { 2 } else { 1 })
     true
@@ -432,7 +435,7 @@ priv fn draw_instances(enc:Obj,b:bloodray.Batch) needs { Metal } {
             values[i*4+3] = -1.0-c.w
         }
         Metal.matrix(enc,values,n*16,2)
-        Metal.repeat_draw(enc,3,b.first,b.count,n)
+        Metal.repeat_draw(enc,if b.raster.polygon == bloodray.POLYGON_POINT { 0 } else { 3 },b.first,b.count,n)
         start += n
     }
     Metal.matrix(enc,[0.0,0.0,0.0,0.0],16,2)

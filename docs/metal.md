@@ -198,3 +198,13 @@ The [target comparison](../examples/scenes/src/targets.blood) uses scissored and
 ```
 
 The compatibility pass synchronizes color and depth through host memory at flush boundaries. Geometry renders on Metal. Clears and blits use shared Blood operations. Use prepared Metal passes for asynchronous submissions. The compatibility path currently composites through RGBA8 and uses the first color output for geometry. Multiple draw buffers receive clears and blits. Stencil attachments and depth-only targets remain unsupported.
+
+## Polygon modes
+
+The [polygon scene](../examples/scenes/src/polygon.blood) compares wire, point, line and restored fill coverage against 1,024 reference pixels. On the tested Mac the point size stays at one after requesting five, and a line width of three produces GL error 1281 while the width stays at one. The compatibility profile records this rejection and preserves the width. Metal uses native triangle fill mode and point primitives. Immediate horizontal edges at exact sample centers receive a subpixel correction for GL edge ownership.
+
+With enhancements enabled, larger point sizes and extruded strokes are available. The smooth stroke path interpolates alpha across a one-pixel feather. Metal verification compares those strokes and larger points with the headless renderer separately. Exact coverage for arbitrary sloped or clipped lines remains unqualified.
+
+```sh
+(cd tools/reference && blood run -- --polygon) | diff -u examples/scenes/src/polygon_reference_tests.blood -
+```

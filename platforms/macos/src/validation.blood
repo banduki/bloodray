@@ -87,6 +87,12 @@ priv fn overlap(reverse:bool) -> bloodray.Frame {
 
 }
 priv fn verify(g:Gpu,p:bloodray.Program) -> u8 needs { AppKit,Device,Metal,std.Unsafe,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
+    let strokes = scenes.stroke_scene()
+    let stroke_status = validate(g,strokes,.None,strokes.replay(),p)?
+    if stroke_status != 0 { return stroke_status }
+    let polygon = scenes.polygon_scene()
+    let polygon_status = validate(g,polygon,.None,polygon.replay(),p)?
+    if polygon_status != 0 { return polygon_status }
     let vertex = scenes.vertex_scene()
     let vertex_status = validate(g,vertex,.None,vertex.replay(),p)?
     if vertex_status != 0 { return vertex_status }

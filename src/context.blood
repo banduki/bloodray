@@ -54,9 +54,17 @@ pub layer Target(ctx: view Context): Drawing {
         ctx.draw(|mut img:Image| { render_batches(f,Program {},mut img,1.0,1.0) })
     }
     fn geometry(vertices: [ClipVertex], matrix: Matrix, width: i32, height: i32,raster:RasterState) {
-        let clip = Vec.new<ClipVertex>()
-        for v in vertices { clip.push(ClipVertex { position: QuaternionTransform(v.position,matrix), color: v.color }) }
-        ctx.draw(|mut img: Image| { draw_region(mut img,clip,width,height,FragmentShader {},raster) })
+        if !raster.smooth && raster.line_width <= 1.0 {
+            let clip = align_edges(vertices,matrix,raster,height)
+            if clip.is_empty() {
+                for v in vertices { clip.push(ClipVertex { position:QuaternionTransform(v.position,matrix),color:v.color }) }
+            }
+            ctx.draw(|mut img:Image| { draw_region(mut img,clip,width,height,FragmentShader {},raster) })
+            return
+        }
+        let f = Frame.new(width,height)
+        f.geometry_state(vertices,matrix,raster)
+        ctx.draw(|mut img:Image| { render_batches(f,Program {},mut img,1.0,1.0) })
     }
     fn triangle(a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color) {
         ctx.draw(|mut img: Image| { raster_triangle(mut img,a,b,c,ca,cb,cc,true) })

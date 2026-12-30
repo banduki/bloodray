@@ -40,11 +40,11 @@ priv fn clipped_line(mut img: Image, vertices: [ClipVertex],pass:Pass,shader:Fra
     let first = screen(a.position,pass.viewport)
     let last = screen(b.position,pass.viewport)
     let steps = std.num.max(1u64,std.num.max((first.x-last.x).abs(),(first.y-last.y).abs()).ceil().to_u64())
-    for i in 0..steps+1 {
+    for i in 0..steps {
         let t = i.to_f32()/steps.to_f32()
         let p = first.lerp(last,t)
-        let x = p.x.round().to_i32()
-        let y = p.y.round().to_i32()
+        let x = p.x.floor().to_i32()
+        let y = p.y.floor().to_i32()
         let z = Lerp(a.position.z/a.position.w,b.position.z/b.position.w,t)
         if depth_test(mut img,x,y,z,state,pass.scissor) { img.fragment(x,y,shader.sample(ColorLerp(a.color,b.color,t),x.to_u64(),y.to_u64()),state) }
     }
@@ -75,6 +75,29 @@ priv fn draw_region(mut img:Image,vertices:[ClipVertex],w:i32,h:i32,shader:Fragm
         poly = move out
     }
     let a = poly[0]
+    if state.polygon != POLYGON_FILL {
+        for p in poly { if p.position.w <= 0.0 { return } }
+        let first = screen(a.position,pass.viewport)
+        let area = screen(poly[1].position,pass.viewport).sub(first).cross_product(screen(poly[2].position,pass.viewport).sub(first))
+        if state.cull && ((area > 0.0) == (state.face == RL_CULL_FACE_BACK)) { return }
+        for i in 0..poly.len() {
+            if state.polygon == POLYGON_LINE {
+                clipped_line(mut img,[poly[i],poly[(i+1)%poly.len()]],pass,shader,state)
+            } else {
+                let v = poly[i]
+                let center = screen(v.position,pass.viewport)
+                let half = state.point_size*0.5
+                for y in (center.y-half).ceil().to_i32()..(center.y+half).ceil().to_i32() {
+                    for x in (center.x-half).ceil().to_i32()..(center.x+half).ceil().to_i32() {
+                        if depth_test(mut img,x,y,v.position.z/v.position.w,state,pass.scissor) {
+                            img.fragment(x,y,shader.sample(v.color,x.to_u64(),y.to_u64()),state)
+                        }
+                    }
+                }
+            }
+        }
+        return
+    }
     for i in 2..poly.len() {
         let b = poly[i-1]
         let c = poly[i]

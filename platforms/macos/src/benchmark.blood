@@ -26,6 +26,7 @@ priv fn direct(g:Gpu,slot:u64,target:Obj,z:Obj,vertices:Obj,n:u64,ortho:bloodray
     let .Some(e) = Metal.encoder(cmd,desc) else { return .None }
     Metal.use(e,g.pipeline)
     Metal.matrix(e,[0.0,0.0,0.0,0.0],16,2)
+    Metal.matrix(e,[1.0],4,3)
     Metal.depth(e,g.flat)
     Metal.vertices(e,vertices,0,0)
     Metal.matrix(e,bloodray.MatrixToFloatV(ortho),64,1)

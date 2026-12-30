@@ -1,0 +1,78 @@
+namespace reference
+
+extern service PolygonRef {
+    fn wire() = "rlEnableWireMode"
+    fn fill() = "rlDisableWireMode"
+    fn points() = "rlEnablePointMode"
+    fn normal() = "rlDisablePointMode"
+    fn smooth() = "rlEnableSmoothLines"
+    fn rough() = "rlDisableSmoothLines"
+    fn width(n:f32) = "rlSetLineWidth"
+    fn size(n:f32) = "rlSetPointSize"
+    fn get_width() -> f32 = "rlGetLineWidth"
+    fn get_size() -> f32 = "rlGetPointSize"
+}
+priv fn polygon_tri() needs { RasterProfile } {
+    RasterProfile.begin(4)
+    RasterProfile.color(255,255,255,255)
+    RasterProfile.point(-0.6875,-0.6875,0.0)
+    RasterProfile.point(0.6875,-0.6875,0.0)
+    RasterProfile.point(0.6875,0.6875,0.0)
+    RasterProfile.end()
+    RasterProfile.flush()
+}
+priv fn polygon_capture() needs { NativeBench,PolygonRef,RasterProfile,RlProfile,Spatial,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(64,16,c"polygon state")
+    assert NativeBench.ready()
+    defer NativeBench.close()
+    let target = NativeBench.target(64,16)
+    defer NativeBench.release(target)
+    NativeBench.bind(target.id)
+    defer NativeBench.unbind()
+    NativeBench.clear_color(0,0,0,255)
+    NativeBench.clear()
+    RasterProfile.projection(Spatial.op_MatrixIdentity())
+    RasterProfile.view(Spatial.op_MatrixIdentity())
+    NativeBench.no_cull()
+    NativeBench.viewport(0,0,16,16)
+    PolygonRef.wire()
+    polygon_tri()
+    PolygonRef.fill()
+    NativeBench.viewport(16,0,16,16)
+    PolygonRef.points()
+    PolygonRef.size(5.0)
+    let size = PolygonRef.get_size()
+    polygon_tri()
+    PolygonRef.normal()
+    NativeBench.viewport(32,0,16,16)
+    PolygonRef.width(3.0)
+    let width = PolygonRef.get_width()
+    let err = RlProfile.error()
+    RasterProfile.begin(1)
+    RasterProfile.point(-0.6875,-0.6875,0.0)
+    RasterProfile.point(0.6875,-0.6875,0.0)
+    RasterProfile.end()
+    RasterProfile.flush()
+    PolygonRef.width(1.0)
+    PolygonRef.smooth()
+    PolygonRef.rough()
+    NativeBench.viewport(48,0,16,16)
+    polygon_tri()
+    let bytes = Vec.filled<u8>(4096,0)
+    NativeBench.read(0,0,64,16,0x1908,0x1401,mut bytes)
+    emit("namespace scenes\n\n// Generated with --polygon. Width query ${width}, point size ${size}, GL error ${err}.\n")?
+    emit("test \"rlgl polygon scene\" {\n    let image = polygon_scene().replay()\n")?
+    for y in 0u64..16 {
+        let row = ""
+        for x in 0u64..64 {
+            let i = ((15-y)*64+x)*4
+            let v = bytes[i]
+            assert (v == 0 || v == 255) && bytes[i+1] == v && bytes[i+2] == v && bytes[i+3] == 255
+            row.push(if v == 0 { "0" } else { "7" })
+        }
+        emit("    check_raster_row(image,${y},\"${row}\")\n")?
+    }
+    emit("}\n")?
+}

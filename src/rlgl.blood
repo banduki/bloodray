@@ -9,6 +9,7 @@ pub const RL_QUADS: i32 = 7
 
 // The model transform stack is independent from the world-to-view matrix.
 struct MatrixState {
+    rejected:bool = false
     raster:RasterState = RasterState {}
     custom:BlendFactors = BlendFactors {}
     separate:BlendFactors = BlendFactors {}
@@ -68,6 +69,8 @@ priv fn pop_matrix(mut s: MatrixState) {
 pub service RenderState {
     fn factors(separate:bool) -> BlendFactors
     fn set_factors(separate:bool,f:BlendFactors)
+    fn reject()
+    fn check() -> bool
     fn raster() -> RasterState
     fn set_raster(value:RasterState)
     fn push_raster()
@@ -101,6 +104,8 @@ pub layer Matrices(width: i32,height: i32): RenderState {
     fn set_factors(separate:bool,f:BlendFactors) {
         state.with_mutex(|mut s:MatrixState| { if separate { s.separate = f } else { s.custom = f } })
     }
+    fn reject() { state.with_mutex(|mut s:MatrixState| { s.rejected = true }) }
+    fn check() -> bool { state.with_mutex(|mut s:MatrixState| { std.mem.replace(mut s.rejected,false) }) }
     fn raster() -> RasterState { state.with_mutex(|mut s:MatrixState| { s.raster }) }
     fn set_raster(value:RasterState) { state.with_mutex(|mut s:MatrixState| { s.raster = value }) }
     fn push_raster() { state.with_mutex(|mut s:MatrixState| { s.saved.push(s.raster) }) }
