@@ -1,6 +1,7 @@
 namespace bloodray
 
 pub struct Batch {
+    raster:RasterState = RasterState {}
     first: u64
     count: u64
     matrix: Matrix
@@ -28,21 +29,24 @@ pub fn Frame.clear(mut f: Frame,c: Color) {
     f.batches.clear()
     f.background = c
 }
-priv fn batch(mut f: Frame,m: Matrix,n: u64,lines: bool,depth: bool) {
+priv fn batch(mut f: Frame,m: Matrix,n: u64,lines: bool,depth: bool,raster:RasterState) {
     assert !f.reuse && f.instances is .None
     let size = f.batches.len()
     if size > 0 {
         let last = f.batches[size-1]
-        if last.matrix == m && last.lines == lines && last.depth == depth {
+        if last.raster == raster && last.matrix == m && last.lines == lines && last.depth == depth {
             f.batches[size-1].count += n
             return
         }
     }
-    f.batches.push(Batch { first: f.vertices.len(),count: n,matrix: m,lines,depth })
+    f.batches.push(Batch { first: f.vertices.len(),count: n,matrix: m,lines,depth,raster })
 }
 pub fn Frame.geometry(mut f: Frame,v: [ClipVertex],m: Matrix) {
+    f.geometry_state(v,m,RasterState { depth_test:true })
+}
+pub fn Frame.geometry_state(mut f:Frame,v:[ClipVertex],m:Matrix,raster:RasterState) {
     assert v.len() >= 2 && v.len() <= 4
-    batch(mut f,m,if v.len() == 4 { 6 } else { v.len() },v.len() == 2,true)
+    batch(mut f,m,if v.len() == 4 { 6 } else { v.len() },v.len() == 2,true,raster)
     f.vertices.push(v[0])
     f.vertices.push(v[1])
     if v.len() >= 3 { f.vertices.push(v[2]) }
@@ -52,11 +56,11 @@ pub fn Frame.geometry(mut f: Frame,v: [ClipVertex],m: Matrix) {
         f.vertices.push(v[3])
     }
 }
-priv fn flat(p: Vector2,c: Color) -> ClipVertex {
+fn flat(p: Vector2,c: Color) -> ClipVertex {
     object_point(Vector3 { x: p.x,y: p.y,z: 0.0 },c)
 }
 pub fn Frame.triangle(mut f: Frame,a: Vector2,b: Vector2,c: Vector2,ca: Color,cb: Color,cc: Color) {
-    batch(mut f,MatrixOrtho(0.0,f.width.to_f64(),f.height.to_f64(),0.0,-1.0,1.0),3,false,false)
+    batch(mut f,MatrixOrtho(0.0,f.width.to_f64(),f.height.to_f64(),0.0,-1.0,1.0),3,false,false,RasterState {})
     f.vertices.push(flat(a,ca))
     f.vertices.push(flat(b,cb))
     f.vertices.push(flat(c,cc))
@@ -94,7 +98,7 @@ priv fn render_batches(f:Frame,p:Program,mut img:Image,sx:f32,sy:f32) {
                     let v = f.vertices[k]
                     clip.push(ClipVertex { position: QuaternionTransform(p.vertex.run(v.position),b.matrix),color: v.color })
                 }
-                draw_clipped(mut img,clip,w,h,p.fragment)
+                draw_region(mut img,clip,f.width,f.height,p.fragment,b.raster)
             } else {
                 let a = f.vertices[i]
                 let d = f.vertices[i+1]
@@ -103,7 +107,7 @@ priv fn render_batches(f:Frame,p:Program,mut img:Image,sx:f32,sy:f32) {
                 let dv = p.vertex.run(d.position)
                 let cv = p.vertex.run(c.position)
                 triangle_depth(mut img,Vector2 { x:av.x*sx,y:av.y*sy },Vector2 { x:dv.x*sx,y:dv.y*sy },
-                    Vector2 { x:cv.x*sx,y:cv.y*sy },a.color,d.color,c.color,true,.None,p.fragment)
+                    Vector2 { x:cv.x*sx,y:cv.y*sy },a.color,d.color,c.color,true,.None,p.fragment,RasterState {},full_region(w,h))
             }
             i += n
         }
@@ -146,9 +150,17 @@ pub fn Recorder.take(r: view Recorder) -> Frame {
     })
 }
 pub layer Record(r: view Recorder): Drawing {
+    let planes:std.sync.Shared<std.sync.Mutex<Vec<DrawingPlane>>> = plane_stack()
+    fn enter(plane:DrawingPlane) { planes.with_mutex(|mut stack:Vec<DrawingPlane>| { stack.push(plane.clone()) }) }
+    fn leave() { planes.with_mutex(|mut stack:Vec<DrawingPlane>| { let _removed = try stack.pop() }) }
+    fn plane() -> Option<DrawingPlane> {
+        planes.with_mutex(|mut stack:Vec<DrawingPlane>| {
+            if stack.is_empty() { .None } else { .Some(stack[stack.len()-1].clone()) }
+        })
+    }
     fn clear(c: Color) { r.pending.with_mutex(|mut f: Frame| { f.clear(c) }) }
-    fn geometry(vertices: [ClipVertex],matrix: Matrix,width: i32,height: i32) {
-        r.pending.with_mutex(|mut f: Frame| { assert width == f.width && height == f.height; f.geometry(vertices,matrix) })
+    fn geometry(vertices: [ClipVertex],matrix: Matrix,width: i32,height: i32,raster:RasterState) {
+        r.pending.with_mutex(|mut f: Frame| { assert width == f.width && height == f.height; f.geometry_state(vertices,matrix,raster) })
     }
     fn triangle(a: Vector2,b: Vector2,c: Vector2,ca: Color,cb: Color,cc: Color) {
         r.pending.with_mutex(|mut f: Frame| { f.triangle(a,b,c,ca,cb,cc) })

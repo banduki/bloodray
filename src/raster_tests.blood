@@ -1,0 +1,63 @@
+namespace bloodray
+
+priv fn nested_draw() needs { Drawing,RenderState } {
+    ClearBackground(BLACK)
+    BeginMode2D(Camera2D { offset:Vector2 { x:6.0,y:2.0 },zoom:2.0 })
+    DrawRectangle(0,0,4,5,RED)
+    BeginScissorMode(8,4,4,4)
+    DrawRectangle(-10,-10,20,20,BLUE)
+    BeginScissorMode(-2,-2,4,4)
+    DrawRectangle(-10,-10,20,20,GREEN)
+    EndScissorMode()
+    DrawRectangle(1,1,1,1,WHITE)
+    EndScissorMode()
+    DrawRectangle(4,0,1,1,GOLD)
+    EndMode2D()
+    DrawPixel(3,1,WHITE)
+    assert !RenderState.raster().scissor_enabled
+    assert rlGetMatrixModelview() == MatrixIdentity()
+}
+test "nested scissor and camera scopes restore state on both drawing paths" {
+    let ctx = Context.new(GenImageColor(16,12,BLANK))
+    defer Context.close(move ctx)
+    let recorder = Recorder.new(16,12)
+    defer Recorder.close(move recorder)
+    provide { Target(ctx),Matrices(16,12) } { nested_draw() }
+    provide { Record(recorder),Matrices(16,12) } { nested_draw() }
+    let img = recorder.take().replay()
+    let direct = ctx.snapshot()
+    assert img.get_pixel(0,0) == GREEN
+    assert img.get_pixel(2,1) == BLACK
+    assert img.get_pixel(3,1) == WHITE
+    assert img.get_pixel(7,4) == RED
+    assert img.get_pixel(8,4) == WHITE
+    assert img.get_pixel(11,7) == BLUE
+    assert img.get_pixel(12,7) == RED
+    assert img.get_pixel(15,3) == GOLD
+    for i in 0..img.pixels().len() { assert img.pixels()[i] == direct.pixels()[i] }
+}
+test "offscreen and empty scissor do not write depth or color" {
+    let ctx = Context.new(GenImageColor(16,12,BLACK))
+    defer Context.close(move ctx)
+    provide { Target(ctx),Matrices(16,12) } {
+        rlEnableDepthTest()
+        BeginScissorMode(2,2,0,10)
+        DrawRectangle(0,0,16,12,GOLD)
+        EndScissorMode()
+        BeginScissorMode(2147483647,-2147483647,10,10)
+        DrawRectangle(0,0,16,12,GOLD)
+        EndScissorMode()
+        assert RenderState.raster().depth_test
+    }
+    let image = ctx.snapshot()
+    for c in image.pixels() { assert c == BLACK }
+    assert image.depth.is_empty()
+}
+test "viewport scaling composes with a pass scissor" {
+    let v = PixelRegion { x:4,y:2,width:8,height:6 }
+    let sc = PixelRegion { x:3,y:2,width:6,height:4 }
+    let raster = RasterState { viewport:.Some(v),scissor_enabled:true,scissor:.Some(sc) }
+    let p = raster.resolve(16,10,PixelRegion { x:8,y:4,width:32,height:20 },PixelRegion { x:16,y:12,width:32,height:4 })
+    assert p.viewport == PixelRegion { x:16,y:8,width:16,height:12 }
+    assert p.scissor == PixelRegion { x:16,y:12,width:10,height:4 }
+}

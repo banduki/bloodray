@@ -1,0 +1,103 @@
+namespace bloodray
+
+pub const RL_CULL_FACE_FRONT:i32 = 0
+pub const RL_CULL_FACE_BACK:i32 = 1
+
+// Rectangles are in logical framebuffer units with their origin at bottom
+// left. Resolve them once per draw, after selecting the destination surface.
+@derive(Copy,Eq)
+pub struct RasterState {
+    viewport:Option<PixelRegion> = .None
+    scissor:Option<PixelRegion> = .None
+    scissor_enabled:bool = false
+    depth_test:bool = false
+    depth_write:bool = true
+    cull:bool = false
+    face:i32 = RL_CULL_FACE_BACK
+}
+pub fn full_region(w:i32,h:i32) -> PixelRegion { PixelRegion { x:0,y:0,width:w,height:h } }
+pub fn PixelRegion.intersect(a:PixelRegion,b:PixelRegion) -> PixelRegion {
+    let x = std.num.max(a.x,b.x)
+    let y = std.num.max(a.y,b.y)
+    let right = std.num.min(a.x.to_i64()+a.width.to_i64(),b.x.to_i64()+b.width.to_i64())
+    let bottom = std.num.min(a.y.to_i64()+a.height.to_i64(),b.y.to_i64()+b.height.to_i64())
+    PixelRegion { x,y,width:std.num.max(0i64,right-x.to_i64()).to_i32(),height:std.num.max(0i64,bottom-y.to_i64()).to_i32() }
+}
+priv fn raster_coord(n:i64,logical:i32,pixels:i32) -> i32 {
+    let result = (n.to_f64()*pixels.to_f64()/logical.to_f64()).round()
+    std.num.min(268435455.0f64,std.num.max(-268435455.0f64,result)).to_i32()
+}
+priv fn resolve_rect(rect:PixelRegion,w:i32,h:i32,area:PixelRegion) -> PixelRegion {
+    let x = raster_coord(rect.x.to_i64(),w,area.width)
+    let y = raster_coord(h.to_i64()-rect.y.to_i64()-rect.height.to_i64(),h,area.height)
+    let right = raster_coord(rect.x.to_i64()+rect.width.to_i64(),w,area.width)
+    let bottom = raster_coord(h.to_i64()-rect.y.to_i64(),h,area.height)
+    PixelRegion { x:area.x+x,y:area.y+y,width:right-x,height:bottom-y }
+}
+pub fn RasterState.resolve(s:RasterState,w:i32,h:i32,area:PixelRegion,clip:PixelRegion) -> Pass {
+    let viewport = area
+    if s.viewport is .Some(v) { viewport = resolve_rect(v,w,h,area) }
+    let scissor = clip.intersect(area)
+    if s.scissor_enabled && s.scissor is .Some(rect) {
+        scissor = scissor.intersect(resolve_rect(rect,w,h,area))
+    }
+    Pass { viewport,scissor }
+}
+pub fn rlViewport(x:i32,y:i32,width:i32,height:i32) needs { RenderState } {
+    if width < 0 || height < 0 { return }
+    let state = RenderState.raster()
+    state.viewport = .Some(PixelRegion { x,y,width,height })
+    RenderState.set_raster(state)
+}
+pub fn rlScissor(x:i32,y:i32,width:i32,height:i32) needs { RenderState } {
+    if width < 0 || height < 0 { return }
+    let state = RenderState.raster()
+    state.scissor = .Some(PixelRegion { x,y,width,height })
+    RenderState.set_raster(state)
+}
+pub fn rlSetCullFace(mode:i32) needs { RenderState } {
+    if mode != RL_CULL_FACE_FRONT && mode != RL_CULL_FACE_BACK { return }
+    let s = RenderState.raster()
+    RenderState.set_raster(RasterState { face:mode,..s })
+}
+pub fn BeginScissorMode(x:i32,y:i32,width:i32,height:i32) needs { RenderState,Drawing } {
+    RenderState.push_raster()
+    let top = rlGetFramebufferHeight().to_i64()-y.to_i64()-height.to_i64()
+    let bottom = std.num.max(-2147483648i64,std.num.min(2147483647i64,top)).to_i32()
+    rlScissor(x,bottom,std.num.max(width,0i32),std.num.max(height,0i32))
+    rlEnableScissorTest()
+    push_plane()
+}
+pub fn EndScissorMode() needs { RenderState,Drawing } { Drawing.leave(); RenderState.pop_raster() }
+pub fn rlEnableScissorTest() needs { RenderState } {
+    let s = RenderState.raster()
+    RenderState.set_raster(RasterState { scissor_enabled:true,..s })
+}
+pub fn rlDisableScissorTest() needs { RenderState } {
+    let s = RenderState.raster()
+    RenderState.set_raster(RasterState { scissor_enabled:false,..s })
+}
+pub fn rlEnableDepthTest() needs { RenderState } {
+    let s = RenderState.raster()
+    RenderState.set_raster(RasterState { depth_test:true,..s })
+}
+pub fn rlDisableDepthTest() needs { RenderState } {
+    let s = RenderState.raster()
+    RenderState.set_raster(RasterState { depth_test:false,..s })
+}
+pub fn rlEnableDepthMask() needs { RenderState } {
+    let s = RenderState.raster()
+    RenderState.set_raster(RasterState { depth_write:true,..s })
+}
+pub fn rlDisableDepthMask() needs { RenderState } {
+    let s = RenderState.raster()
+    RenderState.set_raster(RasterState { depth_write:false,..s })
+}
+pub fn rlEnableBackfaceCulling() needs { RenderState } {
+    let s = RenderState.raster()
+    RenderState.set_raster(RasterState { cull:true,..s })
+}
+pub fn rlDisableBackfaceCulling() needs { RenderState } {
+    let s = RenderState.raster()
+    RenderState.set_raster(RasterState { cull:false,..s })
+}

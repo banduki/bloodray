@@ -10,6 +10,10 @@ struct Viewport { x:f64,y:f64,width:f64,height:f64,near:f64=0.0,far:f64=1.0 }
 @repr(C) @derive(Copy)
 struct Scissor { x:u64,y:u64,width:u64,height:u64 }
 extern service Metal {
+    @objc("width") fn width(texture:Obj) -> u64
+    @objc("height") fn height(texture:Obj) -> u64
+    @objc("setFrontFacingWinding:") fn winding(encoder:Obj,order:u64)
+    @objc("setCullMode:") fn cull(encoder:Obj,mode:u64)
     @objc("contents") fn mapped_bytes(buffer:Obj) -> std.ffi.MutPtr<u8>
     @objc("maxBufferLength") fn max_buffer_length(device:Obj) -> u64
     @objc("setViewport:") fn viewport(enc:Obj,move v:Viewport)
@@ -135,7 +139,7 @@ priv fn source(p:bloodray.Program,side:u64) -> str {
 @derive(Copy)
 priv struct Gpu {
     pattern:Option<Obj> = .None, index_count:u64, count:u64, precomputed:bool = false,
-    device:Obj, queue:Obj, pipeline:Obj, flat:Obj, depth:Obj, compute:Obj,
+    device:Obj, queue:Obj, pipeline:Obj, flat:Obj, depth:Obj, read_depth:Obj, compute:Obj,
     mesh:Obj, indices:Obj, slots:[Obj;3]
 }
 
@@ -192,6 +196,8 @@ priv fn build(gpu:Obj,p:bloodray.Program,side:u64,geometry:bloodray.IndexedMesh)
     let .Some(flat) = Metal.depth_state(gpu,dd) else { return .None }
     defer AppKit.release(flat)
     Metal.compare(dd,3)
+    let .Some(read_depth) = Metal.depth_state(gpu,dd) else { return .None }
+    defer AppKit.release(read_depth)
     Metal.write_depth(dd,true)
     let .Some(depth) = Metal.depth_state(gpu,dd) else { return .None }
     defer AppKit.release(depth)
@@ -233,7 +239,7 @@ priv fn build(gpu:Obj,p:bloodray.Program,side:u64,geometry:bloodray.IndexedMesh)
         pattern = .Some(tex)
     }
     .Some(Gpu { pattern,index_count:ix.len(),count:side*side,device:Metal.keep(gpu),queue:Metal.keep(queue),pipeline:Metal.keep(pipeline),
-        flat:Metal.keep(flat),depth:Metal.keep(depth),compute:Metal.keep(compute),mesh:Metal.keep(mesh),indices:Metal.keep(indices),
+        flat:Metal.keep(flat),read_depth:Metal.keep(read_depth),depth:Metal.keep(depth),compute:Metal.keep(compute),mesh:Metal.keep(mesh),indices:Metal.keep(indices),
         slots:[Metal.keep(a),Metal.keep(b),Metal.keep(c)] })
 }
 priv fn destroy(g:Gpu) needs { AppKit } {
@@ -242,6 +248,7 @@ priv fn destroy(g:Gpu) needs { AppKit } {
     AppKit.release(g.mesh)
     AppKit.release(g.indices)
     AppKit.release(g.flat)
+    AppKit.release(g.read_depth)
     AppKit.release(g.depth)
     AppKit.release(g.pipeline)
     AppKit.release(g.compute)
@@ -283,24 +290,30 @@ priv fn encode_pass(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf
     Metal.load(z,2)
     Metal.store(z,0)
     let .Some(enc) = Metal.encoder(cmd,pass) else { return false }
-    if pass_options is .Some(opts) {
-        let v = opts.viewport
-        let s = opts.scissor
-        Metal.viewport(enc,Viewport { x:v.x.to_f64(),y:v.y.to_f64(),width:v.width.to_f64(),height:v.height.to_f64() })
-        Metal.scissor(enc,Scissor { x:s.x.to_u64(),y:s.y.to_u64(),width:s.width.to_u64(),height:s.height.to_u64() })
-    }
+    let full = bloodray.full_region(Metal.width(target).to_i32(),Metal.height(target).to_i32())
+    let base = pass_options ?? bloodray.Pass { viewport:full,scissor:full }
+    let baseline = bloodray.RasterState {}
+    let current = baseline
+    let visible = configure_raster(enc,frame.width,frame.height,base,current)
     Metal.use(enc,g.pipeline)
     if g.pattern is .Some(tex) { Metal.sample(enc,tex,0) }
     Metal.matrix(enc,[0.0,0.0,0.0,0.0],16,2)
     if buf is .Some(vertices) {
         Metal.vertices(enc,vertices,0,0)
         for b in frame.batches {
-            Metal.depth(enc,if b.depth { g.depth } else { g.flat })
+            if current != b.raster {
+                current = b.raster
+                visible = configure_raster(enc,frame.width,frame.height,base,current)
+            }
+            if !visible { continue }
+            let depth_state = if !current.depth_test { g.flat } else if current.depth_write { g.depth } else { g.read_depth }
+            Metal.depth(enc,depth_state)
             Metal.matrix(enc,bloodray.MatrixToFloatV(b.matrix),64,1)
             Metal.draw(enc,if b.lines { 1 } else { 3 },b.first,b.count)
         }
     }
     if frame.instances is .Some(matrix) {
+        if current != baseline { let _restored = configure_raster(enc,frame.width,frame.height,base,baseline) }
         Metal.depth(enc,g.depth)
         Metal.vertices(enc,g.mesh,0,0)
         Metal.vertices(enc,g.slots[slot],0,2)
@@ -308,5 +321,17 @@ priv fn encode_pass(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf
         Metal.instances(enc,3,g.index_count,0,g.indices,0,g.count)
     }
     Metal.end(enc)
+    true
+}
+
+priv fn configure_raster(enc:Obj,w:i32,h:i32,base:bloodray.Pass,state:bloodray.RasterState) -> bool needs { Metal } {
+    let pass = state.resolve(w,h,base.viewport,base.scissor)
+    let v = pass.viewport
+    let s = pass.scissor
+    if v.width <= 0 || v.height <= 0 || s.width <= 0 || s.height <= 0 { return false }
+    Metal.viewport(enc,Viewport { x:v.x.to_f64(),y:v.y.to_f64(),width:v.width.to_f64(),height:v.height.to_f64() })
+    Metal.scissor(enc,Scissor { x:s.x.to_u64(),y:s.y.to_u64(),width:s.width.to_u64(),height:s.height.to_u64() })
+    Metal.winding(enc,1)
+    Metal.cull(enc,if !state.cull { 0 } else if state.face == bloodray.RL_CULL_FACE_BACK { 2 } else { 1 })
     true
 }

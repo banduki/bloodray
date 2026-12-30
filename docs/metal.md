@@ -138,3 +138,15 @@ Regenerate the capability checks with the following command.
 ```
 
 The release `--verify` run also compares twelve allocation and dispatch cycles with the interpreter. It tests invalid ranges, stale handles, profile switching and cleanup when the scope ends.
+
+## Raster state comparison
+
+Each geometry batch retains a [raster state](../src/raster.blood) snapshot. Adjacent geometry merges only when the transform, primitive type and state agree. The software and Metal backends resolve lower-left framebuffer coordinates inside the destination pass. The high-level scissor API takes top-left coordinates. Stereo submission emits a separate transform and viewport for each eye.
+
+The [state scene](../examples/scenes/src/raster.blood) changes viewport, depth testing, depth writes, scissor and face culling. It switches from mono to stereo and back before a final clipped quad. The isolated raylib generator explicitly flushes between state changes. Blood records the scene in eight batches. The scene test checks all 512 pixels against the reference rows. Metal validation compares all four channels against software without edge tolerance for this scene.
+
+```sh
+(cd tools/reference && blood run -- --raster-state) | diff -u examples/scenes/src/raster_reference_tests.blood -
+blood test --release
+MTL_DEBUG_LAYER=1 blood run mac.main --release -- --verify
+```

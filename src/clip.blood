@@ -3,12 +3,13 @@ namespace bloodray
 @repr(C) @derive(Copy)
 pub struct ClipVertex { position: Vector4, color: Color }
 
-priv fn depth_test(mut img: Image, x: i32, y: i32, z: f32) -> bool {
-    if !inside(img,x,y) { return false }
+priv fn depth_test(mut img: Image, x: i32, y: i32, z: f32,state:RasterState,clip:PixelRegion) -> bool {
+    if !inside(img,x,y) || x < clip.x || y < clip.y || x >= clip.x+clip.width || y >= clip.y+clip.height { return false }
+    if !state.depth_test { return true }
     if img.depth.is_empty() { img.depth = Vec.filled<f32>(img.data.len(),1.0) }
     let i = index_of(img,x,y)
     if z > img.depth[i] { return false }
-    img.depth[i] = z
+    if state.depth_write { img.depth[i] = z }
     true
 }
 
@@ -22,10 +23,10 @@ priv fn crossing(a: ClipVertex,b: ClipVertex,da: f32,db: f32) -> ClipVertex {
     let t = da/(da-db)
     ClipVertex { position: a.position.lerp(b.position,t), color: ColorLerp(a.color,b.color,t) }
 }
-priv fn screen(p: Vector4,w: i32,h: i32) -> Vector2 {
-    Vector2 { x: (1.0+p.x/p.w)*w.to_f32()*0.5, y: (1.0-p.y/p.w)*h.to_f32()*0.5 }
+priv fn screen(p: Vector4,v:PixelRegion) -> Vector2 {
+    Vector2 { x:v.x.to_f32()+(1.0+p.x/p.w)*v.width.to_f32()*0.5,y:v.y.to_f32()+(1.0-p.y/p.w)*v.height.to_f32()*0.5 }
 }
-priv fn clipped_line(mut img: Image, vertices: [ClipVertex],w: i32,h: i32,shader:FragmentShader) {
+priv fn clipped_line(mut img: Image, vertices: [ClipVertex],pass:Pass,shader:FragmentShader,state:RasterState) {
     let a = vertices[0]
     let b = vertices[1]
     for plane in 0..6 {
@@ -36,8 +37,8 @@ priv fn clipped_line(mut img: Image, vertices: [ClipVertex],w: i32,h: i32,shader
         else if db < 0.0 { b = crossing(a,b,da,db) }
     }
     if a.position.w <= 0.0 || b.position.w <= 0.0 { return }
-    let first = screen(a.position,w,h)
-    let last = screen(b.position,w,h)
+    let first = screen(a.position,pass.viewport)
+    let last = screen(b.position,pass.viewport)
     let steps = std.num.max(1u64,std.num.max((first.x-last.x).abs(),(first.y-last.y).abs()).ceil().to_u64())
     for i in 0..steps+1 {
         let t = i.to_f32()/steps.to_f32()
@@ -45,11 +46,17 @@ priv fn clipped_line(mut img: Image, vertices: [ClipVertex],w: i32,h: i32,shader
         let x = p.x.round().to_i32()
         let y = p.y.round().to_i32()
         let z = Lerp(a.position.z/a.position.w,b.position.z/b.position.w,t)
-        if depth_test(mut img,x,y,z) { img.draw_pixel(x,y,shader.sample(ColorLerp(a.color,b.color,t),x.to_u64(),y.to_u64())) }
+        if depth_test(mut img,x,y,z,state,pass.scissor) { img.draw_pixel(x,y,shader.sample(ColorLerp(a.color,b.color,t),x.to_u64(),y.to_u64())) }
     }
 }
 priv fn draw_clipped(mut img: Image,vertices: [ClipVertex],w: i32,h: i32,shader:FragmentShader) {
-    if vertices.len() == 2 { clipped_line(mut img,vertices,w,h,shader); return }
+    draw_region(mut img,vertices,w,h,shader,RasterState { depth_test:true })
+}
+priv fn draw_region(mut img:Image,vertices:[ClipVertex],w:i32,h:i32,shader:FragmentShader,state:RasterState) {
+    let bounds = full_region(img.width(),img.height())
+    let pass = state.resolve(w,h,bounds,bounds)
+    if pass.viewport.width <= 0 || pass.viewport.height <= 0 || pass.scissor.width <= 0 || pass.scissor.height <= 0 { return }
+    if vertices.len() == 2 { clipped_line(mut img,vertices,pass,shader,state); return }
     if vertices.len() < 3 { return }
     let poly = Vec.new<ClipVertex>()
     for p in vertices { poly.push(p) }
@@ -73,7 +80,7 @@ priv fn draw_clipped(mut img: Image,vertices: [ClipVertex],w: i32,h: i32,shader:
         let c = poly[i]
         if a.position.w <= 0.0 || b.position.w <= 0.0 || c.position.w <= 0.0 { continue }
         let z = Vector3 { x: a.position.z/a.position.w, y: b.position.z/b.position.w, z: c.position.z/c.position.w }
-        triangle_depth(mut img,screen(a.position,w,h),screen(b.position,w,h),screen(c.position,w,h),
-            a.color,b.color,c.color,true,.Some(z),shader)
+        triangle_depth(mut img,screen(a.position,pass.viewport),screen(b.position,pass.viewport),screen(c.position,pass.viewport),
+            a.color,b.color,c.color,true,.Some(z),shader,state,pass.scissor)
     }
 }

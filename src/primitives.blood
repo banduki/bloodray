@@ -7,6 +7,22 @@ priv fn object_point(p: Vector3,c: Color) -> ClipVertex {
 priv fn combined() -> Matrix needs { RenderState } {
     MatrixMultiply(MatrixMultiply(rlGetMatrixTransform(),rlGetMatrixModelview()),rlGetMatrixProjection())
 }
+priv fn submit_geometry(vertices:[ClipVertex]) needs { RenderState,Drawing } {
+    let state = RenderState.raster()
+    let w = rlGetFramebufferWidth()
+    let h = rlGetFramebufferHeight()
+    if !rlIsStereoRenderEnabled() {
+        Drawing.geometry(vertices,combined(),w,h,state)
+        return
+    }
+    let model = MatrixMultiply(rlGetMatrixTransform(),rlGetMatrixModelview())
+    for eye in 0i32..2 {
+        let view = MatrixMultiply(model,rlGetMatrixViewOffsetStereo(eye))
+        let m = MatrixMultiply(view,rlGetMatrixProjectionStereo(eye))
+        let eye_rect = PixelRegion { x:eye*(w/2),y:0,width:w/2,height:h }
+        Drawing.geometry(vertices,m,w,h,RasterState { viewport:.Some(eye_rect),..state })
+    }
+}
 pub fn rlBegin(mode: i32) needs { RenderState } { RenderState.start(mode) }
 pub fn rlEnd() needs { RenderState } { RenderState.finish() }
 pub fn rlColor4ub(r: u8,g: u8,b: u8,a: u8) needs { RenderState } { RenderState.tint(Color { r,g,b,a }) }
@@ -14,7 +30,7 @@ pub fn rlColor4f(r: f32,g: f32,b: f32,a: f32) needs { RenderState } { rlColor4ub
 pub fn rlColor3f(r: f32,g: f32,b: f32) needs { RenderState } { rlColor4f(r,g,b,1.0) }
 pub fn rlVertex3f(x: f32,y: f32,z: f32) needs { RenderState, Drawing } {
     let group = RenderState.vertex(Vector3 { x,y,z })
-    if !group.is_empty() { Drawing.geometry(group,combined(),rlGetFramebufferWidth(),rlGetFramebufferHeight()) }
+    if !group.is_empty() { submit_geometry(group) }
 }
 pub fn rlVertex2f(x: f32,y: f32) needs { RenderState, Drawing } { rlVertex3f(x,y,0.0) }
 pub fn rlVertex2i(x: i32,y: i32) needs { RenderState, Drawing } { rlVertex2f(x.to_f32(),y.to_f32()) }
@@ -33,25 +49,26 @@ pub fn BeginMode3D(camera: Camera3D) needs { RenderState } {
         rlSetMatrixProjection(MatrixPerspective(fov*0.017453292519943295,aspect,near,far))
     }
     rlMatrixMode(RL_MODELVIEW)
-    rlSetMatrixModelview(GetCameraViewMatrix(camera))
+    RenderState.push_view(GetCameraViewMatrix(camera))
+    RenderState.push_raster()
+    rlEnableDepthTest()
 }
 pub fn EndMode3D() needs { RenderState } {
     rlMatrixMode(RL_PROJECTION)
     rlPopMatrix()
     rlMatrixMode(RL_MODELVIEW)
-    rlSetMatrixModelview(MatrixIdentity())
+    RenderState.pop_view()
+    RenderState.pop_raster()
 }
 pub fn DrawLine3D(a: Vector3,b: Vector3,c: Color) needs { Drawing, RenderState } {
-    let m = combined()
-    Drawing.geometry([object_point(a,c),object_point(b,c)],m,rlGetFramebufferWidth(),rlGetFramebufferHeight())
+    submit_geometry([object_point(a,c),object_point(b,c)])
 }
 pub fn DrawPoint3D(p: Vector3,c: Color) needs { Drawing, RenderState } {
     DrawLine3D(p,p.add(Vector3 { x: 0.1,y: 0.0,z: 0.0 }),c)
 }
 pub fn DrawRay(ray: Ray,c: Color) needs { Drawing, RenderState } { DrawLine3D(ray.position,ray.at(10000.0),c) }
 pub fn DrawTriangle3D(a: Vector3,b: Vector3,c: Vector3,color: Color) needs { Drawing, RenderState } {
-    let m = combined()
-    Drawing.geometry([object_point(a,color),object_point(b,color),object_point(c,color)],m,rlGetFramebufferWidth(),rlGetFramebufferHeight())
+    submit_geometry([object_point(a,color),object_point(b,color),object_point(c,color)])
 }
 pub fn DrawTriangleStrip3D(p: [Vector3],color: Color) needs { Drawing, RenderState } {
     if p.len() < 3 { return }
@@ -102,3 +119,6 @@ pub fn DrawCubeWiresV(p: Vector3,size: Vector3,c: Color) needs { Drawing, Render
 pub fn DrawCubeWires(p: Vector3,w: f32,h: f32,d: f32,c: Color) needs { Drawing, RenderState } {
     DrawCubeWiresV(p,Vector3 { x: w,y: h,z: d },c)
 }
+
+pub fn BeginMode2D(camera:Camera2D) needs { RenderState,Drawing } { RenderState.push_view(GetCameraMatrix2D(camera)); push_plane() }
+pub fn EndMode2D() needs { RenderState,Drawing } { Drawing.leave(); RenderState.pop_view() }

@@ -1,0 +1,18 @@
+namespace scenes
+
+priv fn check_raster_row(image:bloodray.Image,y:i32,codes:str) {
+    let row = std.bytes.of_str(codes)
+    assert row.len() == image.width().to_u64()
+    for x in 0..row.len() {
+        let v = row[x]-48
+        assert image.get_pixel(x.to_i32(),y) == bloodray.Color { r:(v/4)*255,g:((v/2)%2)*255,b:(v%2)*255 }
+    }
+}
+test "only consecutive equal draw state batches merge" {
+    let scene = raster_scene()
+    assert scene.valid() && scene.batches.len() == 8
+    assert scene.batches[2].count == 12
+    assert !scene.batches[1].raster.depth_write
+    assert scene.batches[2].raster.depth_write
+    assert scene.batches[5].raster.viewport != scene.batches[6].raster.viewport
+}

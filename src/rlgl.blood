@@ -9,6 +9,9 @@ pub const RL_QUADS: i32 = 7
 
 // The model transform stack is independent from the world-to-view matrix.
 struct MatrixState {
+    raster:RasterState = RasterState {}
+    saved:Vec<RasterState> = []
+    cameras:Vec<Matrix> = []
     primitive: i32 = 0
     vertices: Vec<ClipVertex> = []
     color: Color = WHITE
@@ -61,6 +64,12 @@ priv fn pop_matrix(mut s: MatrixState) {
 }
 
 pub service RenderState {
+    fn raster() -> RasterState
+    fn set_raster(value:RasterState)
+    fn push_raster()
+    fn pop_raster()
+    fn push_view(matrix:Matrix)
+    fn pop_view()
     fn start(mode: i32)
     fn finish()
     fn tint(c: Color)
@@ -82,6 +91,18 @@ pub service RenderState {
 
 pub layer Matrices(width: i32,height: i32): RenderState {
     let state: std.sync.Shared<std.sync.Mutex<MatrixState>> = matrix_storage(width,height)
+    fn raster() -> RasterState { state.with_mutex(|mut s:MatrixState| { s.raster }) }
+    fn set_raster(value:RasterState) { state.with_mutex(|mut s:MatrixState| { s.raster = value }) }
+    fn push_raster() { state.with_mutex(|mut s:MatrixState| { s.saved.push(s.raster) }) }
+    fn pop_raster() {
+        state.with_mutex(|mut s:MatrixState| { s.raster = s.saved.pop() ?? s.raster })
+    }
+    fn push_view(matrix:Matrix) {
+        state.with_mutex(|mut s:MatrixState| { s.cameras.push(s.modelview); s.modelview = matrix })
+    }
+    fn pop_view() {
+        state.with_mutex(|mut s:MatrixState| { s.modelview = s.cameras.pop() ?? s.modelview })
+    }
     fn start(mode: i32) {
         state.with_mutex(|mut s: MatrixState| {
             assert s.primitive == 0

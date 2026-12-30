@@ -9,11 +9,11 @@ priv fn mix3(x: u8, y: u8, z: u8, u: f32, v: f32, w: f32) -> u8 {
     byte((x.to_f32()*u+y.to_f32()*v+z.to_f32()*w).round())
 }
 priv fn raster_triangle(mut img: Image, a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color, blend: bool) {
-    triangle_depth(mut img,a,b,c,ca,cb,cc,blend,.None,FragmentShader {})
+    triangle_depth(mut img,a,b,c,ca,cb,cc,blend,.None,FragmentShader {},RasterState {},full_region(img.width(),img.height()))
 }
-priv fn triangle_depth(mut img: Image, a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color, blend: bool, depths: Option<Vector3>,shader:FragmentShader) {
+priv fn triangle_depth(mut img: Image, a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color, blend: bool, depths: Option<Vector3>,shader:FragmentShader,state:RasterState,clip:PixelRegion) {
     let area = b.sub(a).cross_product(c.sub(a))
-    if area == 0.0 { return }
+    if area == 0.0 || (state.cull && ((area > 0.0) == (state.face == RL_CULL_FACE_BACK))) { return }
     let sign: f32 = if area < 0.0 { -1.0 } else { 1.0 }
     let ab = b.sub(a).scale(sign)
     let bc = c.sub(b).scale(sign)
@@ -32,7 +32,7 @@ priv fn triangle_depth(mut img: Image, a: Vector2, b: Vector2, c: Vector2, ca: C
             let j = v/area.abs()
             let k = w/area.abs()
             if depths is .Some(z) {
-                if !depth_test(mut img,x,y,z.x*i+z.y*j+z.z*k) { continue }
+                if !depth_test(mut img,x,y,z.x*i+z.y*j+z.z*k,state,clip) { continue }
             }
             let color = if ca == cb && cb == cc { ca } else {
                 Color {

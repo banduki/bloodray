@@ -16,8 +16,20 @@ pub fn Context.draw(ctx: view Context, f: |mut Image| -> () from { f }) {
     std.sync.Shared.with_mutex<Image, ()>(ctx.surface, f)
 }
 
+pub struct DrawingPlane { matrix:Matrix,raster:RasterState,width:i32,height:i32 }
+fn plane_stack() -> std.sync.Shared<std.sync.Mutex<Vec<DrawingPlane>>> {
+    std.sync.Shared.new_mutex<Vec<DrawingPlane>>([])
+}
+fn push_plane() needs { RenderState,Drawing } {
+    let model = MatrixMultiply(rlGetMatrixTransform(),rlGetMatrixModelview())
+    Drawing.enter(DrawingPlane { matrix:MatrixMultiply(model,rlGetMatrixProjection()),raster:RenderState.raster(),
+        width:rlGetFramebufferWidth(),height:rlGetFramebufferHeight() })
+}
 pub service Drawing {
-    fn geometry(vertices: [ClipVertex], matrix: Matrix, width: i32, height: i32)
+    fn enter(plane:DrawingPlane)
+    fn leave()
+    fn plane() -> Option<DrawingPlane>
+    fn geometry(vertices: [ClipVertex], matrix: Matrix, width: i32, height: i32,raster:RasterState)
     fn triangle(a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color)
     fn clear(c: Color)
     fn pixel(x: i32, y: i32, c: Color)
@@ -27,10 +39,18 @@ pub service Drawing {
 }
 
 pub layer Target(ctx: view Context): Drawing {
-    fn geometry(vertices: [ClipVertex], matrix: Matrix, width: i32, height: i32) {
+    let planes:std.sync.Shared<std.sync.Mutex<Vec<DrawingPlane>>> = plane_stack()
+    fn enter(plane:DrawingPlane) { planes.with_mutex(|mut stack:Vec<DrawingPlane>| { stack.push(plane.clone()) }) }
+    fn leave() { planes.with_mutex(|mut stack:Vec<DrawingPlane>| { let _removed = try stack.pop() }) }
+    fn plane() -> Option<DrawingPlane> {
+        planes.with_mutex(|mut stack:Vec<DrawingPlane>| {
+            if stack.is_empty() { .None } else { .Some(stack[stack.len()-1].clone()) }
+        })
+    }
+    fn geometry(vertices: [ClipVertex], matrix: Matrix, width: i32, height: i32,raster:RasterState) {
         let clip = Vec.new<ClipVertex>()
         for v in vertices { clip.push(ClipVertex { position: QuaternionTransform(v.position,matrix), color: v.color }) }
-        ctx.draw(|mut img: Image| { draw_clipped(mut img,clip,width,height,FragmentShader {}) })
+        ctx.draw(|mut img: Image| { draw_region(mut img,clip,width,height,FragmentShader {},raster) })
     }
     fn triangle(a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color) {
         ctx.draw(|mut img: Image| { raster_triangle(mut img,a,b,c,ca,cb,cc,true) })
@@ -49,15 +69,26 @@ pub layer Target(ctx: view Context): Drawing {
 }
 
 pub fn ClearBackground(c: Color) needs { Drawing } { Drawing.clear(c) }
-pub fn DrawPixel(x: i32, y: i32, c: Color) needs { Drawing } { Drawing.pixel(x, y, c) }
+pub fn DrawPixel(x: i32, y: i32, c: Color) needs { Drawing } {
+    if Drawing.plane() is .Some(_) { DrawRectangle(x,y,1,1,c) } else { Drawing.pixel(x,y,c) }
+}
 pub fn DrawLine(x: i32, y: i32, x2: i32, y2: i32, c: Color) needs { Drawing } {
-    Drawing.line(x, y, x2, y2, c)
+    if Drawing.plane() is .Some(p) {
+        Drawing.geometry([flat(point(x,y),c),flat(point(x2,y2),c)],p.matrix,p.width,p.height,p.raster)
+    } else { Drawing.line(x,y,x2,y2,c) }
 }
 pub fn DrawRectangle(x: i32, y: i32, w: i32, h: i32, c: Color) needs { Drawing } {
-    Drawing.rectangle(x, y, w, h, c)
+    if w <= 0 || h <= 0 { return }
+    if Drawing.plane() is .Some(p) {
+        let a = point(x,y)
+        let b = a.add(point(w,h))
+        Drawing.geometry([flat(a,c),flat(Vector2 { x:b.x,y:a.y },c),flat(b,c),flat(Vector2 { x:a.x,y:b.y },c)],
+            p.matrix,p.width,p.height,p.raster)
+    } else { Drawing.rectangle(x,y,w,h,c) }
 }
 pub fn DrawCircle(x: i32, y: i32, radius: f32, c: Color) needs { Drawing } {
-    Drawing.circle(x, y, radius, c)
+    if Drawing.plane() is .Some(_) { DrawCircleSector(point(x,y),radius,0.0,360.0,72,c) }
+    else { Drawing.circle(x,y,radius,c) }
 }
 
 pub fn Context.close(move ctx: Context) {

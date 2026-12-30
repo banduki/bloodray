@@ -87,6 +87,9 @@ priv fn overlap(reverse:bool) -> bloodray.Frame {
 
 }
 priv fn verify(g:Gpu,p:bloodray.Program) -> u8 needs { AppKit,Device,Metal,std.Unsafe,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
+    let raster = scenes.raster_scene()
+    let raster_status = validate(g,raster,.None,raster.replay(),p)?
+    if raster_status != 0 { return raster_status }
     assert std.mem.size_of<bloodray.ClipVertex>() == 20
     let tri = bloodray.Frame.new(64,48)
     tri.clear(bloodray.BLACK)

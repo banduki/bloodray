@@ -1,0 +1,22 @@
+namespace scenes
+
+// Full raylib 6.2 readback, top row first. Generated with --raster-state.
+test "rlgl raster state scene" {
+    let image = raster_scene().replay()
+    check_raster_row(image,0,"77774444444455555555666666667777")
+    check_raster_row(image,1,"77774444444455555555666666667777")
+    check_raster_row(image,2,"77774444444455555555666666667777")
+    check_raster_row(image,3,"77774444444444446666666666667777")
+    check_raster_row(image,4,"77774444444444446666666666667777")
+    check_raster_row(image,5,"77771111111114446666666666667777")
+    check_raster_row(image,6,"77771111111114446666666666667777")
+    check_raster_row(image,7,"77771111111114446666666666667777")
+    check_raster_row(image,8,"77771111111114446666666666667777")
+    check_raster_row(image,9,"77771111111114446666666666667777")
+    check_raster_row(image,10,"77771111111114446666666666667777")
+    check_raster_row(image,11,"77771111111114446666666666667777")
+    check_raster_row(image,12,"77771111111114446666666666667777")
+    check_raster_row(image,13,"77774444444444446666666666667777")
+    check_raster_row(image,14,"77774444444444446666666666667777")
+    check_raster_row(image,15,"77774444444444446666666666667777")
+}

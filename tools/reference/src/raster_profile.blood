@@ -1,0 +1,97 @@
+namespace reference
+
+extern service RasterProfile {
+    fn projection(move m:Matrix) = "rlSetMatrixProjection"
+    fn view(move m:Matrix) = "rlSetMatrixModelview"
+    fn projections(move right:Matrix,move left:Matrix) = "rlSetMatrixProjectionStereo"
+    fn offsets(move right:Matrix,move left:Matrix) = "rlSetMatrixViewOffsetStereo"
+    fn stereo() = "rlEnableStereoRender"
+    fn mono() = "rlDisableStereoRender"
+    fn begin(mode:i32) = "rlBegin"
+    fn point(x:f32,y:f32,z:f32) = "rlVertex3f"
+    fn color(r:u8,g:u8,b:u8,a:u8) = "rlColor4ub"
+    fn end() = "rlEnd"
+    fn flush() = "rlDrawRenderBatchActive"
+    fn scissor(x:i32,y:i32,w:i32,h:i32) = "rlScissor"
+    fn clip() = "rlEnableScissorTest"
+    fn unclip() = "rlDisableScissorTest"
+    fn mask() = "rlEnableDepthMask"
+    fn unmask() = "rlDisableDepthMask"
+    fn cull() = "rlEnableBackfaceCulling"
+    fn face(mode:i32) = "rlSetCullFace"
+}
+priv fn tile(z:f32,r:u8,g:u8,b:u8) needs { RasterProfile } {
+    RasterProfile.begin(7)
+    RasterProfile.color(r,g,b,255)
+    RasterProfile.point(-1.0,-1.0,z)
+    RasterProfile.point(1.0,-1.0,z)
+    RasterProfile.point(1.0,1.0,z)
+    RasterProfile.point(-1.0,1.0,z)
+    RasterProfile.end()
+    RasterProfile.flush()
+}
+priv fn raster_capture() needs { NativeBench,RasterProfile,Spatial,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(32,16,c"rlgl state")
+    assert NativeBench.ready()
+    defer NativeBench.close()
+    let t = NativeBench.target(32,16)
+    defer NativeBench.release(t)
+    NativeBench.bind(t.id)
+    defer NativeBench.unbind()
+    NativeBench.clear_color(0,0,0,255)
+    NativeBench.clear()
+    let id = Spatial.op_MatrixIdentity()
+    RasterProfile.projection(id)
+    RasterProfile.view(id)
+    NativeBench.no_cull()
+    NativeBench.depth()
+    NativeBench.viewport(0,0,16,16)
+    tile(0.5,255,0,0)
+    RasterProfile.clip()
+    RasterProfile.scissor(2,3,11,8)
+    RasterProfile.unmask()
+    tile(-0.5,0,255,0)
+    RasterProfile.mask()
+    tile(0.0,0,0,255)
+    tile(0.75,0,255,0)
+    NativeBench.flat()
+    RasterProfile.unclip()
+    NativeBench.viewport(16,0,16,16)
+    RasterProfile.cull()
+    RasterProfile.face(1)
+    tile(0.0,255,255,0)
+    RasterProfile.face(0)
+    tile(0.0,0,255,255)
+    NativeBench.no_cull()
+    NativeBench.viewport(0,0,32,16)
+    RasterProfile.projections(id,id)
+    RasterProfile.offsets(Spatial.op_MatrixTranslate(-1.5,0.0,0.0),Spatial.op_MatrixTranslate(1.5,0.0,0.0))
+    RasterProfile.stereo()
+    tile(0.0,255,255,255)
+    RasterProfile.mono()
+    RasterProfile.clip()
+    RasterProfile.scissor(12,13,8,3)
+    tile(0.0,255,0,255)
+    RasterProfile.unclip()
+    let bytes = Vec.filled<u8>(2048,0)
+    NativeBench.read(0,0,32,16,0x1908,0x1401,mut bytes)
+    emit("namespace scenes\n\n// Full raylib 6.2 readback, top row first. Generated with --raster-state.\n")?
+    emit("test \"rlgl raster state scene\" {\n    let image = raster_scene().replay()\n")?
+    for y in 0u64..16 {
+        let row = ""
+        for x in 0u64..32 {
+            let i = ((15-y)*32+x)*4
+            assert bytes[i+3] == 255
+            let r = bytes[i]
+            let g = bytes[i+1]
+            let b = bytes[i+2]
+            assert (r == 0 || r == 255) && (g == 0 || g == 255) && (b == 0 || b == 255)
+            let code = r/255*4+g/255*2+b/255
+            row.push("${code}")
+        }
+        emit("    check_raster_row(image,${y},\"${row}\")\n")?
+    }
+    emit("}\n")?
+}

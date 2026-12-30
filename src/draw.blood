@@ -1,6 +1,6 @@
 namespace bloodray
 
-priv fn point(x: i32, y: i32) -> Vector2 { Vector2 { x: x.to_f32(), y: y.to_f32() } }
+fn point(x: i32, y: i32) -> Vector2 { Vector2 { x: x.to_f32(), y: y.to_f32() } }
 priv fn rect(x: i32, y: i32, w: i32, h: i32) -> Rectangle {
     Rectangle { x: x.to_f32(), y: y.to_f32(), width: w.to_f32(), height: h.to_f32() }
 }
@@ -13,10 +13,12 @@ pub fn DrawLineStrip(points: [Vector2], c: Color) needs { Drawing } {
     for i in 1..points.len() { DrawLineV(points[i-1],points[i],c) }
 }
 pub fn DrawTriangle(a: Vector2, b: Vector2, c: Vector2, color: Color) needs { Drawing } {
-    Drawing.triangle(a,b,c,color,color,color)
+    DrawTriangleGradient(a,b,c,color,color,color)
 }
 pub fn DrawTriangleGradient(a: Vector2,b: Vector2,c: Vector2,x: Color,y: Color,z: Color) needs { Drawing } {
-    Drawing.triangle(a,b,c,x,y,z)
+    if Drawing.plane() is .Some(p) {
+        Drawing.geometry([flat(a,x),flat(b,y),flat(c,z)],p.matrix,p.width,p.height,p.raster)
+    } else { Drawing.triangle(a,b,c,x,y,z) }
 }
 pub fn DrawTriangleFan(points: [Vector2], c: Color) needs { Drawing } {
     if points.len() < 3 { return }
