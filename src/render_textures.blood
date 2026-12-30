@@ -1,0 +1,80 @@
+namespace bloodray
+
+@derive(Copy)
+pub struct RenderTexture2D {
+    id:u32 = 0
+    texture:Texture2D = Texture2D {}
+    depth:Texture2D = Texture2D {}
+}
+@derive(Copy)
+pub struct TargetScope { read:u32,draw:u32,width:i32,height:i32,projection:Matrix }
+
+pub fn LoadRenderTextureEx(width:i32,height:i32,format:i32) -> RenderTexture2D needs { Framebuffers,Textures } {
+    if !Framebuffers.ready() || format < 1 || format > 13 || width <= 0 || height <= 0 { return RenderTexture2D {} }
+    let color = rlLoadTexture([],width,height,format,1)
+    if color == 0 { return RenderTexture2D {} }
+    let depth = rlLoadTextureDepth(width,height,true)
+    if depth == 0 { rlUnloadTexture(color); return RenderTexture2D {} }
+    let id = Framebuffers.create()
+    let f = Framebuffer { id,depth:Attachment { id:depth,kind:RL_ATTACHMENT_RENDERBUFFER } }
+    f.colors[0] = Attachment { id:color }
+    if id == 0 || f.extent() is .None {
+        rlUnloadTexture(depth)
+        rlUnloadTexture(color)
+        if id != 0 { Framebuffers.remove(id) }
+        return RenderTexture2D {}
+    }
+    Framebuffers.put(f)
+    RenderTexture2D { id,texture:texture_handle(color),depth:texture_handle(depth) }
+}
+pub fn LoadRenderTexture(width:i32,height:i32) -> RenderTexture2D needs { Framebuffers,Textures } {
+    LoadRenderTextureEx(width,height,7)
+}
+pub fn IsRenderTextureValid(t:RenderTexture2D) -> bool needs { Framebuffers,Textures } {
+    let .Some(f) = Framebuffers.get(t.id) else { return false }
+    f.colors[0].id == t.texture.id && f.depth.id == t.depth.id && IsTextureValid(t.texture) && f.extent() is .Some(_)
+}
+pub fn UnloadRenderTexture(t:RenderTexture2D) needs { Framebuffers,Textures,TargetBackend } {
+    let .Some(f) = Framebuffers.get(t.id) else { return }
+    if f.colors[0].id != t.texture.id || f.depth.id != t.depth.id { return }
+    if Framebuffers.active(false) == t.id || Framebuffers.active(true) == t.id { Framebuffers.error(); return }
+    rlDrawRenderBatchActive()
+    Framebuffers.remove(t.id)
+    rlUnloadTexture(t.texture.id)
+    rlUnloadTexture(t.depth.id)
+}
+pub fn BeginTextureMode(t:RenderTexture2D) needs { Framebuffers,Textures,TargetBackend,Drawing,RenderState } {
+    if !IsRenderTextureValid(t) { Framebuffers.error(); return }
+    let (width,height) = RenderState.dimensions()
+    Framebuffers.push_target(TargetScope { width,height,projection:rlGetMatrixProjection(),
+        read:Framebuffers.active(true),draw:Framebuffers.active(false) })
+    rlEnableFramebuffer(t.id)
+    let w = t.texture.width
+    let h = t.texture.height
+    Framebuffers.resize_frame(w,h)
+    RenderState.resize(w,h)
+    RenderState.push_raster()
+    rlViewport(0,0,w,h)
+    RenderState.push_view(MatrixIdentity())
+    rlSetMatrixProjection(MatrixOrtho(0.0,w.to_f64(),h.to_f64(),0.0,-1.0,1.0))
+    push_plane()
+}
+pub fn EndTextureMode() needs { Framebuffers,Textures,TargetBackend,Drawing,RenderState } {
+    let .Some(s) = Framebuffers.pop_target() else { Framebuffers.error(); return }
+    rlDrawRenderBatchActive()
+    Drawing.leave()
+    RenderState.pop_view()
+    RenderState.pop_raster()
+    rlSetMatrixProjection(s.projection)
+    RenderState.resize(s.width,s.height)
+    Framebuffers.resize_frame(s.width,s.height)
+    Framebuffers.bind(RL_DRAW_FRAMEBUFFER,s.draw)
+    Framebuffers.bind(RL_READ_FRAMEBUFFER,s.read)
+}
+pub fn LoadImageFromScreen() -> Image needs { Framebuffers,Textures,TargetBackend } {
+    rlDrawRenderBatchActive()
+    let .Some(img) = load_surface(Framebuffers.active(true),0) else { return empty_image() }
+    for i in 0..img.data.len() { img.data[i].a = 255 }
+    img.depth.clear()
+    img
+}

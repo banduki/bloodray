@@ -1,0 +1,62 @@
+namespace reference
+
+extern service SpriteRef {
+    fn begin(move target:Target) = "BeginTextureMode"
+    fn finish() = "EndTextureMode"
+    fn clip(x:i32,y:i32,w:i32,h:i32) = "BeginScissorMode"
+    fn restore() = "EndScissorMode"
+    fn draw(move texture:Tex,move source:Rectangle,move dest:Rectangle,move origin:Vector2,rotation:f32,move tint:Color) = "DrawTexturePro"
+}
+
+priv fn sprite_capture() needs { SpriteRef,TextureRef,RasterProfile,NativeBench,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(32,24,c"2D sampling")
+    assert NativeBench.ready()
+    defer NativeBench.close()
+    let target = NativeBench.target(32,24)
+    defer NativeBench.release(target)
+    let data:[u8;24] = [255,0,0,255,0,255,0,85,0,0,255,255,255,255,0,255,0,255,255,255,255,0,255,0]
+    let tex = Tex { id:TextureRef.load(data,3,2,7,1),w:3,h:2,mips:1,format:7 }
+    defer TextureRef.drop(tex.id)
+    assert tex.id != 0
+    SpriteRef.begin(target)
+    NativeBench.clear_color(30,60,90,255)
+    NativeBench.clear()
+    let white = Color { r:255,g:255,b:255,a:255 }
+    let source = Rectangle { x:0.0,y:0.0,width:3.0,height:2.0 }
+    let zero = Vector2 { x:0.0,y:0.0 }
+    SpriteRef.draw(tex,source,Rectangle { x:-2.0,y:1.0,width:12.0,height:8.0 },zero,0.0,white)
+    SpriteRef.clip(10,3,15,17)
+    SpriteRef.draw(tex,source,Rectangle { x:17.0,y:10.0,width:18.0,height:12.0 },Vector2 { x:9.0,y:6.0 },27.0,white)
+    SpriteRef.restore()
+    SpriteRef.draw(tex,Rectangle { width:-3.0,height:-2.0,..source },Rectangle { x:20.0,y:16.0,width:12.0,height:8.0 },zero,0.0,white)
+    RasterProfile.flush()
+    let bytes = Vec.filled<u8>(3072,0)
+    NativeBench.read(0,0,32,24,0x1908,0x1401,mut bytes)
+    SpriteRef.finish()
+    emit("namespace scenes\n\n// Generated with tools/reference --sprites. Each digit indexes the RGBA palette.\n")?
+    let pixels:Vec<u32> = []
+    let rows:Vec<str> = []
+    for y in 0u64..24 {
+        let row = ""
+        for x in 0u64..32 {
+            let i = ((23-y)*32+x)*4
+            let pixel = (bytes[i].to_u32()<<24) | (bytes[i+1].to_u32()<<16) | (bytes[i+2].to_u32()<<8) | bytes[i+3].to_u32()
+            let index:u64 = 0
+            while index < pixels.len() && pixels[index] != pixel { index += 1 }
+            if index == pixels.len() { pixels.push(pixel) }
+            assert index < 10
+            row.push("${index}")
+        }
+        rows.push(move row)
+    }
+    let colors = ""
+    for pixel in pixels { colors.push("${pixel},") }
+    emit("test \"raylib rotated sprites, transparency and scissor\" {\n    let image = sprite_scene().replay()\n    let palette:Vec<u32> = [${colors}]\n")?
+    for i in 0..rows.len() {
+        let row = rows[i]
+        emit("    sprite_row(image,palette,${i},\"${row}\")\n")?
+    }
+    emit("}\n")?
+}

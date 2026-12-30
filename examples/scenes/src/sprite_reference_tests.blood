@@ -1,0 +1,31 @@
+namespace scenes
+
+// Generated with tools/reference --sprites. Each digit indexes the RGBA palette.
+test "raylib rotated sprites, transparency and scissor" {
+    let image = sprite_scene().replay()
+    let palette:Vec<u32> = [507271935,4278190335,343751878,65535,4294902015,16777215,]
+    sprite_row(image,palette,0,"00000000000000000000000000000000")
+    sprite_row(image,palette,1,"11222233330000000000000000000000")
+    sprite_row(image,palette,2,"11222233330000000000000000000000")
+    sprite_row(image,palette,3,"11222233331111111000000000000000")
+    sprite_row(image,palette,4,"11222233331111112220000000000000")
+    sprite_row(image,palette,5,"44555500001111112222200000000000")
+    sprite_row(image,palette,6,"44555500001111122222223000000000")
+    sprite_row(image,palette,7,"44555500004411122222223330000000")
+    sprite_row(image,palette,8,"44555500004444222222233330000000")
+    sprite_row(image,palette,9,"00000000004444552222233330000000")
+    sprite_row(image,palette,10,"00000000004445555522333330000000")
+    sprite_row(image,palette,11,"00000000004445555555333330000000")
+    sprite_row(image,palette,12,"00000000004455555550003330000000")
+    sprite_row(image,palette,13,"00000000000455555550000030000000")
+    sprite_row(image,palette,14,"00000000000005555500000000000000")
+    sprite_row(image,palette,15,"00000000000000055500000000000000")
+    sprite_row(image,palette,16,"00000000000000000000000055554444")
+    sprite_row(image,palette,17,"00000000000000000000000055554444")
+    sprite_row(image,palette,18,"00000000000000000000000055554444")
+    sprite_row(image,palette,19,"00000000000000000000000055554444")
+    sprite_row(image,palette,20,"00000000000000000000333322221111")
+    sprite_row(image,palette,21,"00000000000000000000333322221111")
+    sprite_row(image,palette,22,"00000000000000000000333322221111")
+    sprite_row(image,palette,23,"00000000000000000000333322221111")
+}

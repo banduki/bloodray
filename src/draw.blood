@@ -16,6 +16,14 @@ pub fn DrawTriangle(a: Vector2, b: Vector2, c: Vector2, color: Color) needs { Dr
     DrawTriangleGradient(a,b,c,color,color,color)
 }
 pub fn DrawTriangleGradient(a: Vector2,b: Vector2,c: Vector2,x: Color,y: Color,z: Color) needs { Drawing } {
+    if Drawing.shape() is .Some(s) {
+        let prior = bind_sprite(s.sample)
+        let uv = sprite_uv(s.texture,s.source)
+        let p = sprite_plane()
+        Drawing.geometry([sprite_vertex(a,uv[0],x),sprite_vertex(b,uv[1],y),sprite_vertex(c,uv[2],z)],p.matrix,p.width,p.height,p.raster)
+        Drawing.restore(prior)
+        return
+    }
     if Drawing.plane() is .Some(p) {
         Drawing.geometry([flat(a,x),flat(b,y),flat(c,z)],p.matrix,p.width,p.height,p.raster)
     } else { Drawing.triangle(a,b,c,x,y,z) }
@@ -62,9 +70,11 @@ pub fn DrawRectangleRec(r: Rectangle,c: Color) needs { Drawing } {
     DrawRectangle(r.x.to_i32(),r.y.to_i32(),r.width.to_i32(),r.height.to_i32(),c)
 }
 pub fn DrawRectanglePro(r: Rectangle,origin: Vector2,angle: f32,c: Color) needs { Drawing } {
+    if shape_quad(r,origin,angle,c,c,c,c) { return }
     DrawTriangleFan(corners(r,origin,angle),c)
 }
 pub fn DrawRectangleGradientEx(r: Rectangle,a: Color,b: Color,c: Color,d: Color) needs { Drawing } {
+    if shape_quad(r,Vector2Zero(),0.0,a,b,c,d) { return }
     let p = corners(r,Vector2Zero(),0.0)
     DrawTriangleGradient(p[0],p[1],p[2],a,b,c)
     DrawTriangleGradient(p[0],p[2],p[3],a,c,d)

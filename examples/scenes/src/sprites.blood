@@ -1,0 +1,27 @@
+namespace scenes
+
+priv fn sprite_row(image:bloodray.Image,palette:[u32],y:i32,codes:str) {
+    let row = std.bytes.of_str(codes)
+    assert row.len() == image.width().to_u64()
+    for x in 0..row.len() {
+        assert image.get_pixel(x.to_i32(),y) == bloodray.GetColor(palette[(row[x]-48).to_u64()])
+    }
+}
+pub fn sprite_scene() -> bloodray.Frame {
+    let r = bloodray.Recorder.new(32,24)
+    defer bloodray.Recorder.close(move r)
+    provide { bloodray.Record(r),bloodray.Matrices(32,24),bloodray.TextureLibrary } {
+        let data:[u8;24] = [255,0,0,255,0,255,0,85,0,0,255,255,255,255,0,255,0,255,255,255,255,0,255,0]
+        let t = bloodray.Texture2D { id:bloodray.rlLoadTexture(data,3,2,7,1),width:3,height:2,mipmaps:1,format:7 }
+        bloodray.ClearBackground(bloodray.Color { r:30,g:60,b:90 })
+        let source = bloodray.Rectangle { x:0.0,y:0.0,width:3.0,height:2.0 }
+        let zero = bloodray.Vector2Zero()
+        bloodray.DrawTexturePro(t,source,bloodray.Rectangle { x:-2.0,y:1.0,width:12.0,height:8.0 },zero,0.0,bloodray.WHITE)
+        bloodray.BeginScissorMode(10,3,15,17)
+        bloodray.DrawTexturePro(t,source,bloodray.Rectangle { x:17.0,y:10.0,width:18.0,height:12.0 },bloodray.Vector2 { x:9.0,y:6.0 },27.0,bloodray.WHITE)
+        bloodray.EndScissorMode()
+        bloodray.DrawTexturePro(t,bloodray.Rectangle { width:-3.0,height:-2.0,..source },bloodray.Rectangle { x:20.0,y:16.0,width:12.0,height:8.0 },zero,0.0,bloodray.WHITE)
+        bloodray.UnloadTexture(t)
+    }
+    r.take()
+}

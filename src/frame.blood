@@ -190,6 +190,11 @@ pub fn Frame.bind(mut f:Frame,material:Material) {
     f.revision += 1
 }
 pub layer Record(r: view Recorder): Drawing {
+    let shape_binding:std.sync.Shared<std.sync.Mutex<Option<ShapeSample>>> = shape_state()
+    fn shape() -> Option<ShapeSample> { shape_binding.with_mutex(|mut s:Option<ShapeSample>| { s.clone() }) }
+    fn set_shape(sample:Option<ShapeSample>) { shape_binding.with_mutex(|mut s:Option<ShapeSample>| { s = sample.clone() }) }
+    fn dimensions() -> (i32,i32) { r.pending.with_mutex(|mut f:Frame| { (f.width,f.height) }) }
+    fn restore(previous:Option<Material>) { r.pending.with_mutex(|mut f:Frame| { f.material = previous.clone(); f.revision += 1 }) }
     fn material() -> Option<Material> { r.pending.with_mutex(|mut f:Frame| { f.material.clone() }) }
     fn bind(material:Material) { r.pending.with_mutex(|mut f:Frame| { f.bind(material) }) }
     let planes:std.sync.Shared<std.sync.Mutex<Vec<DrawingPlane>>> = plane_stack()

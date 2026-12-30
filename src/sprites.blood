@@ -1,0 +1,237 @@
+namespace bloodray
+
+@derive(Copy,Eq)
+pub struct Texture2D {
+    id:u32 = 0
+    width:i32 = 0
+    height:i32 = 0
+    mipmaps:i32 = 0
+    format:i32 = 0
+}
+pub const TEXTURE_FILTER_POINT:i32 = 0
+pub const TEXTURE_FILTER_BILINEAR:i32 = 1
+pub const TEXTURE_FILTER_TRILINEAR:i32 = 2
+pub const TEXTURE_FILTER_ANISOTROPIC_4X:i32 = 3
+pub const TEXTURE_FILTER_ANISOTROPIC_8X:i32 = 4
+pub const TEXTURE_FILTER_ANISOTROPIC_16X:i32 = 5
+pub const TEXTURE_WRAP_REPEAT:i32 = 0
+pub const TEXTURE_WRAP_CLAMP:i32 = 1
+pub const TEXTURE_WRAP_MIRROR_REPEAT:i32 = 2
+pub const TEXTURE_WRAP_MIRROR_CLAMP:i32 = 3
+
+fn texture_handle(id:u32) -> Texture2D needs { Textures } {
+    let .Some(t) = Textures.info(id) else { return Texture2D {} }
+    Texture2D { id,width:t.width,height:t.height,mipmaps:t.levels,format:t.format }
+}
+pub fn IsTextureValid(t:Texture2D) -> bool needs { Textures } {
+    if t.id == 0 || t.width <= 0 || t.height <= 0 || t.mipmaps <= 0 { return false }
+    let .Some(info) = Textures.info(t.id) else { return false }
+    t.width == info.width && t.height == info.height && t.format == info.format
+}
+pub fn UnloadTexture(t:Texture2D) needs { Textures } { rlUnloadTexture(t.id) }
+fn image_bytes(img:Image,format:i32) -> Vec<u8> {
+    if !IsImageValid(img) || format <= 0 || format > 13 { return [] }
+    let stride = level_size(1,1,format)
+    let data = Vec.filled<u8>(img.data.len()*stride,0)
+    for i in 0..img.data.len() { pack_texel(mut data,i*stride,format,ColorNormalize(img.data[i])) }
+    data
+}
+pub fn LoadTextureFromImage(img:Image) -> Texture2D needs { Textures } {
+    if !IsImageValid(img) { return Texture2D {} }
+    texture_handle(rlLoadTexture(image_bytes(img,img.format),img.width(),img.height(),img.format,1))
+}
+pub fn LoadImageFromTexture(t:Texture2D) -> Image needs { Textures } {
+    let .Some(sample) = texture_snapshot(t.id) else { return empty_image() }
+    let img = sample.image.clone()
+    img.format = t.format
+    img
+}
+pub fn UpdateTexture(t:Texture2D,pixels:[u8]) needs { Textures } {
+    rlUpdateTexture(t.id,0,0,t.width,t.height,t.format,pixels)
+}
+pub fn UpdateTextureRec(t:Texture2D,r:Rectangle,pixels:[u8]) needs { Textures } {
+    rlUpdateTexture(t.id,r.x.to_i32(),r.y.to_i32(),r.width.to_i32(),r.height.to_i32(),t.format,pixels)
+}
+pub fn GenTextureMipmaps(mut t:Texture2D) needs { Textures } {
+    let count = t.mipmaps
+    rlGenTextureMipmaps(t.id,t.width,t.height,t.format,mut count)
+    t.mipmaps = count
+}
+priv fn texture_param(t:Texture2D,param:i32,value:i32) needs { Textures } {
+    if Textures.info(t.id) is .Some(info) { let _ok = Textures.parameter(t.id,info.cube,param,value) }
+}
+pub fn SetTextureFilter(t:Texture2D,filter:i32) needs { Textures } {
+    if filter < 0 || filter > 5 { return }
+    if filter >= 3 { texture_param(t,RL_TEXTURE_FILTER_ANISOTROPIC,1i32 << (filter-1)); return }
+    let mag = if filter == 0 { RL_TEXTURE_FILTER_NEAREST } else { RL_TEXTURE_FILTER_LINEAR }
+    let min = mag
+    if t.mipmaps > 1 {
+        min = if filter == 0 { RL_TEXTURE_FILTER_MIP_NEAREST }
+            else if filter == 1 { RL_TEXTURE_FILTER_LINEAR_MIP_NEAREST }
+            else { RL_TEXTURE_FILTER_MIP_LINEAR }
+    }
+    texture_param(t,RL_TEXTURE_MIN_FILTER,min)
+    texture_param(t,RL_TEXTURE_MAG_FILTER,mag)
+}
+pub fn SetTextureWrap(t:Texture2D,wrap:i32) needs { Textures } {
+    if wrap < 0 || wrap > 3 { return }
+    let modes = [RL_TEXTURE_WRAP_REPEAT,RL_TEXTURE_WRAP_CLAMP,RL_TEXTURE_WRAP_MIRROR_REPEAT,RL_TEXTURE_WRAP_MIRROR_CLAMP]
+    texture_param(t,RL_TEXTURE_WRAP_S,modes[wrap.to_u64()])
+    texture_param(t,RL_TEXTURE_WRAP_T,modes[wrap.to_u64()])
+}
+
+pub struct ShapeSample { texture:Texture2D,source:Rectangle,sample:TextureSample }
+fn shape_state() -> std.sync.Shared<std.sync.Mutex<Option<ShapeSample>>> {
+    std.sync.Shared.new_mutex<Option<ShapeSample>>(.None)
+}
+pub fn SetShapesTexture(t:Texture2D,source:Rectangle) needs { Drawing,Textures } {
+    if t.id == 0 || source.width == 0.0 || source.height == 0.0 { Drawing.set_shape(.None); return }
+    let .Some(sample) = texture_snapshot(t.id) else { Drawing.set_shape(.None); return }
+    Drawing.set_shape(.Some(ShapeSample { texture:t,source,sample:move sample }))
+}
+pub fn GetShapesTexture() -> Texture2D needs { Drawing } {
+    if Drawing.shape() is .Some(s) { return s.texture }
+    Texture2D { id:rlGetTextureIdDefault(),width:1,height:1,mipmaps:1,format:7 }
+}
+pub fn GetShapesTextureRectangle() -> Rectangle needs { Drawing } {
+    if Drawing.shape() is .Some(s) { return s.source }
+    rect(0,0,1,1)
+}
+fn sprite_plane() -> DrawingPlane needs { Drawing } {
+    if Drawing.plane() is .Some(p) { return p.clone() }
+    let (width,height) = Drawing.dimensions()
+    DrawingPlane { width,height,raster:RasterState {},matrix:MatrixOrtho(0.0,width.to_f64(),height.to_f64(),0.0,-1.0,1.0) }
+}
+priv fn sprite_uv(t:Texture2D,r:Rectangle) -> [Vector2;4] {
+    let u = r.x/t.width.to_f32()
+    let v = r.y/t.height.to_f32()
+    let right = u+r.width.abs()/t.width.to_f32()
+    let bottom = v+r.height.abs()/t.height.to_f32()
+    if r.width < 0.0 { let tmp = u; u = right; right = tmp }
+    if r.height < 0.0 { let tmp = v; v = bottom; bottom = tmp }
+    [Vector2 { x:u,y:v },Vector2 { x:u,y:bottom },Vector2 { x:right,y:bottom },Vector2 { x:right,y:v }]
+}
+fn sprite_vertex(p:Vector2,uv:Vector2,c:Color) -> ClipVertex {
+    ClipVertex { uv,..flat(p,c) }
+}
+fn sprite_quad(t:Texture2D,source:Rectangle,dest:Rectangle,origin:Vector2,rotation:f32,tint:Color) needs { Drawing } {
+    let pos = corners(Rectangle { width:dest.width.abs(),height:dest.height.abs(),..dest },origin,rotation)
+    let uv = sprite_uv(t,source)
+    let p = sprite_plane()
+    Drawing.geometry([sprite_vertex(pos[0],uv[0],tint),sprite_vertex(pos[1],uv[1],tint),
+        sprite_vertex(pos[2],uv[2],tint),sprite_vertex(pos[3],uv[3],tint)],p.matrix,p.width,p.height,p.raster)
+}
+priv fn bind_sprite(sample:TextureSample) -> Option<Material> needs { Drawing } {
+    let prior = Drawing.material()
+    let style = prior.clone() ?? Material {}
+    style.program.fragment.texture = .Some(sample.clone())
+    Drawing.bind(style)
+    prior
+}
+pub fn DrawTexturePro(t:Texture2D,source:Rectangle,dest:Rectangle,origin:Vector2,rotation:f32,tint:Color) needs { Drawing,Textures } {
+    if !IsTextureValid(t) || !rotation.is_finite() || source.width == 0.0 || source.height == 0.0 { return }
+    let .Some(sample) = texture_snapshot(t.id) else { return }
+    let prior = bind_sprite(sample)
+    sprite_quad(t,source,dest,origin,rotation,tint)
+    Drawing.restore(prior)
+}
+pub fn DrawTextureRec(t:Texture2D,source:Rectangle,p:Vector2,tint:Color) needs { Drawing,Textures } {
+    DrawTexturePro(t,source,Rectangle { x:p.x,y:p.y,width:source.width.abs(),height:source.height.abs() },Vector2Zero(),0.0,tint)
+}
+pub fn DrawTextureEx(t:Texture2D,p:Vector2,rotation:f32,scale:f32,tint:Color) needs { Drawing,Textures } {
+    let source = rect(0,0,t.width,t.height)
+    DrawTexturePro(t,source,Rectangle { x:p.x,y:p.y,width:source.width*scale,height:source.height*scale },Vector2Zero(),rotation,tint)
+}
+pub fn DrawTextureV(t:Texture2D,p:Vector2,tint:Color) needs { Drawing,Textures } { DrawTextureEx(t,p,0.0,1.0,tint) }
+pub fn DrawTexture(t:Texture2D,x:i32,y:i32,tint:Color) needs { Drawing,Textures } { DrawTextureV(t,point(x,y),tint) }
+
+fn shape_quad(r:Rectangle,origin:Vector2,angle:f32,a:Color,b:Color,c:Color,d:Color) -> bool needs { Drawing } {
+    let .Some(s) = Drawing.shape() else { return false }
+    let pos = corners(r,origin,angle)
+    let uv = sprite_uv(s.texture,s.source)
+    let p = sprite_plane()
+    let prior = bind_sprite(s.sample)
+    Drawing.geometry([sprite_vertex(pos[0],uv[0],a),sprite_vertex(pos[1],uv[1],b),
+        sprite_vertex(pos[2],uv[2],c),sprite_vertex(pos[3],uv[3],d)],p.matrix,p.width,p.height,p.raster)
+    Drawing.restore(prior)
+    true
+}
+
+pub const NPATCH_NINE_PATCH:i32 = 0
+pub const NPATCH_THREE_PATCH_VERTICAL:i32 = 1
+pub const NPATCH_THREE_PATCH_HORIZONTAL:i32 = 2
+@derive(Copy)
+pub struct NPatchInfo { source:Rectangle,left:i32,top:i32,right:i32,bottom:i32,layout:i32 = 0 }
+
+priv fn patch_cuts(size:f32,start:i32,end:i32) -> [f32;4] {
+    let a = start.to_f32()
+    let b = end.to_f32()
+    if size <= a+b && a+b > 0.0 {
+        let mid = size*a/(a+b)
+        return [0.0,mid,mid,size]
+    }
+    [0.0,a,size-b,size]
+}
+
+pub fn DrawTextureNPatch(t:Texture2D,n:NPatchInfo,dest:Rectangle,origin:Vector2,rotation:f32,tint:Color) needs { Drawing,Textures } {
+    if !IsTextureValid(t) || n.layout < 0 || n.layout > 2 || !rotation.is_finite() { return }
+    if n.left < 0 || n.right < 0 || n.top < 0 || n.bottom < 0 { return }
+    let .Some(sample) = texture_snapshot(t.id) else { return }
+    let r = n.source
+    let vertical = n.layout == NPATCH_THREE_PATCH_VERTICAL
+    let horizontal = n.layout == NPATCH_THREE_PATCH_HORIZONTAL
+    let w = if vertical { r.width.abs() } else { std.num.max(dest.width,0.0) }
+    let h = if horizontal { r.height.abs() } else { std.num.max(dest.height,0.0) }
+    let sx = patch_cuts(r.width.abs(),n.left,n.right)
+    let sy = patch_cuts(r.height.abs(),n.top,n.bottom)
+    let dx = patch_cuts(w,n.left,n.right)
+    let dy = patch_cuts(h,n.top,n.bottom)
+    let prior = bind_sprite(sample)
+    for y in 0u64..3 {
+        for x in 0u64..3 {
+            if dx[x+1] <= dx[x] || dy[y+1] <= dy[y] { continue }
+            let u = if r.width < 0.0 { r.width.abs()-sx[x+1] } else { sx[x] }
+            let v = if r.height < 0.0 { r.height.abs()-sy[y+1] } else { sy[y] }
+            let src = Rectangle { x:r.x+u,y:r.y+v,
+                width:if r.width < 0.0 { sx[x]-sx[x+1] } else { sx[x+1]-sx[x] },
+                height:if r.height < 0.0 { sy[y]-sy[y+1] } else { sy[y+1]-sy[y] } }
+            let dst = Rectangle { width:dx[x+1]-dx[x],height:dy[y+1]-dy[y],..dest }
+            sprite_quad(t,src,dst,origin.sub(Vector2 { x:dx[x],y:dy[y] }),rotation,tint)
+        }
+    }
+    Drawing.restore(prior)
+}
+
+pub const CUBEMAP_LAYOUT_AUTO_DETECT:i32 = 0
+pub const CUBEMAP_LAYOUT_LINE_VERTICAL:i32 = 1
+pub const CUBEMAP_LAYOUT_LINE_HORIZONTAL:i32 = 2
+pub const CUBEMAP_LAYOUT_CROSS_THREE_BY_FOUR:i32 = 3
+pub const CUBEMAP_LAYOUT_CROSS_FOUR_BY_THREE:i32 = 4
+
+pub fn LoadTextureCubemap(img:Image,layout:i32) -> Texture2D needs { Textures } {
+    if !IsImageValid(img) || img.format < 1 || img.format > 13 { return Texture2D {} }
+    let cols = [1i32,6,3,4]
+    let rows = [6i32,1,4,3]
+    for i in 0u64..4 {
+        if layout != 0 && layout != i.to_i32()+1 { continue }
+        let side = img.width()/cols[i]
+        if side <= 0 || img.width() != side*cols[i] || img.height() != side*rows[i] { continue }
+        // Cells in +X, -X, +Y, -Y, +Z, -Z order.
+        let cells = if i == 2 { [5i32,3,1,7,4,10] }
+            else if i == 3 { [6i32,4,1,9,5,7] } else { [0i32,1,2,3,4,5] }
+        let stride = level_size(1,1,img.format)
+        let bytes = Vec.filled<u8>(side.to_u64()*side.to_u64()*6*stride,0)
+        let offset:u64 = 0
+        for cell in cells {
+            for y in 0i32..side {
+                for x in 0i32..side {
+                    let color = img.get_pixel(cell%cols[i]*side+x,cell/cols[i]*side+y)
+                    pack_texel(mut bytes,offset,img.format,ColorNormalize(color))
+                    offset += stride
+                }
+            }
+        }
+        return texture_handle(rlLoadTextureCubemap(bytes,side,img.format,1))
+    }
+    Texture2D {}
+}

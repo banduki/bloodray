@@ -57,3 +57,9 @@ Median static wall time relative to direct Metal changed by +4.42%, −1.49% and
 - Compatibility target switches synchronize through host memory. Geometry uses the first RGBA8 color output. Multiple color clears and blits work. Stencil and depth-only targets remain unsupported. See [framebuffer details](metal.md#framebuffer-targets).
 - Batch handles track capacity and logical buffer rotation over a shared recorder. Metal manages in-flight resources separately. Host procedure lookup requires an explicit resolver and a list of names. No GL context is created by bloodray.
 - Exact coverage for arbitrary clipped lines, subpixel edges and all driver-dependent cases remains unqualified. See [reproduction commands](../CONTRIBUTING.md#phase-6-exit-checks).
+
+## Phase 7 sprite comparison
+
+The input in `tools/reference/src/sprites.blood` is an original 3×2 swatch of six RGBA colors. It uses no external artwork. The isolated raylib capture draws three sprites into a 32×24 render texture with clipping, a 27° rotation around a nonzero origin, alpha blending and negative source extents. The generated test compares every channel of all 768 pixels. Metal verification compares the same recorded scene with software replay after the source texture has been unloaded.
+
+Use the same recorder for `Record` and `Targets`. Pair each successful `BeginTextureMode` with `EndTextureMode` before unloading the target. Screen images use top-down rows. Render texture storage uses bottom-up rows, so use a negative source height to display the texture upright. The nested target test checks this convention across two sizes. Shape textures capture their pixels and sampler when bound. Rebind after editing a texture.

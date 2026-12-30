@@ -26,6 +26,10 @@ fn push_plane() needs { RenderState,Drawing } {
         width:rlGetFramebufferWidth(),height:rlGetFramebufferHeight() })
 }
 pub service Drawing {
+    fn dimensions() -> (i32,i32)
+    fn shape() -> Option<ShapeSample>
+    fn set_shape(sample:Option<ShapeSample>)
+    fn restore(previous:Option<Material>)
     fn material() -> Option<Material>
     fn bind(material:Material)
     fn enter(plane:DrawingPlane)
@@ -46,6 +50,11 @@ priv fn material_state() -> std.sync.Shared<std.sync.Mutex<Option<Material>>> {
 }
 pub layer Target(ctx: view Context): Drawing {
     let binding:std.sync.Shared<std.sync.Mutex<Option<Material>>> = material_state()
+    let shape_binding:std.sync.Shared<std.sync.Mutex<Option<ShapeSample>>> = shape_state()
+    fn shape() -> Option<ShapeSample> { shape_binding.with_mutex(|mut s:Option<ShapeSample>| { s.clone() }) }
+    fn set_shape(sample:Option<ShapeSample>) { shape_binding.with_mutex(|mut s:Option<ShapeSample>| { s = sample.clone() }) }
+    fn dimensions() -> (i32,i32) { ctx.surface.with_mutex(|mut img:Image| { (img.width(),img.height()) }) }
+    fn restore(previous:Option<Material>) { binding.with_mutex(|mut value:Option<Material>| { value = previous.clone() }) }
     fn material() -> Option<Material> { binding.with_mutex(|mut value:Option<Material>| { value.clone() }) }
     fn bind(material:Material) { binding.with_mutex(|mut value:Option<Material>| { value = .Some(material.clone()) }) }
     let planes:std.sync.Shared<std.sync.Mutex<Vec<DrawingPlane>>> = plane_stack()
@@ -104,6 +113,7 @@ pub fn DrawLine(x: i32, y: i32, x2: i32, y2: i32, c: Color) needs { Drawing } {
 }
 pub fn DrawRectangle(x: i32, y: i32, w: i32, h: i32, c: Color) needs { Drawing } {
     if w <= 0 || h <= 0 { return }
+    if shape_quad(rect(x,y,w,h),Vector2Zero(),0.0,c,c,c,c) { return }
     if Drawing.plane() is .Some(p) {
         let a = point(x,y)
         let b = a.add(point(w,h))
@@ -112,7 +122,7 @@ pub fn DrawRectangle(x: i32, y: i32, w: i32, h: i32, c: Color) needs { Drawing }
     } else { Drawing.rectangle(x,y,w,h,c) }
 }
 pub fn DrawCircle(x: i32, y: i32, radius: f32, c: Color) needs { Drawing } {
-    if Drawing.plane() is .Some(_) { DrawCircleSector(point(x,y),radius,0.0,360.0,72,c) }
+    if Drawing.plane() is .Some(_) || Drawing.shape() is .Some(_) { DrawCircleSector(point(x,y),radius,0.0,360.0,72,c) }
     else { Drawing.circle(x,y,radius,c) }
 }
 

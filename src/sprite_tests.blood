@@ -1,0 +1,96 @@
+namespace bloodray
+
+test "shape texture scope and sprite updates" {
+    let ctx = Context.new(GenImageColor(8,8,BLACK))
+    defer Context.close(move ctx)
+    provide { Target(ctx),TextureLibrary } {
+        let t = LoadTextureFromImage(GenImageColor(2,2,RED))
+        assert IsTextureValid(t)
+        UpdateTextureRec(t,rect(1,0,1,1),[0,121,241,255])
+        assert LoadImageFromTexture(t).get_pixel(1,0) == BLUE
+        SetShapesTexture(t,rect(1,0,1,1))
+        assert GetShapesTexture() == t && GetShapesTextureRectangle().x == 1.0
+        DrawRectangle(0,0,4,4,WHITE)
+        SetShapesTexture(Texture2D {},rect(0,0,0,0))
+        DrawRectangle(4,0,4,4,WHITE)
+        DrawTexture(t,0,4,WHITE)
+        UpdateTexture(t,[255,255,255,255,255,255,255,255,255,255,255,255,255,255,255,255])
+        GenTextureMipmaps(mut t)
+        assert t.mipmaps == 2
+        SetTextureFilter(t,TEXTURE_FILTER_TRILINEAR)
+        SetTextureWrap(t,TEXTURE_WRAP_CLAMP)
+        let .Some(info) = Textures.info(t.id) else { assert false; return }
+        assert info.sampler.min_filter == RL_TEXTURE_FILTER_MIP_LINEAR
+        assert info.sampler.wrap_t == RL_TEXTURE_WRAP_CLAMP
+        UnloadTexture(t)
+        assert !IsTextureValid(t)
+    }
+    let img = ctx.snapshot()
+    assert img.get_pixel(2,2) == BLUE && img.get_pixel(6,2) == WHITE
+    assert img.get_pixel(0,4) == RED && img.get_pixel(1,4) == BLUE
+}
+test "nine patch preserves corners and contracts borders" {
+    let r = Recorder.new(10,10)
+    defer Recorder.close(move r)
+    provide { Record(r),TextureLibrary } {
+        let img = GenImageColor(3,3,BLUE)
+        img.set_pixel(0,0,RED)
+        img.set_pixel(1,1,GREEN)
+        img.set_pixel(2,2,GOLD)
+        let t = LoadTextureFromImage(img)
+        let panel = NPatchInfo { source:rect(0,0,3,3),left:1,top:1,right:1,bottom:1 }
+        DrawTextureNPatch(t,panel,rect(0,0,8,8),Vector2Zero(),0.0,WHITE)
+        DrawTextureNPatch(t,panel,rect(8,8,2,2),Vector2Zero(),0.0,WHITE)
+        UnloadTexture(t)
+    }
+    let out = r.take().replay()
+    assert out.get_pixel(0,0) == RED && out.get_pixel(7,7) == GOLD
+    assert out.get_pixel(1,1) == GREEN && out.get_pixel(6,6) == GREEN
+    assert out.get_pixel(8,8) == RED && out.get_pixel(9,9) == GOLD
+}
+test "cubemap horizontal cross extraction" {
+    provide { TextureLibrary } {
+        let img = GenImageColor(4,3,BLACK)
+        for i in 0i32..12 { img.set_pixel(i%4,i/4,Color { r:i.to_u8(),g:0,b:0 }) }
+        assert LoadTextureCubemap(img,CUBEMAP_LAYOUT_LINE_VERTICAL).id == 0
+        let cube = LoadTextureCubemap(img,CUBEMAP_LAYOUT_AUTO_DETECT)
+        assert IsTextureValid(cube) && cube.width == 1
+        let expected = [6u8,4,1,9,5,7]
+        for i in 0i32..6 {
+            let .Some(data) = Textures.read(cube.id,0,i) else { assert false; return }
+            assert data[0] == expected[i.to_u64()]
+        }
+        UnloadTexture(cube)
+    }
+}
+
+test "render textures flush nested targets, restore dimensions and retain GL orientation" {
+    let r = Recorder.new(8,8)
+    defer Recorder.close(move r)
+    provide { Targets(r,8,8),SoftwarePass,TextureLibrary,Matrices(8,8),Record(r) } {
+        let outer = LoadRenderTexture(5,4)
+        let inner = LoadRenderTextureEx(2,3,7)
+        assert IsRenderTextureValid(outer) && IsRenderTextureValid(inner)
+        assert !IsRenderTextureValid(LoadRenderTextureEx(2,2,14))
+        ClearBackground(WHITE)
+        BeginTextureMode(outer)
+        ClearBackground(BLUE)
+        BeginTextureMode(inner)
+        ClearBackground(GREEN)
+        DrawRectangle(0,0,2,1,RED)
+        EndTextureMode()
+        assert rlGetFramebufferWidth() == 5 && rlGetActiveFramebuffer() == outer.id
+        assert LoadImageFromTexture(inner.texture).get_pixel(1,2) == RED
+        DrawTextureRec(inner.texture,rect(0,0,2,-3),point(1,1),WHITE)
+        EndTextureMode()
+        assert rlGetFramebufferHeight() == 8 && rlGetActiveFramebuffer() == 0
+        DrawTextureRec(outer.texture,rect(0,0,5,-4),point(1,1),WHITE)
+        let img = LoadImageFromScreen()
+        assert img.get_pixel(0,0) == WHITE && img.get_pixel(1,1) == BLUE
+        assert img.get_pixel(2,2) == RED && img.get_pixel(2,3) == GREEN
+        UnloadRenderTexture(inner)
+        UnloadRenderTexture(outer)
+        assert !IsRenderTextureValid(inner) && !IsTextureValid(outer.texture)
+        assert Textures.info(outer.depth.id) is .None
+    }
+}

@@ -28,7 +28,9 @@ pub fn over(src: Color, dst: Color) -> Color {
     }
 }
 
+fn empty_image() -> Image { Image { w:0,h:0,format:0,data:[] } }
 pub struct Image {
+    format:i32 = 7
     priv w: i32
     priv h: i32
     priv data: Vec<Color>

@@ -51,6 +51,7 @@ pub fn Framebuffer.extent(f:Framebuffer) -> Option<PixelRegion> needs { Textures
     .Some(size)
 }
 struct SurfaceTable {
+    scopes:Vec<TargetScope> = []
     batches:BatchRegistry = BatchRegistry {}
     next:u32 = 1
     entries:Vec<Framebuffer> = []
@@ -76,6 +77,9 @@ pub layer SoftwarePass: TargetBackend {
     }
 }
 pub service Framebuffers {
+    fn push_target(scope:TargetScope)
+    fn pop_target() -> Option<TargetScope>
+    fn resize_frame(w:i32,h:i32)
     fn ready() -> bool
     fn reset(w:i32,h:i32,ready:bool)
     fn loader(value:[Procedure])
@@ -191,6 +195,11 @@ pub layer Targets(recorder:view Recorder,width:i32,height:i32): Framebuffers {
     fn active(read:bool) -> u32 { table.with_mutex(|mut t:SurfaceTable| { if read { t.read } else { t.draw } }) }
     fn screen() -> Image { table.with_mutex(|mut t:SurfaceTable| { t.screen.clone() }) }
     fn present(img:Image) { table.with_mutex(|mut t:SurfaceTable| { t.screen = img.clone() }) }
+    fn push_target(scope:TargetScope) { table.with_mutex(|mut t:SurfaceTable| { t.scopes.push(scope) }) }
+    fn pop_target() -> Option<TargetScope> { table.with_mutex(|mut t:SurfaceTable| { try t.scopes.pop() }) }
+    fn resize_frame(w:i32,h:i32) {
+        recorder.pending.with_mutex(|mut f:Frame| { f.width = w; f.height = h })
+    }
     fn take() -> Frame { recorder.take() }
     fn clear_color(c:Color) { table.with_mutex(|mut t:SurfaceTable| { t.color = c }) }
     fn color() -> Color { table.with_mutex(|mut t:SurfaceTable| { t.color }) }

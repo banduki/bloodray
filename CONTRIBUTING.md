@@ -145,6 +145,7 @@ root="$PWD"
 (cd tools/reference && blood run -- --polygon) | diff -q examples/scenes/src/polygon_reference_tests.blood -
 (cd tools/reference && blood run -- --bindings) | diff -q src/binding_reference_tests.blood -
 (cd tools/reference && blood run -- --materials) | diff -q examples/scenes/src/material_reference_tests.blood -
+(cd tools/reference && blood run -- --sprites) | diff -q examples/scenes/src/sprite_reference_tests.blood -
 blood check
 BLOOD_NO_VERDICT_CACHE=1 blood test
 BLOOD_NO_VERDICT_CACHE=1 blood test --release
