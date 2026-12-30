@@ -1,0 +1,81 @@
+namespace reference
+
+extern service VertexRef {
+    fn indexed(start:i32,count:i32,offset:u64) = "rlDrawVertexArrayElements"
+    fn repeat(start:i32,count:i32,n:i32) = "rlDrawVertexArrayInstanced"
+    fn update(id:u32,@ptr data:[u8],size:i32,offset:i32) = "rlUpdateVertexBuffer"
+    fn indices(id:u32,@ptr data:[u8],size:i32,offset:i32) = "rlUpdateVertexBufferElements"
+    fn disable(slot:u32) = "rlDisableVertexAttribute"
+    fn constant(slot:i32,@ptr data:[f32],kind:i32,n:i32) = "rlSetVertexAttributeDefault"
+    fn legacy(kind:i32,@ptr bytes:[u8]) = "rlEnableStatePointer"
+    fn unlegacy(kind:i32) = "rlDisableStatePointer"
+}
+priv fn vertex_capture() needs { VertexRef,RlProfile,NativeBench,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(32,16,c"vertex array state")
+    assert NativeBench.ready()
+    defer NativeBench.close()
+    let target = NativeBench.target(32,16)
+    defer NativeBench.release(target)
+    NativeBench.bind(target.id)
+    defer NativeBench.unbind()
+    NativeBench.clear_color(0,0,0,255)
+    NativeBench.clear()
+    NativeBench.no_cull()
+    let program = NativeBench.shader(c"#version 330 core\nlayout(location=0) in vec3 position; layout(location=3) in vec4 color; out vec4 tint; void main(){gl_Position=vec4(position,1.0);tint=color;}",c"#version 330 core\nin vec4 tint; out vec4 result; void main(){result=tint;}")
+    assert program != 0
+    defer NativeBench.drop_program(program)
+    NativeBench.use(program)
+    let vao = NativeBench.vao()
+    defer NativeBench.drop_array(vao)
+    assert NativeBench.enable(vao)
+    // Interleaved float2 positions, padding and normalized RGBA8.
+    let data:[u8;48] = [
+        0,0,128,191,0,0,128,191,1,2,3,4,255,0,0,255,
+        0,0,64,64,0,0,128,191,1,2,3,4,255,0,0,255,
+        0,0,128,191,0,0,64,64,1,2,3,4,255,0,0,255]
+    let v = NativeBench.buffer(data,48,true)
+    defer NativeBench.drop_buffer(v)
+    NativeBench.attrib(0,2,0x1406,false,16,0)
+    NativeBench.activate(0)
+    NativeBench.attrib(3,4,0x1401,true,16,12)
+    NativeBench.activate(3)
+    let ix = NativeBench.elements([0,0,0,0,1,0,0,0],8,true)
+    defer NativeBench.drop_buffer(ix)
+    NativeBench.viewport(0,0,8,16)
+    VertexRef.legacy(0x8074,data)
+    NativeBench.draw(0,3)
+    VertexRef.unlegacy(0x8074)
+    assert RlProfile.error() == 0
+    NativeBench.viewport(8,0,8,16)
+    VertexRef.indices(ix,[2,0],2,6)
+    VertexRef.disable(3)
+    VertexRef.constant(3,[0.0,1.0,0.0,1.0],3,4)
+    VertexRef.indexed(1,3,0)
+    NativeBench.viewport(16,0,8,16)
+    VertexRef.update(v,[0,0,255,255],4,28)
+    NativeBench.activate(3)
+    NativeBench.divisor(3,1)
+    VertexRef.repeat(0,3,2)
+    NativeBench.viewport(24,0,8,16)
+    VertexRef.update(v,[255,0,255,255],4,44)
+    NativeBench.many(1,3,0,3)
+    assert RlProfile.error() == 0
+    let bytes = Vec.filled<u8>(2048,0)
+    NativeBench.read(0,0,32,16,0x1908,0x1401,mut bytes)
+    emit("namespace scenes\n\n// Generated from raylib 6.2 with --vertex-state.\n")?
+    emit("test \"rlgl vertex array state scene\" {\n    let image = vertex_scene().replay()\n")?
+    for x in 0u64..16 {
+        let i = 8*x
+        let r = bytes[i]
+        let g = bytes[i+1]
+        let b = bytes[i+2]
+        let a = bytes[i+3]
+        for y in 0u64..16 {
+            for k in 0u64..8 { assert bytes[y*128+i+k] == bytes[i+k%4] }
+        }
+        emit("    check_strip(image,${x},bloodray.Color { r:${r},g:${g},b:${b},a:${a} })\n")?
+    }
+    emit("}\n")?
+}

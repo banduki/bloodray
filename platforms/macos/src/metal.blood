@@ -77,6 +77,7 @@ extern service Metal {
     @objc("newBufferWithLength:options:") fn allocate(gpu:Obj,bytes:u64,options:u64) -> Option<Obj>
     @objc("setVertexBuffer:offset:atIndex:") fn vertices(enc:Obj,buf:Obj,offset:u64,slot:u64)
     @objc("setVertexBytes:length:atIndex:") fn matrix(enc:Obj,@ptr data:[f32],bytes:u64,slot:u64)
+    @objc("drawPrimitives:vertexStart:vertexCount:instanceCount:") fn repeat_draw(enc:Obj,mode:u64,start:u64,count:u64,instances:u64)
     @objc("drawPrimitives:vertexStart:vertexCount:") fn draw(enc:Obj,mode:u64,start:u64,count:u64)
     @objc("drawIndexedPrimitives:indexCount:indexType:indexBuffer:indexBufferOffset:instanceCount:") fn instances(enc:Obj,mode:u64,count:u64,kind:u64,buf:Obj,offset:u64,n:u64)
     @objc("newComputePipelineStateWithFunction:error:") fn compute(gpu:Obj,fnc:Obj,error:u64) -> Option<Obj>
@@ -124,7 +125,7 @@ priv fn source(p:bloodray.Program,side:u64) -> str {
     scalar_code(mut code,s.ops,"h")
     code.push("out[i]=float4(xz,h,1); }\n")
     code.push("vertex Out vs(uint i [[vertex_id]],uint j [[instance_id]],device const V *in [[buffer(0)]],constant float4x4 &m [[buffer(1)]],device const float4 *inst [[buffer(2)]]) { float4 a=in[i].pos; float4 c=float4(in[i].color)/255.0f;")
-    code.push("if(inst[j].w!=0){ float4 t=inst[j]; a.xz+=t.xy; a.y*=t.z; a.w=1; c.rgb=floor(c.rgb*floor(mix(float3(76,191,213),float3(255,175,121),saturate(t.z/4.6f))))/255.0f; }")
+    code.push("if(inst[j].w<0){c=float4(inst[j].xyz,-inst[j].w-1.0f);} else if(inst[j].w>0){ float4 t=inst[j]; a.xz+=t.xy; a.y*=t.z; a.w=1; c.rgb=floor(c.rgb*floor(mix(float3(76,191,213),float3(255,175,121),saturate(t.z/4.6f))))/255.0f; }")
     code.push("a.y=a.y*float(${v.scale})+float(${v.lift});\n")
     scalar_code(mut code,v.ops,"a.y")
     code.push("float4 q=m*a; q.z=(q.z+q.w)*0.5f; return Out{q,c}; }\n")
@@ -326,7 +327,8 @@ priv fn encode_pass(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf
             let depth_state = if !current.depth_test { g.flat } else if current.depth_write { g.depth } else { g.read_depth }
             Metal.depth(enc,depth_state)
             Metal.matrix(enc,bloodray.MatrixToFloatV(b.matrix),64,1)
-            Metal.draw(enc,if b.lines { 1 } else { 3 },b.first,b.count)
+            if b.colors.is_empty() { Metal.draw(enc,if b.lines { 1 } else { 3 },b.first,b.count) }
+            else { draw_instances(enc,b) }
         }
     }
     if frame.instances is .Some(matrix) {
@@ -404,4 +406,25 @@ priv fn blend_pipeline(g:Gpu,state:bloodray.RasterState) -> Option<Obj> needs { 
     if Metal.cache_size(g.variants) >= 128 { Metal.reset_cache(g.variants) }
     Metal.insert(g.variants,result,key)
     .Some(result)
+}
+
+// Inline at most 4 KiB per draw. The fourth component tags a color
+// (negative), ordinary geometry (zero), or a mesh transform (positive).
+priv fn draw_instances(enc:Obj,b:bloodray.Batch) needs { Metal } {
+    let values:[f32;1024] = [0.0;1024]
+    let start:u64 = 0
+    while start < b.colors.len() {
+        let n = std.num.min(256u64,b.colors.len()-start)
+        for i in 0..n {
+            let c = bloodray.ColorNormalize(b.colors[start+i])
+            values[i*4] = c.x
+            values[i*4+1] = c.y
+            values[i*4+2] = c.z
+            values[i*4+3] = -1.0-c.w
+        }
+        Metal.matrix(enc,values,n*16,2)
+        Metal.repeat_draw(enc,3,b.first,b.count,n)
+        start += n
+    }
+    Metal.matrix(enc,[0.0,0.0,0.0,0.0],16,2)
 }

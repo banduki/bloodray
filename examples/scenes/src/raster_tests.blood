@@ -22,3 +22,8 @@ priv fn check_strip(image:bloodray.Image,index:i32,c:bloodray.Color) {
         assert image.get_pixel(index*2+1,y) == c
     }
 }
+test "vertex scene preserves captured arrays after unload and shares instance vertices" {
+    let f = vertex_scene()
+    assert f.valid() && f.batches.len() == 4 && f.vertices.len() == 12
+    assert f.batches[2].colors.len() == 2 && f.batches[3].colors.len() == 3
+}

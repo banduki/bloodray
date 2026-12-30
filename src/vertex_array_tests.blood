@@ -1,0 +1,63 @@
+namespace bloodray
+
+test "VAO selection restores captured buffers and element offsets" {
+    provide { VertexLibrary } {
+        let a = rlLoadVertexArray()
+        let b = rlLoadVertexArray()
+        assert rlEnableVertexArray(a)
+        let v = rlLoadVertexBuffer([0,0,0,255,255,0],6,false)
+        rlSetVertexAttribute(0,2,RL_UNSIGNED_BYTE,true,0,0)
+        rlEnableVertexAttribute(0)
+        let e = rlLoadVertexBufferElement([0,0,2,0,1,0,0,0],8,false)
+        rlDisableVertexBuffer()
+        assert rlEnableVertexArray(b)
+        assert VertexInput.assemble(1,3,1,true,[]).vertices.is_empty()
+        rlDisableVertexArray()
+        assert rlEnableVertexArray(a)
+        let draw = VertexInput.assemble(1,3,1,true,[])
+        assert draw.vertices.len() == 3
+        assert draw.vertices[0].position.x == 1.0 && draw.vertices[1].position.y == 1.0
+        rlDisableVertexBufferElement()
+        assert VertexInput.assemble(1,3,1,true,[]).vertices.is_empty()
+        rlEnableVertexBufferElement(e)
+        assert VertexInput.assemble(1,3,1,true,[]).vertices.len() == 3
+        assert VertexInput.assemble(0,3,1,true,[0,1,99]).vertices.is_empty()
+        assert VertexInput.assemble(0,3,1,true,[0,1,2]).vertices.len() == 3
+        rlUnloadVertexBuffer(v)
+        let fresh = rlLoadVertexBuffer([],6,true)
+        assert v != fresh && VertexInput.assemble(0,3,1,false,[]).vertices.is_empty()
+        rlUnloadVertexArray(a)
+        assert !rlEnableVertexArray(a)
+    }
+}
+test "attribute divisors and signed normalized components respect bounds" {
+    provide { VertexLibrary } {
+        let id = rlLoadVertexBuffer([128,127,0,64],4,false)
+        rlEnableVertexBuffer(id)
+        rlSetVertexAttribute(3,2,0x1400,true,0,0)
+        rlSetVertexAttributeDivisor(3,2)
+        rlEnableVertexAttribute(3)
+        assert VertexInput.attribute(3,600,1) is .Some(v) && v.x == -1.0 && v.y == 1.0
+        assert VertexInput.attribute(3,600,2) is .Some(w) && w.x == 0.0
+        assert VertexInput.attribute(3,600,4) is .None
+        assert VertexInput.attribute(16,0,0) is .None
+        rlUpdateVertexBuffer(id,[127,127],3)
+        assert VertexInput.attribute(3,600,2) is .Some(c) && c.y < 1.0
+        rlSetVertexAttribute(3,4,RL_FLOAT,false,0,2147483647)
+        assert VertexInput.attribute(3,0,0) is .None
+    }
+}
+test "client array data is copied and scoped to enhanced input" {
+    provide { VertexLibrary,Profile(true) } {
+        let data:[u8;4] = [255,0,0,255]
+        rlEnableStatePointer(0x8076,data)
+        data[0] = 0
+        provide { Profile(false) } {
+            rlDisableStatePointer(0x8076)
+            rlEnableStatePointer(0x8076,data)
+        }
+        assert VertexInput.attribute(3,0,0) is .Some(c) && c.x == 1.0
+        rlDisableStatePointer(0x8076)
+        assert VertexInput.attribute(3,0,0) is .Some(d) && d.x == 0.0
+    }
+}

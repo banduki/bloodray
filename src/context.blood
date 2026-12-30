@@ -29,6 +29,7 @@ pub service Drawing {
     fn enter(plane:DrawingPlane)
     fn leave()
     fn plane() -> Option<DrawingPlane>
+    fn array(draw:VertexDraw,matrix:Matrix,width:i32,height:i32,raster:RasterState)
     fn geometry(vertices: [ClipVertex], matrix: Matrix, width: i32, height: i32,raster:RasterState)
     fn triangle(a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color)
     fn clear(c: Color)
@@ -46,6 +47,11 @@ pub layer Target(ctx: view Context): Drawing {
         planes.with_mutex(|mut stack:Vec<DrawingPlane>| {
             if stack.is_empty() { .None } else { .Some(stack[stack.len()-1].clone()) }
         })
+    }
+    fn array(draw:VertexDraw,matrix:Matrix,width:i32,height:i32,raster:RasterState) {
+        let f = Frame.new(width,height)
+        f.array(draw,matrix,raster)
+        ctx.draw(|mut img:Image| { render_batches(f,Program {},mut img,1.0,1.0) })
     }
     fn geometry(vertices: [ClipVertex], matrix: Matrix, width: i32, height: i32,raster:RasterState) {
         let clip = Vec.new<ClipVertex>()

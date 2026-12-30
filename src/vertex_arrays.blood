@@ -1,0 +1,333 @@
+namespace bloodray
+
+pub const RL_FLOAT:i32 = 0x1406
+pub const RL_UNSIGNED_BYTE:i32 = 0x1401
+pub const RL_SHADER_ATTRIB_FLOAT:i32 = 0
+pub const RL_SHADER_ATTRIB_VEC2:i32 = 1
+pub const RL_SHADER_ATTRIB_VEC3:i32 = 2
+pub const RL_SHADER_ATTRIB_VEC4:i32 = 3
+
+@derive(Copy)
+pub struct VertexLayout {
+    buffer:u32 = 0
+    components:i32 = 4
+    kind:i32 = RL_FLOAT
+    normalized:bool = false
+    stride:i32 = 0
+    offset:i32 = 0
+    enabled:bool = false
+    divisor:i32 = 0
+}
+struct VertexArray {
+    id:u32
+    elements:u32 = 0
+    client:[u32;4] = [0;4]
+    slots:[VertexLayout;16] = [VertexLayout {};16]
+}
+pub struct VertexPool {
+    priv buffers:BlockPool = BlockPool {}
+    priv arrays:Vec<VertexArray> = []
+    priv serial:u32 = 1
+    priv current:u64 = 0
+    priv buffer:u32 = 0
+    priv defaults:[Vector4;16] = [Vector4 { x:0.0,y:0.0,z:0.0,w:1.0 };16]
+}
+pub fn VertexPool.new() -> VertexPool { VertexPool { arrays:[VertexArray { id:0 }] } }
+pub fn VertexPool.create_array(mut p:VertexPool) -> u32 {
+    if p.serial == std.u32.MAX { return 0 }
+    let id = p.serial
+    p.serial += 1
+    for i in 1..p.arrays.len() {
+        if p.arrays[i].id == 0 { p.arrays[i] = VertexArray { id }; return id }
+    }
+    p.arrays.push(VertexArray { id })
+    id
+}
+pub fn VertexPool.select(mut p:VertexPool,id:u32) -> bool {
+    for i in 0..p.arrays.len() {
+        if p.arrays[i].id == id { p.current = i; return true }
+    }
+    false
+}
+pub fn VertexPool.drop_array(mut p:VertexPool,id:u32) {
+    if id == 0 { return }
+    for i in 1..p.arrays.len() {
+        if p.arrays[i].id == id {
+            for id in p.arrays[i].client { p.buffers.release(id) }
+            p.arrays[i] = VertexArray { id:0 }
+            if p.current == i { p.current = 0 }
+            return
+        }
+    }
+}
+pub fn VertexPool.bind(mut p:VertexPool,id:u32,elements:bool) -> bool {
+    if id != 0 && p.buffers.index(id) is .None { return false }
+    if elements { p.arrays[p.current].elements = id } else { p.buffer = id }
+    true
+}
+pub fn VertexPool.create_buffer(mut p:VertexPool,data:[u8],size:i32,elements:bool) -> u32 {
+    if size <= 0 { return 0 }
+    let id = p.buffers.allocate(size.to_u32(),data)
+    if id != 0 { let _bound = p.bind(id,elements) }
+    id
+}
+pub fn VertexPool.update(mut p:VertexPool,id:u32,data:[u8],offset:i32,elements:bool) -> bool {
+    if offset < 0 || !p.bind(id,elements) { return false }
+    p.buffers.update(id,offset.to_u32(),data)
+}
+pub fn VertexPool.drop_buffer(mut p:VertexPool,id:u32) {
+    p.buffers.release(id)
+    if p.buffer == id { p.buffer = 0 }
+    for i in 0..p.arrays.len() {
+        if p.arrays[i].elements == id { p.arrays[i].elements = 0 }
+        for j in 0..16 {
+            if p.arrays[i].slots[j].buffer == id { p.arrays[i].slots[j].buffer = 0 }
+        }
+    }
+}
+priv fn scalar_width(kind:i32) -> u64 {
+    if kind == 0x1400 || kind == 0x1401 { return 1 }
+    if kind == 0x1402 || kind == 0x1403 || kind == 0x140b { return 2 }
+    if kind >= 0x1404 && kind <= 0x1406 { return 4 }
+    0
+}
+pub fn VertexPool.layout(mut p:VertexPool,index:u32,layout:VertexLayout) -> bool {
+    if index >= 16 || layout.components < 1 || layout.components > 4 || layout.stride < 0 ||
+        layout.offset < 0 || scalar_width(layout.kind) == 0 || p.buffer == 0 { return false }
+    let j = index.to_u64()
+    let old = p.arrays[p.current].slots[j]
+    p.arrays[p.current].slots[j] = VertexLayout { buffer:p.buffer,enabled:old.enabled,divisor:old.divisor,..layout }
+    true
+}
+pub fn VertexPool.enable(mut p:VertexPool,index:u32,enabled:bool) {
+    if index < 16 { p.arrays[p.current].slots[index.to_u64()].enabled = enabled }
+}
+pub fn VertexPool.divisor(mut p:VertexPool,index:u32,value:i32) {
+    if index < 16 && value >= 0 { p.arrays[p.current].slots[index.to_u64()].divisor = value }
+}
+pub fn VertexPool.constant(mut p:VertexPool,index:u32,value:Vector4) {
+    if index < 16 { p.defaults[index.to_u64()] = value }
+}
+priv fn decode_scalar(word:u32,kind:i32,normalized:bool) -> f32 {
+    if kind == RL_FLOAT { return f32.from_bits(word) }
+    if kind == 0x140b { return expand_half(word) }
+    let range = 1i64 << (scalar_width(kind).to_i64()*8)
+    let signed = kind%2 == 0
+    let value = word.to_i64()
+    if signed && value >= range/2 { value -= range }
+    if !normalized { return value.to_f32() }
+    let max_value = if signed { range/2-1 } else { range-1 }
+    std.num.max(-1.0f32,value.to_f32()/max_value.to_f32())
+}
+pub fn VertexPool.attribute(p:VertexPool,index:u32,vertex:u32,instance:u32) -> Option<Vector4> {
+    if index >= 16 { return .None }
+    let a = p.arrays[p.current].slots[index.to_u64()]
+    if !a.enabled { return .Some(p.defaults[index.to_u64()]) }
+    let .Some(i) = p.buffers.index(a.buffer) else { return .None }
+    let width = scalar_width(a.kind)
+    let n = a.components.to_u64()*width
+    let stride = if a.stride == 0 { n } else { a.stride.to_u64() }
+    let sample = if a.divisor > 0 { instance/a.divisor.to_u32() } else { vertex }
+    let offset = a.offset.to_u64()+stride*sample.to_u64()
+    if !fits_buffer(p.buffers.slots[i].bytes.len(),offset,n) { return .None }
+    let v:[f32;4] = [0.0,0.0,0.0,1.0]
+    for j in 0..a.components.to_u64() {
+        let word = read_word(p.buffers.slots[i].bytes,offset+j*width,width)
+        v[j] = decode_scalar(word,a.kind,a.normalized)
+    }
+    .Some(Vector4 { x:v[0],y:v[1],z:v[2],w:v[3] })
+}
+pub struct VertexDraw {
+    vertices:Vec<ClipVertex> = []
+    colors:Vec<Color> = []
+}
+priv fn vertex_color(c:Vector4) -> Color {
+    Color { r:byte((c.x*255.0).round()),g:byte((c.y*255.0).round()),
+        b:byte((c.z*255.0).round()),a:byte((c.w*255.0).round()) }
+}
+pub fn VertexPool.assemble(p:VertexPool,offset:i32,count:i32,instances:i32,indexed:bool,indices:[u16]) -> VertexDraw {
+    let out = VertexDraw {}
+    if offset < 0 || count < 3 || instances <= 0 || count.to_i64()*instances.to_i64() > 8388608 { return out }
+    let start = offset.to_u64()
+    let n = (count-count%3).to_u64()
+    let element:u64 = 0
+    if indexed {
+        if indices.is_empty() {
+            let .Some(i) = p.buffers.index(p.arrays[p.current].elements) else { return out }
+            if !fits_buffer(p.buffers.slots[i].bytes.len()/2,start,n) { return out }
+            element = i
+        } else if !fits_buffer(indices.len(),start,n) { return out }
+    }
+    // Reuse one vertex stream when color varies per instance. Positions
+    // with a nonzero divisor require a distinct stream for each instance.
+    let compact = instances > 1 && p.arrays[p.current].slots[0].divisor == 0 &&
+        p.arrays[p.current].slots[3].divisor > 0
+    if compact {
+        for k in 0u32..instances.to_u32() {
+            let .Some(c) = p.attribute(3,0,k) else { return VertexDraw {} }
+            out.colors.push(vertex_color(c))
+        }
+    }
+    let streams = if compact { 1u32 } else { instances.to_u32() }
+    for k in 0u32..streams {
+        for j in start..(start+n) {
+            let v = if !indexed { j.to_u32() } else if !indices.is_empty() { indices[j].to_u32() }
+                else { read_word(p.buffers.slots[element].bytes,j*2,2) }
+            let .Some(pos) = p.attribute(0,v,k) else { return VertexDraw {} }
+            let .Some(c) = p.attribute(3,v,k) else { return VertexDraw {} }
+            out.vertices.push(ClipVertex { position:pos,color:vertex_color(c) })
+        }
+    }
+    out
+}
+// Only enhanced draws accept legacy client arrays. Own a copy in the VAO
+// so the caller may release or reuse its input immediately.
+fn VertexPool.client(mut p:VertexPool,kind:i32,data:[u8],enabled:bool) {
+    let slot:u32 = if kind == 0x8074 { 0 } else if kind == 0x8078 { 1 }
+        else if kind == 0x8075 { 2 } else if kind == 0x8076 { 3 } else { 4 }
+    if slot >= 4 { return }
+    let j = slot.to_u64()
+    if !enabled { p.enable(slot,false); return }
+    let components:i32 = if slot == 1 { 2 } else if slot == 3 { 4 } else { 3 }
+    let width:u64 = if slot == 3 { 1 } else { 4 }
+    if data.is_empty() || data.len() > 268435456 || data.len()%(width*components.to_u64()) != 0 { return }
+    let id = p.buffers.allocate(data.len().to_u32(),data)
+    if id == 0 { return }
+    p.buffers.release(p.arrays[p.current].client[j])
+    p.arrays[p.current].client[j] = id
+    p.arrays[p.current].slots[j] = VertexLayout { components,buffer:id,enabled:true,
+        kind:if slot == 3 { RL_UNSIGNED_BYTE } else { RL_FLOAT },normalized:slot == 3 }
+}
+pub service VertexInput {
+    fn client(kind:i32,data:[u8],enabled:bool)
+    fn create_array() -> u32
+    fn select(id:u32) -> bool
+    fn drop_array(id:u32)
+    fn bind(id:u32,elements:bool) -> bool
+    fn create_buffer(data:[u8],size:i32,elements:bool) -> u32
+    fn update(id:u32,data:[u8],offset:i32,elements:bool) -> bool
+    fn drop_buffer(id:u32)
+    fn layout(index:u32,layout:VertexLayout) -> bool
+    fn enable(index:u32,enabled:bool)
+    fn divisor(index:u32,value:i32)
+    fn constant(index:u32,value:Vector4)
+    fn attribute(index:u32,vertex:u32,instance:u32) -> Option<Vector4>
+    fn assemble(offset:i32,count:i32,instances:i32,indexed:bool,indices:[u16]) -> VertexDraw
+}
+
+pub layer VertexLibrary: VertexInput {
+    let state:std.sync.Shared<std.sync.Mutex<VertexPool>> = std.sync.Shared.new_mutex<VertexPool>(VertexPool.new())
+    fn client(kind:i32,data:[u8],enabled:bool) {
+        state.with_mutex(|mut p:VertexPool| { p.client(kind,data,enabled) })
+    }
+    fn create_array() -> u32 {
+        state.with_mutex(|mut p:VertexPool| { p.create_array() })
+    }
+    fn select(id:u32) -> bool {
+        state.with_mutex(|mut p:VertexPool| { p.select(id) })
+    }
+    fn drop_array(id:u32) {
+        state.with_mutex(|mut p:VertexPool| { p.drop_array(id) })
+    }
+    fn bind(id:u32,elements:bool) -> bool {
+        state.with_mutex(|mut p:VertexPool| { p.bind(id,elements) })
+    }
+    fn create_buffer(data:[u8],size:i32,elements:bool) -> u32 {
+        state.with_mutex(|mut p:VertexPool| { p.create_buffer(data,size,elements) })
+    }
+    fn update(id:u32,data:[u8],offset:i32,elements:bool) -> bool {
+        state.with_mutex(|mut p:VertexPool| { p.update(id,data,offset,elements) })
+    }
+    fn drop_buffer(id:u32) {
+        state.with_mutex(|mut p:VertexPool| { p.drop_buffer(id) })
+    }
+    fn layout(index:u32,layout:VertexLayout) -> bool {
+        state.with_mutex(|mut p:VertexPool| { p.layout(index,layout) })
+    }
+    fn enable(index:u32,enabled:bool) {
+        state.with_mutex(|mut p:VertexPool| { p.enable(index,enabled) })
+    }
+    fn divisor(index:u32,value:i32) {
+        state.with_mutex(|mut p:VertexPool| { p.divisor(index,value) })
+    }
+    fn constant(index:u32,value:Vector4) {
+        state.with_mutex(|mut p:VertexPool| { p.constant(index,value) })
+    }
+    fn attribute(index:u32,vertex:u32,instance:u32) -> Option<Vector4> {
+        state.with_mutex(|mut p:VertexPool| { p.attribute(index,vertex,instance) })
+    }
+    fn assemble(offset:i32,count:i32,instances:i32,indexed:bool,indices:[u16]) -> VertexDraw {
+        state.with_mutex(|mut p:VertexPool| { p.assemble(offset,count,instances,indexed,indices) })
+    }
+}
+pub fn rlLoadVertexArray() -> u32 needs { VertexInput } { VertexInput.create_array() }
+pub fn rlUnloadVertexArray(id:u32) needs { VertexInput } { VertexInput.drop_array(id) }
+pub fn rlEnableVertexArray(id:u32) -> bool needs { VertexInput } { VertexInput.select(id) }
+pub fn rlDisableVertexArray() needs { VertexInput } { let _ok = VertexInput.select(0) }
+// Both usage hints permit subrange updates in the compatibility profile.
+pub fn rlLoadVertexBuffer(data:[u8],size:i32,dynamic:bool) -> u32 needs { VertexInput } {
+    VertexInput.create_buffer(data,size,false)
+}
+pub fn rlLoadVertexBufferElement(data:[u8],size:i32,dynamic:bool) -> u32 needs { VertexInput } {
+    VertexInput.create_buffer(data,size,true)
+}
+pub fn rlUnloadVertexBuffer(id:u32) needs { VertexInput } { VertexInput.drop_buffer(id) }
+pub fn rlEnableVertexBuffer(id:u32) needs { VertexInput } { let _ok = VertexInput.bind(id,false) }
+pub fn rlDisableVertexBuffer() needs { VertexInput } { rlEnableVertexBuffer(0) }
+pub fn rlEnableVertexBufferElement(id:u32) needs { VertexInput } { let _ok = VertexInput.bind(id,true) }
+pub fn rlDisableVertexBufferElement() needs { VertexInput } { rlEnableVertexBufferElement(0) }
+pub fn rlUpdateVertexBuffer(id:u32,data:[u8],offset:i32) needs { VertexInput } {
+    let _ok = VertexInput.update(id,data,offset,false)
+}
+pub fn rlUpdateVertexBufferElements(id:u32,data:[u8],offset:i32) needs { VertexInput } {
+    let _ok = VertexInput.update(id,data,offset,true)
+}
+pub fn rlSetVertexAttribute(index:u32,components:i32,kind:i32,normalized:bool,stride:i32,offset:i32) needs { VertexInput } {
+    let _ok = VertexInput.layout(index,VertexLayout { components,kind,normalized,stride,offset })
+}
+pub fn rlEnableVertexAttribute(index:u32) needs { VertexInput } { VertexInput.enable(index,true) }
+pub fn rlDisableVertexAttribute(index:u32) needs { VertexInput } { VertexInput.enable(index,false) }
+pub fn rlSetVertexAttributeDivisor(index:u32,divisor:i32) needs { VertexInput } { VertexInput.divisor(index,divisor) }
+pub fn rlSetVertexAttributeDefault(index:i32,data:[f32],kind:i32,count:i32) needs { VertexInput } {
+    if index < 0 || index >= 16 || kind < 0 || kind > 3 || count != kind+1 || data.len() < count.to_u64() { return }
+    let c:[f32;4] = [0.0,0.0,0.0,1.0]
+    for i in 0..count.to_u64() { c[i] = data[i] }
+    VertexInput.constant(index.to_u32(),Vector4 { x:c[0],y:c[1],z:c[2],w:c[3] })
+}
+priv fn draw_array(offset:i32,count:i32,instances:i32,indexed:bool,indices:[u16]) needs { VertexInput,RenderState,Drawing } {
+    let draw = VertexInput.assemble(offset,count,instances,indexed,indices)
+    if draw.vertices.is_empty() { return }
+    let w = rlGetFramebufferWidth()
+    let h = rlGetFramebufferHeight()
+    let raster = RenderState.raster()
+    if !rlIsStereoRenderEnabled() {
+        Drawing.array(draw,combined(),w,h,raster)
+        return
+    }
+    let model = MatrixMultiply(rlGetMatrixTransform(),rlGetMatrixModelview())
+    for eye in 0i32..2 {
+        let view = MatrixMultiply(model,rlGetMatrixViewOffsetStereo(eye))
+        let matrix = MatrixMultiply(view,rlGetMatrixProjectionStereo(eye))
+        let viewport = PixelRegion { x:eye*(w/2),y:0,width:w/2,height:h }
+        Drawing.array(draw,matrix,w,h,RasterState { viewport:.Some(viewport),..raster })
+    }
+}
+pub fn rlDrawVertexArray(offset:i32,count:i32) needs { VertexInput,RenderState,Drawing } {
+    draw_array(offset,count,1,false,[])
+}
+pub fn rlDrawVertexArrayElements(offset:i32,count:i32,indices:[u16]) needs { VertexInput,RenderState,Drawing } {
+    draw_array(offset,count,1,true,indices)
+}
+pub fn rlDrawVertexArrayInstanced(offset:i32,count:i32,instances:i32) needs { VertexInput,RenderState,Drawing } {
+    draw_array(offset,count,instances,false,[])
+}
+pub fn rlDrawVertexArrayElementsInstanced(offset:i32,count:i32,indices:[u16],instances:i32) needs { VertexInput,RenderState,Drawing } {
+    draw_array(offset,count,instances,true,indices)
+}
+
+pub fn rlEnableStatePointer(kind:i32,data:[u8]) needs { VertexInput,GraphicsProfile } {
+    if GraphicsProfile.enhanced() { VertexInput.client(kind,data,true) }
+}
+pub fn rlDisableStatePointer(kind:i32) needs { VertexInput,GraphicsProfile } {
+    if GraphicsProfile.enhanced() { VertexInput.client(kind,[],false) }
+}

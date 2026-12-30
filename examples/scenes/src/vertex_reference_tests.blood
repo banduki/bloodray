@@ -1,0 +1,22 @@
+namespace scenes
+
+// Generated from raylib 6.2 with --vertex-state.
+test "rlgl vertex array state scene" {
+    let image = vertex_scene().replay()
+    check_strip(image,0,bloodray.Color { r:255,g:0,b:0,a:255 })
+    check_strip(image,1,bloodray.Color { r:255,g:0,b:0,a:255 })
+    check_strip(image,2,bloodray.Color { r:255,g:0,b:0,a:255 })
+    check_strip(image,3,bloodray.Color { r:255,g:0,b:0,a:255 })
+    check_strip(image,4,bloodray.Color { r:0,g:255,b:0,a:255 })
+    check_strip(image,5,bloodray.Color { r:0,g:255,b:0,a:255 })
+    check_strip(image,6,bloodray.Color { r:0,g:255,b:0,a:255 })
+    check_strip(image,7,bloodray.Color { r:0,g:255,b:0,a:255 })
+    check_strip(image,8,bloodray.Color { r:0,g:0,b:255,a:255 })
+    check_strip(image,9,bloodray.Color { r:0,g:0,b:255,a:255 })
+    check_strip(image,10,bloodray.Color { r:0,g:0,b:255,a:255 })
+    check_strip(image,11,bloodray.Color { r:0,g:0,b:255,a:255 })
+    check_strip(image,12,bloodray.Color { r:255,g:0,b:255,a:255 })
+    check_strip(image,13,bloodray.Color { r:255,g:0,b:255,a:255 })
+    check_strip(image,14,bloodray.Color { r:255,g:0,b:255,a:255 })
+    check_strip(image,15,bloodray.Color { r:255,g:0,b:255,a:255 })
+}

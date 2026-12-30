@@ -1,6 +1,7 @@
 namespace bloodray
 
 pub struct Batch {
+    colors:Vec<Color> = []
     raster:RasterState = RasterState { image_blend:true }
     first: u64
     count: u64
@@ -34,12 +35,22 @@ priv fn batch(mut f: Frame,m: Matrix,n: u64,lines: bool,depth: bool,raster:Raste
     let size = f.batches.len()
     if size > 0 {
         let last = f.batches[size-1]
-        if last.raster == raster && last.matrix == m && last.lines == lines && last.depth == depth {
+        if last.colors.is_empty() && last.raster == raster && last.matrix == m && last.lines == lines && last.depth == depth {
             f.batches[size-1].count += n
             return
         }
     }
     f.batches.push(Batch { first: f.vertices.len(),count: n,matrix: m,lines,depth,raster })
+}
+pub fn Frame.array(mut f:Frame,draw:VertexDraw,matrix:Matrix,raster:RasterState) {
+    let n = draw.vertices.len()
+    if n == 0 || n%3 != 0 { return }
+    assert !f.reuse && f.instances is .None
+    if draw.colors.is_empty() { batch(mut f,matrix,n,false,true,raster) }
+    else {
+        f.batches.push(Batch { first:f.vertices.len(),count:n,matrix,lines:false,depth:true,raster,colors:draw.colors.clone() })
+    }
+    for v in draw.vertices { f.vertices.push(v) }
 }
 pub fn Frame.geometry(mut f: Frame,v: [ClipVertex],m: Matrix) {
     f.geometry_state(v,m,RasterState { depth_test:true,image_blend:true })
@@ -90,26 +101,28 @@ priv fn render_batches(f:Frame,p:Program,mut img:Image,sx:f32,sy:f32) {
     let h = img.height()
     for b in f.batches {
         let n: u64 = if b.lines { 2 } else { 3 }
-        let i = b.first
-        while i < b.first+b.count {
-            if b.depth {
-                let clip = Vec.new<ClipVertex>()
-                for k in i..i+n {
-                    let v = f.vertices[k]
-                    clip.push(ClipVertex { position: QuaternionTransform(p.vertex.run(v.position),b.matrix),color: v.color })
+        for instance in 0..std.num.max(1u64,b.colors.len()) {
+            let i = b.first
+            while i < b.first+b.count {
+                if b.depth {
+                    let clip = Vec.new<ClipVertex>()
+                    for k in i..i+n {
+                        let v = f.vertices[k]
+                        clip.push(ClipVertex { position: QuaternionTransform(p.vertex.run(v.position),b.matrix),color:if b.colors.is_empty() { v.color } else { b.colors[instance] } })
+                    }
+                    draw_region(mut img,clip,f.width,f.height,p.fragment,b.raster)
+                } else {
+                    let a = f.vertices[i]
+                    let d = f.vertices[i+1]
+                    let c = f.vertices[i+2]
+                    let av = p.vertex.run(a.position)
+                    let dv = p.vertex.run(d.position)
+                    let cv = p.vertex.run(c.position)
+                    triangle_depth(mut img,Vector2 { x:av.x*sx,y:av.y*sy },Vector2 { x:dv.x*sx,y:dv.y*sy },
+                        Vector2 { x:cv.x*sx,y:cv.y*sy },a.color,d.color,c.color,true,.None,p.fragment,RasterState { image_blend:true },full_region(w,h))
                 }
-                draw_region(mut img,clip,f.width,f.height,p.fragment,b.raster)
-            } else {
-                let a = f.vertices[i]
-                let d = f.vertices[i+1]
-                let c = f.vertices[i+2]
-                let av = p.vertex.run(a.position)
-                let dv = p.vertex.run(d.position)
-                let cv = p.vertex.run(c.position)
-                triangle_depth(mut img,Vector2 { x:av.x*sx,y:av.y*sy },Vector2 { x:dv.x*sx,y:dv.y*sy },
-                    Vector2 { x:cv.x*sx,y:cv.y*sy },a.color,d.color,c.color,true,.None,p.fragment,RasterState { image_blend:true },full_region(w,h))
+                i += n
             }
-            i += n
         }
     }
 }
@@ -159,6 +172,9 @@ pub layer Record(r: view Recorder): Drawing {
         })
     }
     fn clear(c: Color) { r.pending.with_mutex(|mut f: Frame| { f.clear(c) }) }
+    fn array(draw:VertexDraw,matrix:Matrix,width:i32,height:i32,raster:RasterState) {
+        r.pending.with_mutex(|mut f:Frame| { assert width == f.width && height == f.height; f.array(draw,matrix,raster) })
+    }
     fn geometry(vertices: [ClipVertex],matrix: Matrix,width: i32,height: i32,raster:RasterState) {
         r.pending.with_mutex(|mut f: Frame| { assert width == f.width && height == f.height; f.geometry_state(vertices,matrix,raster) })
     }
@@ -300,6 +316,7 @@ pub fn Frame.valid(f:Frame) -> bool {
     let cursor:u64 = 0
     for b in f.batches {
         let stride:u64 = if b.lines { 2 } else { 3 }
+        if !b.colors.is_empty() && (!b.depth || b.lines) { return false }
         if b.first != cursor || b.count == 0 || b.count%stride != 0 ||
             b.count > f.vertices.len()-cursor || (b.lines && !b.depth) { return false }
         if !b.depth && b.matrix != MatrixOrtho(0.0,f.width.to_f64(),f.height.to_f64(),0.0,-1.0,1.0) {

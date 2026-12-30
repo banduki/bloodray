@@ -176,3 +176,13 @@ MTL_DEBUG_LAYER=1 blood run mac.main --release -- --verify
 ```
 
 The native fixture covers format metadata, allocation sizes, the default ID and a partial update followed by mip generation and base-level readback. Metal mip payloads are compared with Blood storage. Texture unit and sampler state are tracked separately. Wiring those bindings into immediate draws and image compute remains open.
+
+## Vertex arrays
+
+[VertexPool](../src/vertex_arrays.blood) stores byte buffers, attribute layouts and per-array element bindings. Use `VertexLibrary` for the scoped API. Updates use byte offsets. Indexed draws use 16-bit element offsets. An empty index slice selects the bound element buffer. Invalid ranges reject the whole draw. The compatibility profile ignores legacy client pointers, as observed in the reference scene. The enhanced profile copies legacy client data into array-owned buffers.
+
+The [vertex comparison](../examples/scenes/src/vertices.blood) uses interleaved positions and normalized colors, an updated index buffer, a constant attribute and two instanced draws. All four draws survive resource teardown before playback. Metal uses hardware instancing for a shared position stream with per-instance colors. Each group of up to 256 colors fits in 4 KiB of inline vertex data. Other array draws currently expand to ordered triangles during recording. The default array path consumes position and color. Additional attributes can be queried from the layout.
+
+```sh
+(cd tools/reference && blood run -- --vertex-state) | diff -u examples/scenes/src/vertex_reference_tests.blood -
+```
