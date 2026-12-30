@@ -1,0 +1,88 @@
+namespace bloodray
+
+fn gray_value(c:Color) -> u8 {
+    (0.299*c.r.to_f32()+0.587*c.g.to_f32()+0.114*c.b.to_f32()).to_u8()
+}
+fn grayscale(value:u8) -> Color { Color { r:value,g:value,b:value } }
+
+pub fn GetPixelColor(src:[u8],format:i32) -> Color {
+    if format < 1 || format > 13 || src.len() < level_size(1,1,format) { return BLANK }
+    ColorFromNormalized(unpack_texel(src,0,format))
+}
+pub fn SetPixelColor(mut dst:[u8],c:Color,format:i32) {
+    if format < 1 || format > 7 || dst.len() < level_size(1,1,format) { return }
+    let v = ColorNormalize(c)
+    if format <= 2 { v.x = gray_value(c).to_f32()/255.0 }
+    if format == 5 { v.w = if c.a > 50 { 1.0 } else { 0.0 } }
+    pack_texel(mut dst,0,format,v)
+}
+pub fn ImageFormat(mut img:Image,format:i32) {
+    if !IsImageValid(img) || format < 1 || format > 13 || format == img.format { return }
+    let bytes:[u8;16] = [0;16]
+    for i in 0..img.data.len() {
+        let c = img.data[i]
+        if format <= 7 { SetPixelColor(mut bytes,c,format) }
+        else {
+            let v = ColorNormalize(c)
+            if format == 8 || format == 11 { v.x = gray_value(c).to_f32()/255.0 }
+            pack_texel(mut bytes,0,format,v)
+        }
+        img.data[i] = GetPixelColor(bytes,format)
+    }
+    img.format = format
+    if img.mipmaps > 1 { ImageMipmaps(mut img) }
+}
+pub fn ImageColorGrayscale(mut img:Image) { ImageFormat(mut img,1) }
+pub fn ImageFromChannel(img:Image,selected:i32) -> Image {
+    if !IsImageValid(img) || selected < 0 || selected > 3 { return empty_image() }
+    let out = GenImageColor(img.w,img.h,BLACK)
+    out.format = 1
+    for i in 0..img.data.len() {
+        let c = img.data[i]
+        let channels = [c.r,c.g,c.b,c.a]
+        out.data[i] = grayscale(channels[selected.to_u64()])
+    }
+    out
+}
+pub fn ImageAlphaMask(mut img:Image,mask:Image) {
+    if !IsImageValid(img) || !IsImageValid(mask) || img.w != mask.w || img.h != mask.h { return }
+    for i in 0..img.data.len() { img.data[i].a = gray_value(mask.data[i]) }
+    img.format = if img.format <= 2 { 2 } else { 7 }
+}
+pub fn LoadImagePalette(img:Image,limit:i32,mut count:i32) -> Vec<Color> {
+    let out:Vec<Color> = []
+    let seen = Set.new<u32>()
+    count = 0
+    for c in img.data {
+        if count >= limit { break }
+        if c.a != 0 && seen.insert(c.rgba()) { out.push(c); count += 1 }
+    }
+    out
+}
+pub fn UnloadImage(move img:Image) {}
+pub fn UnloadImageColors(move colors:Vec<Color>) {}
+pub fn UnloadImagePalette(move palette:Vec<Color>) {}
+
+pub fn ImageMipmaps(mut img:Image) {
+    if !IsImageValid(img) || img.format < 1 || img.format > 13 { return }
+    let w = img.width()
+    let h = img.height()
+    let data = image_bytes(img,img.format)
+    img.mipmaps = mip_count(w,h)
+    img.mip_data.clear()
+    for level in 1i32..img.mipmaps {
+        let next = downsample(data,0,w,h,img.format)
+        for b in next { img.mip_data.push(b) }
+        data = move next
+        w = std.num.max(1i32,w/2)
+        h = std.num.max(1i32,h/2)
+    }
+}
+pub fn ImageToPOT(mut img:Image,fill:Color) {
+    if !IsImageValid(img) { return }
+    let w = 1i32
+    let h = 1i32
+    while w < img.w { w *= 2 }
+    while h < img.h { h *= 2 }
+    if valid_extent(w,h) && (w != img.w || h != img.h) { ImageResizeCanvas(mut img,w,h,0,0,fill) }
+}

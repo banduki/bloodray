@@ -12,6 +12,7 @@ pub fn ImageFromImage(img: Image, rect: Rectangle) -> Image {
     let h = area.height.to_i32()
     if w <= 0 || h <= 0 { return Image { w: 0, h: 0, data: [] } }
     let out = GenImageColor(w,h,BLANK)
+    out.format = img.format
     for y in 0..h {
         for x in 0..w { out.set_pixel(x,y,img.get_pixel(area.x.to_i32()+x,area.y.to_i32()+y)) }
     }
@@ -25,6 +26,7 @@ pub fn ImageCrop(mut img: Image, rect: Rectangle) {
 pub fn ImageResizeNN(mut img: Image, w: i32, h: i32) {
     if w <= 0 || h <= 0 || !IsImageValid(img) { return }
     let out = GenImageColor(w,h,BLANK)
+    out.format = img.format
     for y in 0..h {
         let row = (y.to_i64()*img.h.to_i64()/h.to_i64()).to_i32()
         for x in 0..w {
@@ -37,6 +39,7 @@ pub fn ImageResizeNN(mut img: Image, w: i32, h: i32) {
 pub fn ImageResizeCanvas(mut img: Image, w: i32, h: i32, dx: i32, dy: i32, fill: Color) {
     if w <= 0 || h <= 0 { return }
     let out = GenImageColor(w,h,fill)
+    out.format = img.format
     let left = bound(dx.to_i64(),w)
     let top = bound(dy.to_i64(),h)
     let right = bound(dx.to_i64()+img.w.to_i64(),w)
@@ -71,6 +74,7 @@ pub fn ImageFlipHorizontal(mut img: Image) {
 priv fn quarter_turn(mut img: Image, clockwise: bool) {
     if !IsImageValid(img) { return }
     let out = GenImageColor(img.h,img.w,BLANK)
+    out.format = img.format
     for y in 0..img.h {
         for x in 0..img.w {
             let p = img.get_pixel(x,y)

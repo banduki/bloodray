@@ -113,6 +113,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
         if std.os.args().contains("--framebuffer") { provide { std.Unsafe } { provide { TargetRef,TextureRef,DataRef,RasterProfile,RlProfile } { target_capture()? } }; return }
         if std.os.args().contains("--polygon") { provide { PolygonRef,RasterProfile,RlProfile } { polygon_capture()? }; return }
         if std.os.args().contains("--bindings") { provide { std.Unsafe } { provide { BindingRef,RlProfile } { binding_capture()? } }; return }
+        if std.os.args().contains("--gradients") { provide { Gradients } { gradients()? }; return }
         if std.os.args().contains("--sprites") { provide { SpriteRef,TextureRef,RasterProfile } { sprite_capture()? }; return }
         if std.os.args().contains("--materials") { provide { MaterialRef,TextureRef,RasterProfile,RlProfile } { material_capture()? }; return }
         if std.os.args().contains("--textures") { provide { std.Unsafe } { provide { TextureRef,DataRef } { texture_capture()? } }; return }

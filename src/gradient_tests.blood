@@ -1,0 +1,104 @@
+namespace bloodray
+
+priv fn gradient_check(img:Image,expected:[u8]) {
+    assert img.data.len() == expected.len()
+    for i in 0..expected.len() {
+        let c = img.data[i]
+        assert c.r == c.g && c.r == c.b && c.a == 255
+        assert (c.r.to_i32()-expected[i].to_i32()).abs() <= 1
+    }
+}
+priv fn packed_check(f:i32,expected:[u8]) {
+    let data:[u8;16] = [0;16]
+    SetPixelColor(mut data,Color { r:231,g:61,b:99,a:82 },f)
+    for i in 0u64..16 { assert data[i] == expected[i] }
+}
+priv fn unpacked_check(f:i32,src:[u8],expected:Color) {
+    assert GetPixelColor(src,f) == expected
+}
+
+test "palette order, alpha, channel extraction and ownership" {
+    let img = GenImageColor(3,2,RED)
+    img.set_pixel(1,0,BLANK)
+    img.set_pixel(2,0,BLUE)
+    let count = 0i32
+    let palette = LoadImagePalette(img,4,mut count)
+    assert count == 2 && palette[0] == RED && palette[1] == BLUE
+    UnloadImagePalette(move palette)
+    let mask = ImageFromChannel(img,3)
+    assert mask.get_pixel(1,0) == BLACK && mask.get_pixel(2,0) == WHITE
+    ImageColorGrayscale(mut img)
+    ImageAlphaMask(mut img,mask)
+    assert img.format == 2 && img.get_pixel(1,0).a == 0
+    ImageToPOT(mut img,WHITE)
+    assert img.width() == 4 && img.height() == 2 && img.get_pixel(3,1) == WHITE
+    let colors = LoadImageColors(img)
+    UnloadImageColors(move colors)
+    UnloadImage(move img)
+}
+test "non-square image mipmaps upload every level" {
+    let img = GenImageColor(8,2,WHITE)
+    ImageMipmaps(mut img)
+    assert img.mipmaps == 4 && img.mip_data.len() == 28
+    ImageFormat(mut img,3)
+    assert img.mip_data.len() == 14
+    provide { TextureLibrary } {
+        let t = LoadTextureFromImage(img)
+        assert t.mipmaps == 4
+        let .Some(last) = Textures.read(t.id,3,0) else { assert false; return }
+        assert last.len() == 2 && last[0] == 255 && last[1] == 255
+        UnloadTexture(t)
+    }
+}
+
+test "image outlines and clipped rotated blits" {
+    let dst = GenImageColor(12,10,BLACK)
+    ImageDrawRectangleLines(mut dst,0,0,12,10,WHITE)
+    ImageDrawCircleLinesV(mut dst,point(6,5),3,BLUE)
+    ImageDrawCircleGradient(mut dst,point(6,5),2.0,GREEN,RED)
+    ImageDrawLineEx(mut dst,point(0,2),point(3,2),2,GOLD)
+    assert dst.get_pixel(11,9) == WHITE && dst.get_pixel(6,2) == BLUE
+    assert dst.get_pixel(6,5) == GREEN && dst.get_pixel(6,7) == RED
+    assert dst.get_pixel(1,1) == GOLD
+    let src = GenImageColor(2,1,BLUE)
+    src.set_pixel(0,0,RED)
+    ImageDrawImage(mut dst,src,-1,0,WHITE)
+    assert dst.get_pixel(0,0) == BLUE && dst.get_pixel(1,0) == WHITE
+    ImageDrawImageEx(mut dst,src,point(10,1),90.0,2.0,WHITE)
+    assert dst.get_pixel(9,1) == RED && dst.get_pixel(8,4) == BLUE
+    ImageDrawImageRec(mut dst,src,rect(0,0,-2,1),point(1,8),WHITE)
+    assert dst.get_pixel(1,8) == BLUE && dst.get_pixel(2,8) == RED
+}
+
+test "resampling avoids transparent color bleed and preserves solid colors" {
+    let img = GenImageColor(5,3,RED)
+    ImageResize(mut img,3,7)
+    assert img.width() == 3 && img.height() == 7
+    for c in img.data { assert c == RED }
+    ImageRotate(mut img,90)
+    assert img.width() == 7 && img.height() == 3
+    ImageRotate(mut img,45)
+    assert img.width() == 8 && img.height() == 8 && img.get_pixel(0,0) == BLANK
+    let alpha = GenImageColor(2,1,Color { r:0,g:255,b:0,a:0 })
+    alpha.set_pixel(0,0,RED)
+    ImageResize(mut alpha,9,1)
+    let mid = alpha.get_pixel(4,0)
+    assert mid.r == RED.r && mid.g == RED.g && mid.a >= 127 && mid.a <= 128
+}
+test "filter size checks, impulse response and dither levels" {
+    let img = GenImageColor(5,5,BLACK)
+    img.set_pixel(2,2,WHITE)
+    ImageKernelConvolution(mut img,[1.0,2.0],2)
+    assert img.get_pixel(2,2) == WHITE
+    ImageKernelConvolution(mut img,[0.0,0.0,0.0,0.0,0.5,0.5,0.0,0.0,0.0],9)
+    assert img.get_pixel(2,2).r == 128 && img.get_pixel(1,2).r == 128
+    ImageBlurGaussian(mut img,1)
+    assert img.get_pixel(2,2).r > 0 && img.get_pixel(2,2).r < 128
+    let gray = GenImageColor(8,8,GRAY)
+    ImageDither(mut gray,1,1,1,0)
+    let count = 0i32
+    let colors = LoadImagePalette(gray,64,mut count)
+    assert count == 2 && colors[0] == WHITE && colors[1] == BLACK
+    ImageDither(mut img,5,6,5,0)
+    assert img.format == 3
+}

@@ -1,0 +1,49 @@
+namespace bloodray
+
+fn valid_extent(w:i32,h:i32) -> bool { w > 0 && h > 0 && w.to_i64()*h.to_i64() <= 67108864 }
+
+pub fn GenImageGradientLinear(w:i32,h:i32,direction:i32,start:Color,end:Color) -> Image {
+    if !valid_extent(w,h) { return empty_image() }
+    let img = GenImageColor(w,h,start)
+    let degrees = (direction%360+360)%360
+    let angle = (degrees-90).to_f32()*0.017453293
+    let dx = angle.cos()
+    let dy = -angle.sin()
+    // Measure the span between projected corners. The reversed sweep
+    // includes the far endpoint in the reference raster.
+    let reverse = degrees > 90 && degrees <= 270
+    let shift = if reverse { 1.0f32 } else { -1.0f32 }
+    let span = w.to_f32()*dx.abs()+h.to_f32()*dy.abs()+shift
+    if span <= 0.000001 { return img }
+    let offset = std.num.max(-dx,0.0)*w.to_f32()+std.num.max(-dy,0.0)*h.to_f32()+if reverse { 1.0 } else { 0.0 }
+    for y in 0i32..h {
+        for x in 0i32..w {
+            img.set_pixel(x,y,ColorLerp(start,end,(offset+dx*x.to_f32()+dy*y.to_f32())/span))
+        }
+    }
+    img
+}
+priv fn centered_gradient(w:i32,h:i32,density:f32,inner:Color,outer:Color,square:bool) -> Image {
+    if !valid_extent(w,h) || !density.is_finite() { return empty_image() }
+    let img = GenImageColor(w,h,inner)
+    let cx = w.to_f32()*0.5
+    let cy = h.to_f32()*0.5
+    let radius = std.num.min(cx,cy)
+    let d = Clamp(density,0.0,1.0)
+    for y in 0i32..h {
+        let dy = (y.to_f32()-cy).abs()
+        for x in 0i32..w {
+            let dx = (x.to_f32()-cx).abs()
+            let r = if square { std.num.max(dx/cx,dy/cy) } else { (dx*dx+dy*dy).sqrt()/radius }
+            let t = if r <= d { 0.0f32 } else if r >= 1.0 { 1.0f32 } else { (r-d)/(1.0-d) }
+            img.set_pixel(x,y,ColorLerp(inner,outer,t))
+        }
+    }
+    img
+}
+pub fn GenImageGradientRadial(w:i32,h:i32,density:f32,inner:Color,outer:Color) -> Image {
+    centered_gradient(w,h,density,inner,outer,false)
+}
+pub fn GenImageGradientSquare(w:i32,h:i32,density:f32,inner:Color,outer:Color) -> Image {
+    centered_gradient(w,h,density,inner,outer,true)
+}

@@ -1,0 +1,51 @@
+namespace bloodray
+
+// Generated with tools/reference --gradients.
+test "raylib 6.2 GenImageGradientLinear" {
+    gradient_check(GenImageGradientLinear(6,4,0,BLACK,WHITE),[0,0,0,0,0,0,84,84,84,85,85,85,169,169,169,169,169,170,254,254,254,254,254,254,])
+    gradient_check(GenImageGradientLinear(6,4,90,BLACK,WHITE),[0,50,102,153,204,255,0,50,102,153,204,255,0,50,102,153,204,255,0,50,102,153,204,255,])
+    gradient_check(GenImageGradientLinear(5,4,45,BLACK,WHITE),[0,33,67,100,134,33,67,100,134,168,67,100,134,168,201,100,134,168,201,235,])
+    gradient_check(GenImageGradientLinear(5,4,180,BLACK,WHITE),[254,254,254,254,254,203,203,203,203,203,152,152,152,153,153,101,101,102,102,102,])
+}
+test "raylib 6.2 GenImageGradientRadial" {
+    gradient_check(GenImageGradientRadial(6,4,0.0,BLACK,WHITE),[255,255,255,255,255,255,255,255,180,127,180,255,255,255,127,0,127,255,255,255,180,127,180,255,])
+    gradient_check(GenImageGradientRadial(6,4,0.25,BLACK,WHITE),[255,255,255,255,255,255,255,255,155,85,155,255,255,255,85,0,85,255,255,255,155,85,155,255,])
+    gradient_check(GenImageGradientRadial(5,4,0.0,BLACK,WHITE),[255,255,255,255,255,255,229,142,142,229,255,191,63,63,191,255,229,142,142,229,])
+    gradient_check(GenImageGradientRadial(5,4,0.25,BLACK,WHITE),[255,255,255,255,255,255,221,105,105,221,255,170,0,0,170,255,221,105,105,221,])
+}
+test "raylib 6.2 GenImageGradientSquare" {
+    gradient_check(GenImageGradientSquare(6,4,0.0,BLACK,WHITE),[255,255,255,255,255,255,255,170,127,127,127,170,255,170,85,0,85,170,255,170,127,127,127,170,])
+    gradient_check(GenImageGradientSquare(6,4,0.25,BLACK,WHITE),[255,255,255,255,255,255,255,141,85,85,85,141,255,141,28,0,28,141,255,141,85,85,85,141,])
+    gradient_check(GenImageGradientSquare(5,4,0.0,BLACK,WHITE),[255,255,255,255,255,255,153,127,127,153,255,153,51,51,153,255,153,127,127,153,])
+    gradient_check(GenImageGradientSquare(5,4,0.25,BLACK,WHITE),[255,255,255,255,255,255,119,85,85,119,255,119,0,0,119,255,119,85,85,119,])
+}
+test "raylib 6.2 SetPixelColor" {
+    packed_check(1,[116,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,])
+    packed_check(2,[116,82,0,0,0,0,0,0,0,0,0,0,0,0,0,0,])
+    packed_check(3,[236,225,0,0,0,0,0,0,0,0,0,0,0,0,0,0,])
+    packed_check(4,[231,61,99,0,0,0,0,0,0,0,0,0,0,0,0,0,])
+    packed_check(5,[217,225,0,0,0,0,0,0,0,0,0,0,0,0,0,0,])
+    packed_check(6,[101,228,0,0,0,0,0,0,0,0,0,0,0,0,0,0,])
+    packed_check(7,[231,61,99,82,0,0,0,0,0,0,0,0,0,0,0,0,])
+    packed_check(8,[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,])
+    packed_check(9,[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,])
+    packed_check(10,[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,])
+    packed_check(11,[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,])
+    packed_check(12,[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,])
+    packed_check(13,[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,])
+}
+test "raylib 6.2 GetPixelColor" {
+    unpacked_check(1,[116,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,],Color { r:116,g:116,b:116,a:255 })
+    unpacked_check(2,[116,82,0,0,0,0,0,0,0,0,0,0,0,0,0,0,],Color { r:116,g:116,b:116,a:82 })
+    unpacked_check(3,[236,225,0,0,0,0,0,0,0,0,0,0,0,0,0,0,],Color { r:230,g:60,b:98,a:255 })
+    unpacked_check(4,[231,61,99,0,0,0,0,0,0,0,0,0,0,0,0,0,],Color { r:231,g:61,b:99,a:255 })
+    unpacked_check(5,[217,225,0,0,0,0,0,0,0,0,0,0,0,0,0,0,],Color { r:230,g:57,b:98,a:255 })
+    unpacked_check(6,[101,228,0,0,0,0,0,0,0,0,0,0,0,0,0,0,],Color { r:238,g:68,b:102,a:85 })
+    unpacked_check(7,[231,61,99,82,0,0,0,0,0,0,0,0,0,0,0,0,],Color { r:231,g:61,b:99,a:82 })
+    unpacked_check(8,[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,],Color { r:0,g:0,b:0,a:255 })
+    unpacked_check(9,[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,],Color { r:0,g:0,b:0,a:255 })
+    unpacked_check(10,[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,],Color { r:0,g:0,b:0,a:0 })
+    unpacked_check(11,[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,],Color { r:0,g:0,b:0,a:255 })
+    unpacked_check(12,[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,],Color { r:0,g:0,b:0,a:255 })
+    unpacked_check(13,[0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,],Color { r:0,g:0,b:0,a:0 })
+}

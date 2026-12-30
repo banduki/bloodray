@@ -1,0 +1,108 @@
+namespace bloodray
+
+pub fn ImageDrawLineEx(mut img:Image,a:Vector2,b:Vector2,thick:i32,c:Color) {
+    if thick <= 0 { return }
+    if thick == 1 { ImageDrawLineV(mut img,a,b,c); return }
+    let dir = b.sub(a).normalize().scale(thick.to_f32()*0.5)
+    let n = Vector2 { x:-dir.y,y:dir.x }
+    ImageDrawTriangleStrip(mut img,[a.sub(n),a.add(n),b.sub(n),b.add(n)],c)
+}
+pub fn ImageDrawRectangleLinesEx(mut img:Image,r:Rectangle,thick:i32,c:Color) {
+    if thick <= 0 || r.width <= 0.0 || r.height <= 0.0 { return }
+    let t = thick.to_f32()
+    if 2.0*t >= std.num.min(r.width,r.height) { ImageDrawRectangleRec(mut img,r,c); return }
+    ImageDrawRectangleRec(mut img,Rectangle { height:t,..r },c)
+    ImageDrawRectangleRec(mut img,Rectangle { y:r.y+r.height-t,height:t,..r },c)
+    let side = Rectangle { x:r.x,y:r.y+t,width:t,height:r.height-2.0*t }
+    ImageDrawRectangleRec(mut img,side,c)
+    ImageDrawRectangleRec(mut img,Rectangle { x:r.x+r.width-t,..side },c)
+}
+pub fn ImageDrawRectangleLines(mut img:Image,x:i32,y:i32,w:i32,h:i32,c:Color) {
+    ImageDrawRectangleLinesEx(mut img,rect(x,y,w,h),1,c)
+}
+pub fn ImageDrawCircleLines(mut img:Image,x:i32,y:i32,radius:i32,c:Color) {
+    let cx = x.to_i64()
+    let cy = y.to_i64()
+    let r = radius.to_i64()
+    if r < 0 || cx+r < 0 || cy+r < 0 || cx-r >= img.w.to_i64() || cy-r >= img.h.to_i64() { return }
+    let u = 0i64
+    let v = r
+    let error = 3-2*r
+    while u <= v {
+        for dx in [-1i64,1] {
+            for dy in [-1i64,1] {
+                let a = cx+dx*u
+                let b = cy+dy*v
+                let p = cx+dx*v
+                let q = cy+dy*u
+                if a >= 0 && a < img.w.to_i64() && b >= 0 && b < img.h.to_i64() { img.set_pixel(a.to_i32(),b.to_i32(),c) }
+                if p >= 0 && p < img.w.to_i64() && q >= 0 && q < img.h.to_i64() { img.set_pixel(p.to_i32(),q.to_i32(),c) }
+            }
+        }
+        u += 1
+        if error > 0 { v -= 1; error += 4*(u-v)+10 } else { error += 4*u+6 }
+    }
+}
+pub fn ImageDrawCircleLinesV(mut img:Image,p:Vector2,radius:i32,c:Color) {
+    ImageDrawCircleLines(mut img,p.x.to_i32(),p.y.to_i32(),radius,c)
+}
+priv fn clip_edge(x:f32,limit:i32) -> i32 { Clamp(x,0.0,limit.to_f32()).to_i32() }
+pub fn ImageDrawCircleGradient(mut img:Image,p:Vector2,r:f32,inner:Color,outer:Color) {
+    if r <= 0.0 || !r.is_finite() { return }
+    let x0 = clip_edge(p.x-r,img.w)
+    let x1 = clip_edge(p.x+r+1.0,img.w)
+    let y0 = clip_edge(p.y-r,img.h)
+    let y1 = clip_edge(p.y+r+1.0,img.h)
+    for y in y0..y1 {
+        for x in x0..x1 {
+            let dist = Vector2Distance(point(x,y),p)
+            if dist <= r { img.set_pixel(x,y,ColorLerp(inner,outer,dist/r)) }
+        }
+    }
+}
+
+// Inverse mapping at destination pixel centers avoids holes in rotated sprites.
+pub fn ImageDrawImagePro(mut dst:Image,src:Image,r:Rectangle,d:Rectangle,origin:Vector2,angle:f32,tint:Color) {
+    if !IsImageValid(dst) || !IsImageValid(src) || !angle.is_finite() ||
+        r.width == 0.0 || r.height == 0.0 || d.width <= 0.0 || d.height <= 0.0 { return }
+    let x0 = dst.w
+    let y0 = dst.h
+    let x1 = 0i32
+    let y1 = 0i32
+    for p in corners(d,origin,angle) {
+        if !p.x.is_finite() || !p.y.is_finite() { return }
+        x0 = std.num.min(x0,clip_edge(p.x.floor(),dst.w))
+        y0 = std.num.min(y0,clip_edge(p.y.floor(),dst.h))
+        x1 = std.num.max(x1,clip_edge(p.x.ceil(),dst.w))
+        y1 = std.num.max(y1,clip_edge(p.y.ceil(),dst.h))
+    }
+    let rad = angle*0.017453293
+    let c = rad.cos()
+    let s = rad.sin()
+    for y in y0..y1 {
+        let dy = y.to_f32()+0.5-d.y
+        for x in x0..x1 {
+            let dx = x.to_f32()+0.5-d.x
+            let u = (dx*c+dy*s+origin.x)/d.width
+            let v = (-dx*s+dy*c+origin.y)/d.height
+            if u < 0.0 || v < 0.0 || u >= 1.0 || v >= 1.0 { continue }
+            let sx = r.x+if r.width < 0.0 { (u-1.0)*r.width } else { u*r.width }
+            let sy = r.y+if r.height < 0.0 { (v-1.0)*r.height } else { v*r.height }
+            if sx >= 0.0 && sy >= 0.0 && sx < src.w.to_f32() && sy < src.h.to_f32() {
+                dst.draw_pixel(x,y,ColorTint(src.get_pixel(sx.to_i32(),sy.to_i32()),tint))
+            }
+        }
+    }
+}
+pub fn ImageDrawImageRec(mut dst:Image,src:Image,r:Rectangle,p:Vector2,tint:Color) {
+    let d = Rectangle { x:p.x,y:p.y,width:r.width.abs(),height:r.height.abs() }
+    ImageDrawImagePro(mut dst,src,r,d,Vector2Zero(),0.0,tint)
+}
+pub fn ImageDrawImageEx(mut dst:Image,src:Image,p:Vector2,angle:f32,scale:f32,tint:Color) {
+    let r = rect(0,0,src.w,src.h)
+    let d = Rectangle { x:p.x,y:p.y,width:r.width*scale,height:r.height*scale }
+    ImageDrawImagePro(mut dst,src,r,d,Vector2Zero(),angle,tint)
+}
+pub fn ImageDrawImage(mut dst:Image,src:Image,x:i32,y:i32,tint:Color) {
+    ImageDrawImageRec(mut dst,src,rect(0,0,src.w,src.h),point(x,y),tint)
+}

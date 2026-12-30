@@ -1,0 +1,169 @@
+namespace bloodray
+
+priv fn premul(c:Color) -> Vector4 {
+    let v = ColorNormalize(c)
+    Vector4 { x:v.x*v.w,y:v.y*v.w,z:v.z*v.w,w:v.w }
+}
+priv fn straight(v:Vector4) -> Color {
+    if v.w <= 0.000001 { return BLANK }
+    vertex_color(Vector4 { x:v.x/v.w,y:v.y/v.w,z:v.z/v.w,w:v.w })
+}
+priv fn replace_pixels(mut img:Image,move result:Image) {
+    let format = img.format
+    let levels = img.mipmaps
+    img = move result
+    ImageFormat(mut img,format)
+    if levels > 1 { ImageMipmaps(mut img) }
+}
+pub fn ImageKernelConvolution(mut img:Image,kernel:[f32],size:i32) {
+    if !IsImageValid(img) || size <= 0 || size.to_u64() != kernel.len() { return }
+    let side = size.to_f64().sqrt().to_i32()
+    if side%2 == 0 || side*side != size { return }
+    for k in kernel { if !k.is_finite() { return } }
+    let out = GenImageColor(img.w,img.h,BLANK)
+    for y in 0i32..img.h {
+        for x in 0i32..img.w {
+            let sum = Vector4Zero()
+            for j in 0i32..side {
+                for i in 0i32..side {
+                    let c = img.get_pixel(x+i-side/2,y+j-side/2)
+                    sum = sum.add(ColorNormalize(c).scale(kernel[(j*side+i).to_u64()]))
+                }
+            }
+            out.set_pixel(x,y,vertex_color(sum))
+        }
+    }
+    replace_pixels(mut img,move out)
+}
+
+// Each sweep maintains one running total. Edges use only available texels.
+priv fn blur_axis(src:[Vector4],mut dst:[Vector4],rows:i32,cols:i32,radius:i32,vertical:bool) {
+    let step = if vertical { rows } else { 1i32 }
+    let pitch = if vertical { 1i32 } else { cols }
+    let r = std.num.min(radius,cols-1)
+    for row in 0i32..rows {
+        let base = row*pitch
+        let sum = Vector4Zero()
+        for i in 0i32..r { sum = sum.add(src[(base+i*step).to_u64()]) }
+        let count = r
+        for col in 0i32..cols {
+            if col+r < cols { sum = sum.add(src[(base+(col+r)*step).to_u64()]); count += 1 }
+            if col > r { sum = sum.sub(src[(base+(col-r-1)*step).to_u64()]); count -= 1 }
+            dst[(base+col*step).to_u64()] = sum.scale(1.0/count.to_f32())
+        }
+    }
+}
+pub fn ImageBlurGaussian(mut img:Image,radius:i32) {
+    if radius <= 0 || !IsImageValid(img) { return }
+    let pixels = Vec.with_capacity<Vector4>(img.data.len())
+    for c in img.data { pixels.push(premul(c)) }
+    let scratch = Vec.filled<Vector4>(img.data.len(),Vector4Zero())
+    for pass in 0..4 {
+        blur_axis(pixels,mut scratch,img.h,img.w,radius,false)
+        blur_axis(scratch,mut pixels,img.w,img.h,radius,true)
+    }
+    let out = GenImageColor(img.w,img.h,BLANK)
+    for i in 0..pixels.len() { out.data[i] = straight(pixels[i]) }
+    replace_pixels(mut img,move out)
+}
+
+// Catmull-Rom for enlargement, Mitchell-Netravali for reduction.
+priv fn cubic_weight(x:f32,reduce:bool) -> f32 {
+    if x >= 2.0 { return 0.0 }
+    if reduce {
+        if x < 1.0 { return ((21.0*x-36.0)*x*x+16.0)/18.0 }
+        return (((-7.0*x+36.0)*x-60.0)*x+32.0)/18.0
+    }
+    if x < 1.0 { return (1.5*x-2.5)*x*x+1.0 }
+    ((-0.5*x+2.5)*x-4.0)*x+2.0
+}
+priv fn resize_axis(img:Image,size:i32,vertical:bool) -> Image {
+    let n = if vertical { img.h } else { img.w }
+    let rows = if vertical { img.w } else { img.h }
+    let w = if vertical { rows } else { size }
+    let h = if vertical { size } else { rows }
+    let out = GenImageColor(w,h,BLANK)
+    let ratio = n.to_f32()/size.to_f32()
+    let spread = std.num.max(1.0,ratio)
+    for i in 0i32..size {
+        let mid = (i.to_f32()+0.5)*ratio-0.5
+        let lo = (mid-2.0*spread).ceil().to_i32()
+        let hi = (mid+2.0*spread).floor().to_i32()
+        for row in 0i32..rows {
+            let sum = Vector4Zero()
+            let total = 0.0f32
+            for k in lo..hi+1 {
+                let weight = cubic_weight((k.to_f32()-mid).abs()/spread,n > size)
+                let j = std.num.max(0i32,std.num.min(n-1,k))
+                let c = if vertical { img.get_pixel(row,j) } else { img.get_pixel(j,row) }
+                sum = sum.add(premul(c).scale(weight))
+                total += weight
+            }
+            let color = straight(sum.scale(1.0/total))
+            if vertical { out.set_pixel(row,i,color) } else { out.set_pixel(i,row,color) }
+        }
+    }
+    out
+}
+pub fn ImageResize(mut img:Image,w:i32,h:i32) {
+    if !valid_extent(w,h) || !IsImageValid(img) || (w == img.w && h == img.h) { return }
+    let format = img.format
+    let levels = img.mipmaps
+    if h < img.h { img = resize_axis(img,h,true) }
+    if w != img.w { img = resize_axis(img,w,false) }
+    if h != img.h { img = resize_axis(img,h,true) }
+    ImageFormat(mut img,format)
+    if levels > 1 { ImageMipmaps(mut img) }
+}
+pub fn ImageRotate(mut img:Image,degrees:i32) {
+    if !IsImageValid(img) { return }
+    let angle = (degrees%360+360)%360
+    if angle == 0 { return }
+    if angle == 90 { ImageRotateCW(mut img); return }
+    if angle == 270 { ImageRotateCCW(mut img); return }
+    if angle == 180 { ImageFlipHorizontal(mut img); ImageFlipVertical(mut img); return }
+    let rad = angle.to_f32()*0.017453293
+    let c = rad.cos()
+    let s = rad.sin()
+    let w = (img.w.to_f32()*c.abs()+img.h.to_f32()*s.abs()).ceil().to_i32()
+    let h = (img.w.to_f32()*s.abs()+img.h.to_f32()*c.abs()).ceil().to_i32()
+    if !valid_extent(w,h) { return }
+    let out = GenImageColor(w,h,BLANK)
+    let d = Rectangle { x:w.to_f32()*0.5,y:h.to_f32()*0.5,width:img.w.to_f32(),height:img.h.to_f32() }
+    ImageDrawImagePro(mut out,img,rect(0,0,img.w,img.h),d,point(img.w,img.h).scale(0.5),angle.to_f32(),WHITE)
+    replace_pixels(mut img,move out)
+}
+
+priv fn quantized(x:f32,bits:i32,alpha:bool) -> f32 {
+    if bits == 0 { return if alpha { 1.0 } else { 0.0 } }
+    let steps = ((1i32 << bits)-1).to_f32()
+    (Clamp(x,0.0,1.0)*steps).round()/steps
+}
+pub fn ImageDither(mut img:Image,r:i32,g:i32,b:i32,a:i32) {
+    for bits in [r,g,b,a] { if bits < 0 || bits > 8 { return } }
+    if !IsImageValid(img) || r+g+b+a > 16 || r+g+b+a == 0 { return }
+    let out = GenImageColor(img.w,img.h,BLANK)
+    let stride = img.w.to_u64()+2
+    let errors = Vec.filled<Vector4>(stride*2,Vector4Zero())
+    for y in 0i32..img.h {
+        let row = (y%2).to_u64()*stride
+        let next = stride-row
+        for x in 0i32..img.w {
+            let i = x.to_u64()+1
+            let v = ColorNormalize(img.get_pixel(x,y)).add(errors[row+i])
+            let q = Vector4 { x:quantized(v.x,r,false),y:quantized(v.y,g,false),z:quantized(v.z,b,false),w:quantized(v.w,a,true) }
+            out.set_pixel(x,y,vertex_color(q))
+            let e = v.sub(q).scale(0.0625)
+            errors[row+i] = Vector4Zero()
+            errors[row+i+1] = errors[row+i+1].add(e.scale(7.0))
+            errors[next+i-1] = errors[next+i-1].add(e.scale(3.0))
+            errors[next+i] = errors[next+i].add(e.scale(5.0))
+            errors[next+i+1] = errors[next+i+1].add(e)
+        }
+    }
+    if r == 5 && g == 6 && b == 5 && a == 0 { out.format = 3 }
+    if r == 5 && g == 5 && b == 5 && a == 1 { out.format = 5 }
+    if r == 4 && g == 4 && b == 4 && a == 4 { out.format = 6 }
+    if img.mipmaps > 1 { ImageMipmaps(mut out) }
+    img = move out
+}

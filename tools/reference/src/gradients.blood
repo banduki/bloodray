@@ -1,0 +1,56 @@
+namespace reference
+
+extern service Gradients {
+    fn linear(w:i32,h:i32,angle:i32,move a:Color,move b:Color) -> Image = "GenImageGradientLinear"
+    fn radial(w:i32,h:i32,density:f32,move a:Color,move b:Color) -> Image = "GenImageGradientRadial"
+    fn square(w:i32,h:i32,density:f32,move a:Color,move b:Color) -> Image = "GenImageGradientSquare"
+    fn write(@ptr mut dst:[u8],move c:Color,format:i32) = "SetPixelColor"
+    fn read(@ptr src:[u8],format:i32) -> Color = "GetPixelColor"
+}
+priv fn gradients() needs { Gradients,Raster,std.sys.Stdio } fails { std.sys.IoError } {
+    emit("namespace bloodray\n\n// Generated with tools/reference --gradients.\n")?
+    let a = Color { r:0,g:0,b:0,a:255 }
+    let b = Color { r:255,g:255,b:255,a:255 }
+    for i in 0..3 {
+        let name = if i == 0 { "GenImageGradientLinear" } else if i == 1 { "GenImageGradientRadial" } else { "GenImageGradientSquare" }
+        emit("test \"raylib 6.2 ${name}\" {\n")?
+        for j in 0u64..4 {
+            let angles = [0i32,90,45,180]
+            let angle = angles[j]
+            let w = if j < 2 { 6i32 } else { 5i32 }
+            let density = if j%2 == 0 { 0.0f32 } else { 0.25f32 }
+            let img = if i == 0 { Gradients.linear(w,4,angle,a,b) }
+                else if i == 1 { Gradients.radial(w,4,density,a,b) } else { Gradients.square(w,4,density,a,b) }
+            let param = if i == 0 { "${angle}" } else if j%2 == 0 { "0.0" } else { "0.25" }
+            emit("    gradient_check(${name}(${w},4,${param},BLACK,WHITE),[")?
+            for y in 0i32..4 {
+                for x in 0i32..w {
+                    let v = Raster.sample(img,x,y).r
+                    emit("${v},")?
+                }
+            }
+            emit("])\n")?
+            Raster.unload(img)
+        }
+        emit("}\n")?
+    }
+    for write in [true,false] {
+        let name = if write { "SetPixelColor" } else { "GetPixelColor" }
+        emit("test \"raylib 6.2 ${name}\" {\n")?
+        for f in 1i32..14 {
+            let bytes = Vec.filled<u8>(16,0)
+            Gradients.write(mut bytes,Color { r:231,g:61,b:99,a:82 },f)
+            let c = Gradients.read(bytes,f)
+            if write { emit("    packed_check(${f},[")? } else { emit("    unpacked_check(${f},[")? }
+            for v in bytes { emit("${v},")? }
+            if write { emit("])\n")? } else {
+                let r = c.r
+                let g = c.g
+                let b = c.b
+                let a = c.a
+                emit("],Color { r:${r},g:${g},b:${b},a:${a} })\n")?
+            }
+        }
+        emit("}\n")?
+    }
+}

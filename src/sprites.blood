@@ -38,7 +38,9 @@ fn image_bytes(img:Image,format:i32) -> Vec<u8> {
 }
 pub fn LoadTextureFromImage(img:Image) -> Texture2D needs { Textures } {
     if !IsImageValid(img) { return Texture2D {} }
-    texture_handle(rlLoadTexture(image_bytes(img,img.format),img.width(),img.height(),img.format,1))
+    let bytes = image_bytes(img,img.format)
+    for v in img.mip_data { bytes.push(v) }
+    texture_handle(rlLoadTexture(bytes,img.width(),img.height(),img.format,img.mipmaps))
 }
 pub fn LoadImageFromTexture(t:Texture2D) -> Image needs { Textures } {
     let .Some(sample) = texture_snapshot(t.id) else { return empty_image() }
