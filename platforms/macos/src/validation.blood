@@ -7,7 +7,7 @@ priv fn validate(g:Gpu,f:bloodray.Frame,m:Option<bloodray.Matrix>,expected:blood
     defer AppKit.release(target)
     let .Some(depth) = attachment(g,w,h,true) else { return 22 }
     defer AppKit.release(depth)
-    let .Some(buf) = Metal.buffer(g.device,f.vertices,f.vertices.len()*20,0) else { return 23 }
+    let .Some(buf) = Metal.buffer(g.device,f.vertices,f.vertices.len()*std.mem.size_of<bloodray.ClipVertex>(),0) else { return 23 }
     defer AppKit.release(buf)
     let .Some(cmd) = encode(g,f,0,target,depth,.Some(buf)) else { return 24 }
     Metal.commit(cmd)
@@ -87,6 +87,9 @@ priv fn overlap(reverse:bool) -> bloodray.Frame {
 
 }
 priv fn verify(g:Gpu,p:bloodray.Program) -> u8 needs { AppKit,Device,Metal,std.Unsafe,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
+    let material = scenes.material_scene()
+    let material_status = validate(g,material,.None,material.replay(),p)?
+    if material_status != 0 { return material_status }
     let strokes = scenes.stroke_scene()
     let stroke_status = validate(g,strokes,.None,strokes.replay(),p)?
     if stroke_status != 0 { return stroke_status }
@@ -104,7 +107,7 @@ priv fn verify(g:Gpu,p:bloodray.Program) -> u8 needs { AppKit,Device,Metal,std.U
     let raster = scenes.raster_scene()
     let raster_status = validate(g,raster,.None,raster.replay(),p)?
     if raster_status != 0 { return raster_status }
-    assert std.mem.size_of<bloodray.ClipVertex>() == 20
+    assert std.mem.size_of<bloodray.ClipVertex>() == 40
     let tri = bloodray.Frame.new(64,48)
     tri.clear(bloodray.BLACK)
     tri.triangle(bloodray.Vector2 { x:4.0,y:6.0 },bloodray.Vector2 { x:54.0,y:6.0 },bloodray.Vector2 { x:4.0,y:31.0 },bloodray.GOLD,bloodray.GOLD,bloodray.GOLD)

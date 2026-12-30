@@ -1,0 +1,101 @@
+namespace reference
+
+extern service MaterialRef {
+    fn set_texture(id:u32) = "rlSetTexture"
+    fn enable(id:u32) = "rlEnableTexture"
+    fn disable() = "rlDisableTexture"
+    fn uv(x:f32,y:f32) = "rlTexCoord2f"
+    fn normal(x:f32,y:f32,z:f32) = "rlNormal3f"
+    fn color(loc:i32,@ptr values:[f32],kind:i32,count:i32) = "rlSetUniform"
+    fn matrix(loc:i32,move m:Matrix) = "rlSetUniformMatrix"
+    fn matrices(loc:i32,@ptr data:[Matrix],count:i32) = "rlSetUniformMatrices"
+    fn quad() = "rlLoadDrawQuad"
+    fn cube() = "rlLoadDrawCube"
+}
+priv fn textured() needs { MaterialRef,RasterProfile } {
+    RasterProfile.begin(7)
+    RasterProfile.color(255,255,255,255)
+    MaterialRef.normal(0.0,0.0,1.0)
+    MaterialRef.uv(0.0,0.0)
+    RasterProfile.point(-1.0,-1.0,0.0)
+    MaterialRef.uv(1.0,0.0)
+    RasterProfile.point(1.0,-1.0,0.0)
+    MaterialRef.uv(1.0,1.0)
+    RasterProfile.point(1.0,1.0,0.0)
+    MaterialRef.uv(0.0,1.0)
+    RasterProfile.point(-1.0,1.0,0.0)
+    RasterProfile.end()
+    RasterProfile.flush()
+}
+priv fn material_capture() needs { MaterialRef,TextureRef,RasterProfile,RlProfile,NativeBench,Spatial,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(32,16,c"texture and shader state")
+    assert NativeBench.ready()
+    defer NativeBench.close()
+    let target = NativeBench.target(32,16)
+    defer NativeBench.release(target)
+    NativeBench.bind(target.id)
+    defer NativeBench.unbind()
+    NativeBench.clear_color(0,0,0,255)
+    NativeBench.clear()
+    let id = Spatial.op_MatrixIdentity()
+    RasterProfile.projection(id)
+    RasterProfile.view(id)
+    NativeBench.no_cull()
+    let tex = TextureRef.load([255,0,0,255,0,255,0,255,0,0,255,255,255,255,255,255],2,2,7,1)
+    assert tex != 0
+    NativeBench.viewport(0,0,8,16)
+    MaterialRef.set_texture(tex)
+    textured()
+    MaterialRef.set_texture(0)
+    TextureRef.drop(tex)
+    tex = TextureRef.load([255,0,0,255,0,255,0,255,0,0,255,255,255,255,255,255],2,2,7,1)
+    assert tex != 0
+    TextureRef.update(tex,0,0,1,1,7,[255,255,0,255])
+    NativeBench.viewport(8,0,8,16)
+    MaterialRef.set_texture(tex)
+    textured()
+    MaterialRef.set_texture(0)
+    let program = NativeBench.shader(c"#version 330 core\nlayout(location=0) in vec3 position; layout(location=1) in vec2 uv; uniform mat4 mvp; out vec2 st; void main(){gl_Position=mvp*vec4(position,1.0);st=uv;}",c"#version 330 core\nin vec2 st; uniform sampler2D texture0; uniform vec4 colDiffuse; out vec4 result; void main(){result=texture(texture0,st).bgra*colDiffuse;}")
+    assert program != 0
+    defer NativeBench.drop_program(program)
+    NativeBench.use(program)
+    let transform = NativeBench.uniform(program,c"mvp")
+    let color = NativeBench.uniform(program,c"colDiffuse")
+    MaterialRef.enable(tex)
+    MaterialRef.matrix(transform,id)
+    MaterialRef.color(color,[1.0,1.0,0.0,1.0],3,1)
+    NativeBench.viewport(16,0,8,16)
+    MaterialRef.quad()
+    MaterialRef.disable()
+    TextureRef.drop(tex)
+    MaterialRef.enable(TextureRef.default_texture())
+    MaterialRef.matrices(transform,[id],1)
+    MaterialRef.color(color,[1.0,0.0,1.0,1.0],3,1)
+    NativeBench.viewport(24,0,8,16)
+    let failed = RlProfile.load(c"#version 330 core\ninvalid shader",c"#version 330 core\nout vec4 pixel; void main(){pixel=vec4(1.0);}")
+    assert failed == 0
+    MaterialRef.cube()
+    MaterialRef.disable()
+    NativeBench.use(0)
+    assert RlProfile.error() == 0
+    let bytes = Vec.filled<u8>(2048,0)
+    NativeBench.read(0,0,32,16,0x1908,0x1401,mut bytes)
+    emit("namespace scenes\n\n// Generated with --materials.\n")?
+    emit("test \"rlgl shader and texture scene\" {\n    let image = material_scene().replay()\n")?
+    for y in 0u64..16 {
+        let row = ""
+        for x in 0u64..32 {
+            let i = ((15-y)*32+x)*4
+            let r = bytes[i]
+            let g = bytes[i+1]
+            let b = bytes[i+2]
+            assert (r == 0 || r == 255) && (g == 0 || g == 255) && (b == 0 || b == 255) && bytes[i+3] == 255
+            let code = r/255*4+g/255*2+b/255
+            row.push("${code}")
+        }
+        emit("    check_raster_row(image,${y},\"${row}\")\n")?
+    }
+    emit("}\n")?
+}

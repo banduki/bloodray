@@ -1,0 +1,87 @@
+namespace bloodray
+
+// Every recorded batch captures its own immutable shader and texels. A
+// later update or unload cannot change previously submitted geometry.
+pub struct Material {
+    base_texture:bool = false
+    program:Program = Program {}
+    matrices:Vec<Matrix> = []
+    matrix:Option<Matrix> = .None
+}
+pub struct TextureSample { image:Image,sampler:SamplerState }
+
+priv fn axis(n:i32,limit:i32,wrap:i32) -> i32 {
+    if wrap == RL_TEXTURE_WRAP_CLAMP { return std.num.max(0i32,std.num.min(n,limit-1)) }
+    if wrap == RL_TEXTURE_WRAP_MIRROR_CLAMP {
+        return std.num.min(limit-1,if n < 0 { -1-n } else { n })
+    }
+    let period = if wrap == RL_TEXTURE_WRAP_MIRROR_REPEAT { limit*2 } else { limit }
+    let i = (n%period+period)%period
+    if i >= limit { period-1-i } else { i }
+}
+fn TextureSample.at(t:TextureSample,x:i32,y:i32) -> Color {
+    t.image.get_pixel(axis(x,t.image.width(),t.sampler.wrap_s),axis(y,t.image.height(),t.sampler.wrap_t))
+}
+pub fn TextureSample.sample(t:TextureSample,uv:Vector2) -> Color {
+    let x = Clamp(uv.x*t.image.width().to_f32(),-1000000000.0,1000000000.0)
+    let y = Clamp(uv.y*t.image.height().to_f32(),-1000000000.0,1000000000.0)
+    if !x.is_finite() || !y.is_finite() { return BLANK }
+    if t.sampler.mag_filter == RL_TEXTURE_FILTER_NEAREST { return t.at(x.floor().to_i32(),y.floor().to_i32()) }
+    let i = (x-0.5).floor().to_i32()
+    let j = (y-0.5).floor().to_i32()
+    let u = x-0.5-i.to_f32()
+    let v = y-0.5-j.to_f32()
+    let a = ColorNormalize(t.at(i,j)).lerp(ColorNormalize(t.at(i+1,j)),u)
+    let b = ColorNormalize(t.at(i,j+1)).lerp(ColorNormalize(t.at(i+1,j+1)),u)
+    vertex_color(a.lerp(b,v))
+}
+fn FragmentShader.shade(s:FragmentShader,c:Color,x:u64,y:u64,uv:Vector2) -> Color {
+    if s.texture is .Some(t) { return s.sample(ColorTint(c,t.sample(uv)),x,y) }
+    s.sample(c,x,y)
+}
+fn texture_snapshot(id:u32) -> Option<TextureSample> needs { Textures } {
+    let .Some(info) = Textures.info(id) else { return .None }
+    if info.cube || info.depth || info.format > 13 { return .None }
+    let .Some(data) = Textures.read(id,0,0) else { return .None }
+    let img = GenImageColor(info.width,info.height,BLANK)
+    let stride = level_size(1,1,info.format)
+    for i in 0..img.data.len() { img.data[i] = vertex_color(unpack_texel(data,i*stride,info.format)) }
+    .Some(TextureSample { image:move img,sampler:info.sampler })
+}
+pub fn rlSetTexture(id:u32) needs { Textures,Drawing } {
+    let material = Drawing.material() ?? Material {}
+    if id == 0 || id == rlGetTextureIdDefault() { material.program.fragment.texture = .None }
+    else {
+        let .Some(texture) = texture_snapshot(id) else { return }
+        material.program.fragment.texture = .Some(move texture)
+    }
+    material.base_texture = id > rlGetTextureIdDefault()
+    Drawing.bind(material)
+}
+pub fn rlTexCoord2f(x:f32,y:f32) needs { RenderState } { RenderState.uv(Vector2 { x,y }) }
+pub fn rlNormal3f(x:f32,y:f32,z:f32) needs { RenderState } { RenderState.normal(Vector3 { x,y,z }) }
+
+priv fn face_vertex(p:Vector3,normal:Vector3,u:f32,v:f32) -> ClipVertex {
+    ClipVertex { position:Vector4 { x:p.x,y:p.y,z:p.z,w:1.0 },color:WHITE,normal,uv:Vector2 { x:u,y:v } }
+}
+priv fn draw_face(center:Vector3,right:Vector3,up:Vector3,normal:Vector3) needs { RenderState,Drawing } {
+    let a = face_vertex(center.sub(right).sub(up),normal,0.0,0.0)
+    let b = face_vertex(center.add(right).sub(up),normal,1.0,0.0)
+    let c = face_vertex(center.add(right).add(up),normal,1.0,1.0)
+    let d = face_vertex(center.sub(right).add(up),normal,0.0,1.0)
+    submit_geometry([a,b,c,d])
+}
+pub fn rlLoadDrawQuad() needs { RenderState,Drawing } {
+    draw_face(Vector3Zero(),Vector3 { x:1.0,y:0.0,z:0.0 },Vector3 { x:0.0,y:1.0,z:0.0 },Vector3 { x:0.0,y:0.0,z:1.0 })
+}
+pub fn rlLoadDrawCube() needs { RenderState,Drawing } {
+    let x = Vector3 { x:1.0,y:0.0,z:0.0 }
+    let y = Vector3 { x:0.0,y:1.0,z:0.0 }
+    let z = Vector3 { x:0.0,y:0.0,z:1.0 }
+    draw_face(z,x,y,z)
+    draw_face(z.negate(),x.negate(),y,z.negate())
+    draw_face(x,z.negate(),y,x)
+    draw_face(x.negate(),z,y,x.negate())
+    draw_face(y,x,z.negate(),y)
+    draw_face(y.negate(),x,z,y.negate())
+}

@@ -21,7 +21,7 @@ The portable example returns zero on success. The [sunset example](examples/scen
 
 On macOS, run `blood run mac.main`. Click in the window or press Space to toggle the moon. Press Escape to close it. Run `blood run mac.main -- --city` for 121 towers drawn from one indexed mesh. Both windows require Metal. The software renderer remains available for headless tests and image export.
 
-See the [Metal guide and benchmark results](docs/metal.md) for shader examples, validation and remaining limitations.
+The [macOS graphics report](docs/graphics.md) maps all 163 rlgl functions to their implementations and describes the compatibility limits. See the [Metal guide and benchmark results](docs/metal.md) for shader examples, validation and remaining limitations.
 
 ## Use the library
 

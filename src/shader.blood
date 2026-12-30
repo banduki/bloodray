@@ -2,8 +2,8 @@ namespace bloodray
 
 // Typed stage expressions. The fixed interface uses object coordinates,
 // linear float colors and one height value per instance.
-pub struct VertexShader { scale: f32 = 1.0, lift: f32 = 0.0, ops:Vec<ScalarOp> = [] }
-pub struct FragmentShader { pattern:Option<Image> = .None, tint: Color = WHITE, ops:Vec<ColorOp> = [] }
+pub struct VertexShader { normal_scale:f32 = 0.0,scale: f32 = 1.0, lift: f32 = 0.0, ops:Vec<ScalarOp> = [] }
+pub struct FragmentShader { diffuse:Color = WHITE,texture:Option<TextureSample> = .None,pattern:Option<Image> = .None, tint: Color = WHITE, ops:Vec<ColorOp> = [] }
 pub struct ComputeShader { base: f32 = 0.22, amplitude: f32 = 0.5, peak: f32 = 3.4, ops:Vec<ScalarOp> = [] }
 pub struct Program {
     vertex: VertexShader = VertexShader {}
@@ -21,7 +21,7 @@ pub fn FragmentShader.run(s: FragmentShader,c: Color) -> Color {
     out
 }
 pub fn FragmentShader.sample(s:FragmentShader,c:Color,x:u64,y:u64) -> Color {
-    let shaded = s.run(c)
+    let shaded = ColorTint(s.run(c),s.diffuse)
     if s.pattern is .Some(img) {
         let texel = img.get_pixel((x%img.width().to_u64()).to_i32(),(y%img.height().to_u64()).to_i32())
         return ColorTint(shaded,texel)
@@ -69,7 +69,7 @@ pub fn ColorOp.run(op:ColorOp,c:Color) -> Color {
     }
 }
 pub fn Program.valid(p:Program) -> bool {
-    if !p.vertex.lift.is_finite() || !p.vertex.scale.is_finite() ||
+    if !p.vertex.normal_scale.is_finite() || !p.vertex.lift.is_finite() || !p.vertex.scale.is_finite() ||
         !p.compute.base.is_finite() || !p.compute.peak.is_finite() || !p.compute.amplitude.is_finite() { return false }
     for op in p.vertex.ops { if !op.valid() { return false } }
     for op in p.compute.ops { if !op.valid() { return false } }

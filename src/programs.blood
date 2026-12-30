@@ -36,6 +36,7 @@ pub enum LinkedProgram {
     Compute { kernel:BufferKernel }
 }
 struct ProgramState {
+    uniforms:Map<u32,Uniforms>
     stages:Map<u32,ShaderStage>
     programs:Map<u32,LinkedProgram>
     next:u32 = 4
@@ -44,9 +45,11 @@ struct ProgramState {
 priv fn program_table() -> std.sync.Shared<std.sync.Mutex<ProgramState>> {
     let programs = Map.new<u32,LinkedProgram>()
     programs.insert(rlGetShaderIdDefault(),.Graphics { shader:Program {} })
-    std.sync.Shared.new_mutex<ProgramState>(ProgramState { stages:Map.new<u32,ShaderStage>(),programs:move programs })
+    std.sync.Shared.new_mutex<ProgramState>(ProgramState { uniforms:Map.new<u32,Uniforms>(),stages:Map.new<u32,ShaderStage>(),programs:move programs })
 }
 pub service Programs {
+    fn uniforms(id:u32) -> Uniforms
+    fn save(id:u32,value:Uniforms)
     fn stage(code:ShaderStage) -> u32
     fn source(id:u32) -> Option<ShaderStage>
     fn link(program:LinkedProgram) -> u32
@@ -58,6 +61,12 @@ pub service Programs {
 }
 pub layer ShaderLibrary: Programs {
     let table:std.sync.Shared<std.sync.Mutex<ProgramState>> = program_table()
+    fn uniforms(id:u32) -> Uniforms {
+        table.with_mutex(|mut p:ProgramState| { p.uniforms.lookup(id) ?? Uniforms {} })
+    }
+    fn save(id:u32,value:Uniforms) {
+        table.with_mutex(|mut p:ProgramState| { if p.programs.contains(id) { p.uniforms.insert(id,value.clone()) } })
+    }
     fn stage(code:ShaderStage) -> u32 {
         table.with_mutex(|mut p:ProgramState| {
             let id = p.next
@@ -94,6 +103,7 @@ pub layer ShaderLibrary: Programs {
             if id > rlGetShaderIdDefault() {
                 if p.active == id { p.active = rlGetShaderIdDefault() }
                 let _old = p.programs.remove(id)
+                let _bindings = p.uniforms.remove(id)
             }
         })
     }

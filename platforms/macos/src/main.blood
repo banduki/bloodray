@@ -645,7 +645,7 @@ priv fn present(mut s:Session,g:Gpu,move f:bloodray.Frame) -> bool needs { Metal
     if !f.reuse {
         let next:Option<Obj> = .None
         if !f.vertices.is_empty() {
-            let .Some(buffer) = Metal.buffer(g.device,f.vertices,f.vertices.len()*20,0) else { return false }
+            let .Some(buffer) = Metal.buffer(g.device,f.vertices,f.vertices.len()*std.mem.size_of<bloodray.ClipVertex>(),0) else { return false }
             next = .Some(buffer)
         }
         if s.resident is .Some(old) { AppKit.release(old) }

@@ -118,6 +118,12 @@ priv fn scalar_code(mut code:str,ops:[bloodray.ScalarOp],name:str) {
 priv fn emit_tint(mut code:str,t:bloodray.Color) {
     code.push("c=float4(uint4(round(c*255))*uint4(${t.r},${t.g},${t.b},${t.a})/255u)/255.0f;\n")
 }
+priv fn address_mode(wrap:i32) -> str {
+    if wrap == bloodray.RL_TEXTURE_WRAP_CLAMP { return "clamp_to_edge" }
+    if wrap == bloodray.RL_TEXTURE_WRAP_MIRROR_REPEAT { return "mirrored_repeat" }
+    if wrap == bloodray.RL_TEXTURE_WRAP_MIRROR_CLAMP { return "clamp_to_edge" }
+    "repeat"
+}
 priv fn source(p:bloodray.Program,side:u64) -> str {
     let count = side*side
     let center = (side.to_f32()-1.0)*0.5
@@ -125,19 +131,31 @@ priv fn source(p:bloodray.Program,side:u64) -> str {
     let s = p.compute
     let v = p.vertex
     let code = "#include <metal_stdlib>\nusing namespace metal;\n"
-    code.push("struct V { packed_float4 pos; uchar4 color; }; struct Out { float4 pos [[position]]; float4 color; float size [[point_size]]; };\n")
+    code.push("struct V { packed_float4 pos; uchar4 color; packed_float2 uv; packed_float3 normal; }; struct Out { float4 pos [[position]]; float4 color; float size [[point_size]]; float2 uv; };\n")
     code.push("kernel void heights(device float4 *out [[buffer(0)]], uint i [[thread_position_in_grid]]) { if(i>=${count}) return; float2 xz=float2(i/${side},i%${side})-float(${center});")
     code.push("float h=float(${s.base})+float(${s.amplitude})*(cos(dot(xz,float2(0.84f,0.44f)))+1.0f)+float(${s.peak})*saturate(1.0f-length(xz)/5.5f);\n")
     scalar_code(mut code,s.ops,"h")
     code.push("out[i]=float4(xz,h,1); }\n")
     code.push("vertex Out vs(uint i [[vertex_id]],uint j [[instance_id]],device const V *in [[buffer(0)]],constant float4x4 &m [[buffer(1)]],device const float4 *inst [[buffer(2)]],constant float &size [[buffer(3)]]) { float4 a=in[i].pos; float4 c=float4(in[i].color)/255.0f;")
     code.push("if(inst[j].w<0){c=float4(inst[j].xyz,-inst[j].w-1.0f);} else if(inst[j].w>0){ float4 t=inst[j]; a.xz+=t.xy; a.y*=t.z; a.w=1; c.rgb=floor(c.rgb*floor(mix(float3(76,191,213),float3(255,175,121),saturate(t.z/4.6f))))/255.0f; }")
+    if v.normal_scale != 0.0 { code.push("a.y+=float(in[i].normal.y)*float(${v.normal_scale});") }
     code.push("a.y=a.y*float(${v.scale})+float(${v.lift});\n")
     scalar_code(mut code,v.ops,"a.y")
-    code.push("float4 q=m*a; q.z=(q.z+q.w)*0.5f; return Out{q,c,size}; }\n")
+    code.push("float4 q=m*a; q.z=(q.z+q.w)*0.5f; return Out{q,c,size,float2(in[i].uv)}; }\n")
     code.push("fragment float4 fs(Out o [[stage_in]]")
     if p.fragment.pattern is .Some(_) { code.push(",texture2d<float> tex [[texture(0)]]") }
+    if p.fragment.texture is .Some(_) { code.push(",texture2d<float> diffuse [[texture(1)]]") }
     code.push(") { float4 c=o.color;\n")
+    if p.fragment.texture is .Some(tex) {
+        let s_address = address_mode(tex.sampler.wrap_s)
+        let t_address = address_mode(tex.sampler.wrap_t)
+        let filter = if tex.sampler.mag_filter == bloodray.RL_TEXTURE_FILTER_LINEAR { "linear" } else { "nearest" }
+        code.push("constexpr sampler surface(coord::normalized,s_address::${s_address},t_address::${t_address},filter::${filter});")
+        code.push("float2 coord=o.uv;")
+        if tex.sampler.wrap_s == bloodray.RL_TEXTURE_WRAP_MIRROR_CLAMP { code.push("coord.x=abs(coord.x);") }
+        if tex.sampler.wrap_t == bloodray.RL_TEXTURE_WRAP_MIRROR_CLAMP { code.push("coord.y=abs(coord.y);") }
+        code.push("float4 pixel=diffuse.sample(surface,coord);c=float4(uint4(round(c*255))*uint4(round(pixel*255))/255u)/255.0f;")
+    }
     if tint != bloodray.WHITE { emit_tint(mut code,tint) }
     for op in p.fragment.ops {
         match op {
@@ -146,6 +164,7 @@ priv fn source(p:bloodray.Program,side:u64) -> str {
             .SwapRedBlue => code.push("c=c.bgra;\n")
         }
     }
+    if p.fragment.diffuse != bloodray.WHITE { emit_tint(mut code,p.fragment.diffuse) }
     if p.fragment.pattern is .Some(_) {
         code.push("constexpr sampler point(coord::normalized,address::repeat,filter::nearest); float4 t=tex.sample(point,o.pos.xy/float2(tex.get_width(),tex.get_height())); c=float4(uint4(round(c*255))*uint4(round(t*255))/255u)/255.0f;\n")
     }
@@ -155,7 +174,7 @@ priv fn source(p:bloodray.Program,side:u64) -> str {
 
 @derive(Copy)
 priv struct Gpu {
-    pattern:Option<Obj> = .None, index_count:u64, count:u64, precomputed:bool = false,
+    surface:Option<Obj> = .None,pattern:Option<Obj> = .None, index_count:u64, count:u64, precomputed:bool = false,
     descriptor:Obj, variants:Obj,
     device:Obj, queue:Obj, pipeline:Obj, flat:Obj, depth:Obj, read_depth:Obj, compute:Obj,
     mesh:Obj, indices:Obj, slots:[Obj;3]
@@ -228,7 +247,7 @@ priv fn build(gpu:Obj,p:bloodray.Program,side:u64,geometry:bloodray.IndexedMesh)
     if !geometry.valid() { return .None }
     let v = geometry.vertices
     let ix = geometry.indices
-    let .Some(mesh) = Metal.buffer(gpu,v,v.len()*20,0) else { return .None }
+    let .Some(mesh) = Metal.buffer(gpu,v,v.len()*std.mem.size_of<bloodray.ClipVertex>(),0) else { return .None }
     defer AppKit.release(mesh)
     let .Some(indices) = Metal.indices(gpu,ix,ix.len()*2,0) else { return .None }
     defer AppKit.release(indices)
@@ -239,29 +258,25 @@ priv fn build(gpu:Obj,p:bloodray.Program,side:u64,geometry:bloodray.IndexedMesh)
     let .Some(c) = Metal.allocate(gpu,side*side*16,0) else { return .None }
     defer AppKit.release(c)
     let pattern:Option<Obj> = .None
+    let surface:Option<Obj> = .None
     if p.fragment.pattern is .Some(img) {
-        let w = img.width().to_u64()
-        let h = img.height().to_u64()
-        let td = Device.descriptor(Device.texture_class(),70,w,h,false)
-        Device.storage(td,0)
-        Metal.usage(td,1)
-        let .Some(tex) = Device.texture(gpu,td) else { return .None }
-        let bytes = Vec.new<u8>()
-        for pixel in img.pixels() {
-            bytes.push(pixel.r)
-            bytes.push(pixel.g)
-            bytes.push(pixel.b)
-            bytes.push(pixel.a)
-        }
-        Device.upload(tex,Region { w,h },0,bytes,w*4)
-        pattern = .Some(tex)
+        pattern = image_texture(gpu,img)
+        if pattern is .None { return .None }
     }
-    .Some(Gpu { descriptor:Metal.keep(desc),variants:AppKit.create(Metal.cache_class()),pattern,index_count:ix.len(),count:side*side,device:Metal.keep(gpu),queue:Metal.keep(queue),pipeline:Metal.keep(pipeline),
+    if p.fragment.texture is .Some(t) {
+        surface = image_texture(gpu,t.image)
+        if surface is .None {
+            if pattern is .Some(tex) { AppKit.release(tex) }
+            return .None
+        }
+    }
+    .Some(Gpu { descriptor:Metal.keep(desc),variants:AppKit.create(Metal.cache_class()),surface,pattern,index_count:ix.len(),count:side*side,device:Metal.keep(gpu),queue:Metal.keep(queue),pipeline:Metal.keep(pipeline),
         flat:Metal.keep(flat),read_depth:Metal.keep(read_depth),depth:Metal.keep(depth),compute:Metal.keep(compute),mesh:Metal.keep(mesh),indices:Metal.keep(indices),
         slots:[Metal.keep(a),Metal.keep(b),Metal.keep(c)] })
 }
 priv fn destroy(g:Gpu) needs { AppKit } {
     if g.pattern is .Some(tex) { AppKit.release(tex) }
+    if g.surface is .Some(tex) { AppKit.release(tex) }
     for slot in g.slots { AppKit.release(slot) }
     AppKit.release(g.mesh)
     AppKit.release(g.indices)
@@ -281,17 +296,17 @@ priv fn attachment(g:Gpu,w:u64,h:u64,depth:bool) -> Option<Obj> needs { Device,M
     Metal.usage(desc,4)
     Device.texture(g.device,desc)
 }
-priv fn encode(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf:Option<Obj>) -> Option<Obj> needs { AppKit,Metal } {
+priv fn encode(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf:Option<Obj>) -> Option<Obj> needs { AppKit,Metal,Device } {
     let .Some(cmd) = Metal.command(g.queue) else { return .None }
     if !encode_pass(g,frame,slot,target,depth,buf,cmd,.None) { return .None }
     .Some(cmd)
 }
 priv fn encode_pass(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf:Option<Obj>,cmd:Obj,
-    pass_options:Option<bloodray.Pass>) -> bool needs { AppKit,Metal } {
+    pass_options:Option<bloodray.Pass>) -> bool needs { AppKit,Metal,Device } {
     encode_surface(g,frame,slot,target,depth,buf,cmd,pass_options,false)
 }
 priv fn encode_surface(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf:Option<Obj>,cmd:Obj,
-    pass_options:Option<bloodray.Pass>,preserve_depth:bool) -> bool needs { AppKit,Metal } {
+    pass_options:Option<bloodray.Pass>,preserve_depth:bool) -> bool needs { AppKit,Metal,Device } {
     if !g.precomputed && frame.instances is .Some(_) {
         let .Some(kernel) = Metal.kernel(cmd) else { return false }
         Metal.select_kernel(kernel,g.compute)
@@ -320,29 +335,38 @@ priv fn encode_surface(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,
     let current = baseline
     let visible = configure_raster(enc,frame.width,frame.height,base,current)
     Metal.use(enc,g.pipeline)
-    if g.pattern is .Some(tex) { Metal.sample(enc,tex,0) }
+    bind_defaults(g,enc)
     Metal.matrix(enc,[0.0,0.0,0.0,0.0],16,2)
     if buf is .Some(vertices) {
         Metal.vertices(enc,vertices,0,0)
+        let bound:u64 = 0
         for b in frame.batches {
+            if bound != b.revision || current.blend != b.raster.blend || current.image_blend != b.raster.image_blend {
+                let .Some(pipeline) = blend_pipeline(g,b.raster,b.material) else { Metal.end(enc); return false }
+                Metal.use(enc,pipeline)
+                bound = b.revision
+                if b.material is .Some(style) {
+                    if style.program.fragment.pattern is .Some(image) && !bind_image(g,enc,image,0) { Metal.end(enc); return false }
+                    if style.program.fragment.texture is .Some(t) && !bind_image(g,enc,t.image,1) { Metal.end(enc); return false }
+                } else { bind_defaults(g,enc) }
+            }
             if current != b.raster {
-                if current.blend != b.raster.blend || current.image_blend != b.raster.image_blend {
-                    let .Some(pipeline) = blend_pipeline(g,b.raster) else { Metal.end(enc); return false }
-                    Metal.use(enc,pipeline)
-                }
                 current = b.raster
                 visible = configure_raster(enc,frame.width,frame.height,base,current)
             }
             if !visible { continue }
             let depth_state = if !current.depth_test { g.flat } else if current.depth_write { g.depth } else { g.read_depth }
             Metal.depth(enc,depth_state)
-            Metal.matrix(enc,bloodray.MatrixToFloatV(b.matrix),64,1)
+            let transform = b.matrix
+            if b.material is .Some(style) && style.matrix is .Some(override) { transform = override }
+            Metal.matrix(enc,bloodray.MatrixToFloatV(transform),64,1)
             if b.colors.is_empty() { Metal.draw(enc,if b.lines { 1 } else if current.polygon == bloodray.POLYGON_POINT { 0 } else { 3 },b.first,b.count) }
             else { draw_instances(enc,b) }
         }
     }
     if frame.instances is .Some(matrix) {
         Metal.use(enc,g.pipeline)
+        bind_defaults(g,enc)
         if current != baseline { let _restored = configure_raster(enc,frame.width,frame.height,base,baseline) }
         Metal.depth(enc,g.depth)
         Metal.vertices(enc,g.mesh,0,0)
@@ -389,8 +413,8 @@ priv fn metal_op(op:i32) -> u64 {
     else if op == bloodray.RL_MAX { 4 }
     else { 0 }
 }
-priv fn blend_pipeline(g:Gpu,state:bloodray.RasterState) -> Option<Obj> needs { AppKit,Metal } {
-    if state.image_blend { return .Some(g.pipeline) }
+priv fn blend_pipeline(g:Gpu,state:bloodray.RasterState,material:Option<bloodray.Material>) -> Option<Obj> needs { AppKit,Metal,Device } {
+    if state.image_blend && material is .None { return .Some(g.pipeline) }
     let b = state.blend
     let rgb = b.factors.rgb
     let alpha = b.factors.alpha
@@ -402,18 +426,41 @@ priv fn blend_pipeline(g:Gpu,state:bloodray.RasterState) -> Option<Obj> needs { 
     let aop = metal_op(alpha.op)
     let code = if b.enabled { (((((sr*16+dr)*16+sa)*16+da)*8+rop)*8+aop)+1 } else { 0u64 }
     let key = Metal.number(Metal.number_class(),code*16+b.mask.to_u64())
+    if material is .Some(style) {
+        let text = source(style.program,1)
+        text.push("// blend ${code} mask ${b.mask} image ${state.image_blend}\n")
+        let name = AppKit.utf8(AppKit.allocate(AppKit.string_class()),std.bytes.of_str(text),4)
+        defer AppKit.release(name)
+        if AppKit.lookup(g.variants,name) is .Some(found) { return .Some(found) }
+        let .Some(lib) = Device.compile(g.device,name,.None,0) else { return .None }
+        defer AppKit.release(lib)
+        let .Some(vs) = Metal.function(lib,AppKit.string(AppKit.string_class(),c"vs")) else { return .None }
+        defer AppKit.release(vs)
+        let .Some(fs) = Metal.function(lib,AppKit.string(AppKit.string_class(),c"fs")) else { return .None }
+        defer AppKit.release(fs)
+        let descriptor = AppKit.create(Metal.pipeline_class())
+        defer AppKit.release(descriptor)
+        Metal.vertex(descriptor,vs)
+        Metal.fragment(descriptor,fs)
+        Metal.format(Metal.at(Metal.colors(descriptor),0),80)
+        Metal.depth_format(descriptor,252)
+        return variant(g,descriptor,name,state)
+    }
     if AppKit.lookup(g.variants,key) is .Some(found) { return .Some(found) }
-    // Only the encoding thread mutates this renderer's pipeline descriptor.
-    let color = Metal.at(Metal.colors(g.descriptor),0)
+    return variant(g,g.descriptor,key,state)
+}
+priv fn variant(g:Gpu,descriptor:Obj,key:Obj,state:bloodray.RasterState) -> Option<Obj> needs { AppKit,Metal } {
+    let b = state.blend
+    let color = Metal.at(Metal.colors(descriptor),0)
     Metal.blend(color,b.enabled)
     Metal.color_mask(color,b.mask.to_u64())
-    Metal.src(color,sr)
-    Metal.dst(color,dr)
-    Metal.src_alpha(color,sa)
-    Metal.dst_alpha(color,da)
-    Metal.rgb_op(color,rop)
-    Metal.alpha_op(color,aop)
-    let .Some(result) = Metal.pipeline(g.device,g.descriptor,0) else { return .None }
+    Metal.src(color,metal_factor(b.factors.rgb.src,false))
+    Metal.dst(color,metal_factor(b.factors.rgb.dst,false))
+    Metal.src_alpha(color,if state.image_blend { 1 } else { metal_factor(b.factors.alpha.src,true) })
+    Metal.dst_alpha(color,metal_factor(b.factors.alpha.dst,true))
+    Metal.rgb_op(color,metal_op(b.factors.rgb.op))
+    Metal.alpha_op(color,metal_op(b.factors.alpha.op))
+    let .Some(result) = Metal.pipeline(g.device,descriptor,0) else { return .None }
     defer AppKit.release(result)
     if Metal.cache_size(g.variants) >= 128 { Metal.reset_cache(g.variants) }
     Metal.insert(g.variants,result,key)
@@ -439,4 +486,33 @@ priv fn draw_instances(enc:Obj,b:bloodray.Batch) needs { Metal } {
         start += n
     }
     Metal.matrix(enc,[0.0,0.0,0.0,0.0],16,2)
+}
+
+priv fn bind_defaults(g:Gpu,enc:Obj) needs { Metal } {
+    if g.pattern is .Some(tex) { Metal.sample(enc,tex,0) }
+    if g.surface is .Some(tex) { Metal.sample(enc,tex,1) }
+}
+priv fn bind_image(g:Gpu,enc:Obj,img:bloodray.Image,slot:u64) -> bool needs { Device,Metal,AppKit } {
+    let .Some(texture) = image_texture(g.device,img) else { return false }
+    defer AppKit.release(texture)
+    Metal.sample(enc,texture,slot)
+    true
+}
+priv fn image_texture(gpu:Obj,img:bloodray.Image) -> Option<Obj> needs { Device,Metal } {
+    let w = img.width().to_u64()
+    let h = img.height().to_u64()
+    let td = Device.descriptor(Device.texture_class(),70,w,h,false)
+    Device.storage(td,0)
+    Metal.usage(td,1)
+    let .Some(texture) = Device.texture(gpu,td) else { return .None }
+    let bytes = Vec.filled<u8>(w*h*4,0)
+    for i in 0..w*h {
+        let c = img.pixels()[i]
+        bytes[i*4] = c.r
+        bytes[i*4+1] = c.g
+        bytes[i*4+2] = c.b
+        bytes[i*4+3] = c.a
+    }
+    Device.upload(texture,Region { w,h },0,bytes,w*4)
+    .Some(texture)
 }

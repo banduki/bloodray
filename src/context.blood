@@ -26,6 +26,8 @@ fn push_plane() needs { RenderState,Drawing } {
         width:rlGetFramebufferWidth(),height:rlGetFramebufferHeight() })
 }
 pub service Drawing {
+    fn material() -> Option<Material>
+    fn bind(material:Material)
     fn enter(plane:DrawingPlane)
     fn leave()
     fn plane() -> Option<DrawingPlane>
@@ -39,7 +41,13 @@ pub service Drawing {
     fn circle(x: i32, y: i32, radius: f32, c: Color)
 }
 
+priv fn material_state() -> std.sync.Shared<std.sync.Mutex<Option<Material>>> {
+    std.sync.Shared.new_mutex<Option<Material>>(.None)
+}
 pub layer Target(ctx: view Context): Drawing {
+    let binding:std.sync.Shared<std.sync.Mutex<Option<Material>>> = material_state()
+    fn material() -> Option<Material> { binding.with_mutex(|mut value:Option<Material>| { value.clone() }) }
+    fn bind(material:Material) { binding.with_mutex(|mut value:Option<Material>| { value = .Some(material.clone()) }) }
     let planes:std.sync.Shared<std.sync.Mutex<Vec<DrawingPlane>>> = plane_stack()
     fn enter(plane:DrawingPlane) { planes.with_mutex(|mut stack:Vec<DrawingPlane>| { stack.push(plane.clone()) }) }
     fn leave() { planes.with_mutex(|mut stack:Vec<DrawingPlane>| { let _removed = try stack.pop() }) }
@@ -50,19 +58,22 @@ pub layer Target(ctx: view Context): Drawing {
     }
     fn array(draw:VertexDraw,matrix:Matrix,width:i32,height:i32,raster:RasterState) {
         let f = Frame.new(width,height)
+        f.material = binding.with_mutex(|mut value:Option<Material>| { value.clone() })
         f.array(draw,matrix,raster)
         ctx.draw(|mut img:Image| { render_batches(f,Program {},mut img,1.0,1.0) })
     }
     fn geometry(vertices: [ClipVertex], matrix: Matrix, width: i32, height: i32,raster:RasterState) {
-        if !raster.smooth && raster.line_width <= 1.0 {
+        let style = binding.with_mutex(|mut value:Option<Material>| { value.clone() })
+        if style is .None && !raster.smooth && raster.line_width <= 1.0 {
             let clip = align_edges(vertices,matrix,raster,height)
             if clip.is_empty() {
-                for v in vertices { clip.push(ClipVertex { position:QuaternionTransform(v.position,matrix),color:v.color }) }
+                for v in vertices { clip.push(ClipVertex { position:QuaternionTransform(v.position,matrix),..v }) }
             }
             ctx.draw(|mut img:Image| { draw_region(mut img,clip,width,height,FragmentShader {},raster) })
             return
         }
         let f = Frame.new(width,height)
+        f.material = move style
         f.geometry_state(vertices,matrix,raster)
         ctx.draw(|mut img:Image| { render_batches(f,Program {},mut img,1.0,1.0) })
     }

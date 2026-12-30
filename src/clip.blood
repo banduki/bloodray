@@ -1,7 +1,11 @@
 namespace bloodray
 
 @repr(C) @derive(Copy)
-pub struct ClipVertex { position: Vector4, color: Color }
+pub struct ClipVertex {
+    position:Vector4,color:Color
+    uv:Vector2 = Vector2 { x:0.0,y:0.0 }
+    normal:Vector3 = Vector3 { x:0.0,y:0.0,z:1.0 }
+}
 
 priv fn depth_test(mut img: Image, x: i32, y: i32, z: f32,state:RasterState,clip:PixelRegion) -> bool {
     if !inside(img,x,y) || x < clip.x || y < clip.y || x >= clip.x+clip.width || y >= clip.y+clip.height { return false }
@@ -21,7 +25,7 @@ priv fn plane_distance(p: Vector4,plane: u64) -> f32 {
 }
 priv fn crossing(a: ClipVertex,b: ClipVertex,da: f32,db: f32) -> ClipVertex {
     let t = da/(da-db)
-    ClipVertex { position: a.position.lerp(b.position,t), color: ColorLerp(a.color,b.color,t) }
+    ClipVertex { position: a.position.lerp(b.position,t), color: ColorLerp(a.color,b.color,t),uv:a.uv.lerp(b.uv,t),normal:a.normal.lerp(b.normal,t) }
 }
 priv fn screen(p: Vector4,v:PixelRegion) -> Vector2 {
     Vector2 { x:v.x.to_f32()+(1.0+p.x/p.w)*v.width.to_f32()*0.5,y:v.y.to_f32()+(1.0-p.y/p.w)*v.height.to_f32()*0.5 }
@@ -46,7 +50,7 @@ priv fn clipped_line(mut img: Image, vertices: [ClipVertex],pass:Pass,shader:Fra
         let x = p.x.floor().to_i32()
         let y = p.y.floor().to_i32()
         let z = Lerp(a.position.z/a.position.w,b.position.z/b.position.w,t)
-        if depth_test(mut img,x,y,z,state,pass.scissor) { img.fragment(x,y,shader.sample(ColorLerp(a.color,b.color,t),x.to_u64(),y.to_u64()),state) }
+        if depth_test(mut img,x,y,z,state,pass.scissor) { img.fragment(x,y,shader.shade(ColorLerp(a.color,b.color,t),x.to_u64(),y.to_u64(),a.uv.lerp(b.uv,t)),state) }
     }
 }
 priv fn draw_clipped(mut img: Image,vertices: [ClipVertex],w: i32,h: i32,shader:FragmentShader) {
@@ -90,7 +94,7 @@ priv fn draw_region(mut img:Image,vertices:[ClipVertex],w:i32,h:i32,shader:Fragm
                 for y in (center.y-half).ceil().to_i32()..(center.y+half).ceil().to_i32() {
                     for x in (center.x-half).ceil().to_i32()..(center.x+half).ceil().to_i32() {
                         if depth_test(mut img,x,y,v.position.z/v.position.w,state,pass.scissor) {
-                            img.fragment(x,y,shader.sample(v.color,x.to_u64(),y.to_u64()),state)
+                            img.fragment(x,y,shader.shade(v.color,x.to_u64(),y.to_u64(),v.uv),state)
                         }
                     }
                 }
@@ -104,6 +108,9 @@ priv fn draw_region(mut img:Image,vertices:[ClipVertex],w:i32,h:i32,shader:Fragm
         if a.position.w <= 0.0 || b.position.w <= 0.0 || c.position.w <= 0.0 { continue }
         let z = Vector3 { x: a.position.z/a.position.w, y: b.position.z/b.position.w, z: c.position.z/c.position.w }
         triangle_depth(mut img,screen(a.position,pass.viewport),screen(b.position,pass.viewport),screen(c.position,pass.viewport),
-            a.color,b.color,c.color,true,.Some(z),shader,state,pass.scissor)
+            a.color,b.color,c.color,true,.Some(z),shader,state,pass.scissor,.Some([uvq(a),uvq(b),uvq(c)]))
     }
+}
+priv fn uvq(v:ClipVertex) -> Vector3 {
+    Vector3 { x:v.uv.x/v.position.w,y:v.uv.y/v.position.w,z:1.0/v.position.w }
 }

@@ -127,3 +127,36 @@ Run the debug and release suites and both native smoke commands above. Compare t
 ```
 
 The display command reports machine-dependent measurements for comparison with the smoke output. The input fixture assumes the reference US keyboard layout. The event-file capture uses a private scratch directory. The [window and input report](docs/input.md) lists the native checks and hardware still awaiting qualification.
+
+## Phase 6 exit checks
+
+Read the [macOS graphics report](docs/graphics.md) for the scope of each comparison. Run the following from the workspace root on an Apple silicon Mac with the pinned raylib headers and reference library installed. The production build uses only Blood and native system APIs.
+
+```sh
+set -eo pipefail
+root="$PWD"
+(cd /opt/homebrew/include && shasum -a 256 -c "$root/compat/headers.sha256")
+(cd tools/reference && blood run -- --capabilities) | diff -q src/profile_reference_tests.blood -
+(cd tools/reference && blood run -- --raster-state) | diff -q examples/scenes/src/raster_reference_tests.blood -
+(cd tools/reference && blood run -- --blend-state) | diff -q examples/scenes/src/blend_reference_tests.blood -
+(cd tools/reference && blood run -- --textures) | diff -q src/texture_reference_tests.blood -
+(cd tools/reference && blood run -- --vertex-state) | diff -q examples/scenes/src/vertex_reference_tests.blood -
+(cd tools/reference && blood run -- --framebuffer) | diff -q examples/scenes/src/target_reference.blood -
+(cd tools/reference && blood run -- --polygon) | diff -q examples/scenes/src/polygon_reference_tests.blood -
+(cd tools/reference && blood run -- --bindings) | diff -q src/binding_reference_tests.blood -
+(cd tools/reference && blood run -- --materials) | diff -q examples/scenes/src/material_reference_tests.blood -
+blood check
+BLOOD_NO_VERDICT_CACHE=1 blood test
+BLOOD_NO_VERDICT_CACHE=1 blood test --release
+blood run coverage.main
+blood run portable.main
+d=$(mktemp -d)
+blood build mac.main --release -o "$d/bloodray"
+export MTL_DEBUG_LAYER=1
+"$d/bloodray" --verify
+"$d/bloodray" --smoke
+"$d/bloodray" --city --smoke
+otool -L "$d/bloodray"
+```
+
+The two negative runs `--test-no-device` and `--test-invalid-grid` should exit with codes 10 and 11. Run the [benchmark comparison](docs/metal.md#release-measurements) separately with Metal validation disabled for timing. Fixture changes require inspection of both the native capture and Blood replay.

@@ -1,0 +1,62 @@
+namespace scenes
+
+priv fn textured() needs { bloodray.RenderState,bloodray.Drawing } {
+    bloodray.rlBegin(bloodray.RL_QUADS)
+    bloodray.rlColor4ub(255,255,255,255)
+    bloodray.rlNormal3f(0.0,0.0,1.0)
+    bloodray.rlTexCoord2f(0.0,0.0)
+    bloodray.rlVertex2i(-1,-1)
+    bloodray.rlTexCoord2f(1.0,0.0)
+    bloodray.rlVertex2i(1,-1)
+    bloodray.rlTexCoord2f(1.0,1.0)
+    bloodray.rlVertex2i(1,1)
+    bloodray.rlTexCoord2f(0.0,1.0)
+    bloodray.rlVertex2i(-1,1)
+    bloodray.rlEnd()
+}
+pub fn material_scene() -> bloodray.Frame {
+    let r = bloodray.Recorder.new(32,16)
+    defer bloodray.Recorder.close(move r)
+    provide { bloodray.TextureLibrary,bloodray.ShaderLibrary,bloodray.Record(r),bloodray.Matrices(32,16) } {
+        bloodray.ClearBackground(bloodray.BLACK)
+        let id = bloodray.MatrixIdentity()
+        bloodray.rlSetMatrixProjection(id)
+        let tex = bloodray.rlLoadTexture([255,0,0,255,0,255,0,255,0,0,255,255,255,255,255,255],2,2,7,1)
+        bloodray.rlViewport(0,0,8,16)
+        bloodray.rlSetTexture(tex)
+        textured()
+        bloodray.rlSetTexture(0)
+        bloodray.rlUnloadTexture(tex)
+        let original = tex
+        tex = bloodray.rlLoadTexture([255,0,0,255,0,255,0,255,0,0,255,255,255,255,255,255],2,2,7,1)
+        assert tex != 0 && tex != original
+        bloodray.rlUpdateTexture(tex,0,0,1,1,7,[255,255,0,255])
+        bloodray.rlViewport(8,0,8,16)
+        bloodray.rlSetTexture(tex)
+        textured()
+        bloodray.rlSetTexture(0)
+        let program = bloodray.rlLoadShaderProgram(bloodray.VertexShader {},bloodray.FragmentShader { ops:[.SwapRedBlue] })
+        assert program != 0
+        bloodray.rlSetShader(program,bloodray.rlGetShaderLocsDefault())
+        let transform = bloodray.rlGetLocationUniform(program,"mvp")
+        let color = bloodray.rlGetLocationUniform(program,"colDiffuse")
+        let sampler = bloodray.rlGetLocationUniform(program,"texture0")
+        bloodray.rlSetUniformSampler(sampler,tex)
+        bloodray.rlSetUniformMatrix(transform,id)
+        bloodray.rlSetUniform(color,[1.0,1.0,0.0,1.0],3,1)
+        bloodray.rlViewport(16,0,8,16)
+        bloodray.rlLoadDrawQuad()
+        bloodray.rlUnloadTexture(tex)
+        bloodray.rlSetUniformSampler(sampler,0)
+        bloodray.rlSetUniformMatrices(transform,[id],1)
+        bloodray.rlSetUniform(color,[1.0,0.0,1.0,1.0],3,1)
+        bloodray.rlViewport(24,0,8,16)
+        let failed = bloodray.rlLoadShaderProgram(bloodray.VertexShader { scale:f32.from_bits(0x7fc00000) },bloodray.FragmentShader {})
+        assert failed == 0
+        bloodray.rlSetShader(failed,[])
+        assert bloodray.Programs.active() == program
+        bloodray.rlLoadDrawCube()
+        bloodray.rlUnloadShaderProgram(program)
+    }
+    r.take()
+}

@@ -12,7 +12,7 @@ pub fn Renderer.prepare(owner:view Renderer,move f:bloodray.Frame) -> Option<Pre
     let g = owner.bindings
     let vertices:Option<Obj> = .None
     if !f.vertices.is_empty() {
-        let .Some(buffer) = Metal.buffer(g.device,f.vertices,f.vertices.len()*20,0) else { return .None }
+        let .Some(buffer) = Metal.buffer(g.device,f.vertices,f.vertices.len()*std.mem.size_of<bloodray.ClipVertex>(),0) else { return .None }
         vertices = .Some(buffer)
     }
     f.vertices = []

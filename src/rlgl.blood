@@ -17,6 +17,8 @@ struct MatrixState {
     cameras:Vec<Matrix> = []
     primitive: i32 = 0
     vertices: Vec<ClipVertex> = []
+    uv:Vector2 = Vector2 { x:0.0,y:0.0 }
+    normal:Vector3 = Vector3 { x:0.0,y:0.0,z:1.0 }
     color: Color = WHITE
     mode: i32 = RL_MODELVIEW
     projection: Matrix
@@ -67,6 +69,8 @@ priv fn pop_matrix(mut s: MatrixState) {
 }
 
 pub service RenderState {
+    fn uv(v:Vector2)
+    fn normal(v:Vector3)
     fn reset(w:i32,h:i32)
     fn factors(separate:bool) -> BlendFactors
     fn set_factors(separate:bool,f:BlendFactors)
@@ -130,12 +134,23 @@ pub layer Matrices(width: i32,height: i32): RenderState {
     fn finish() {
         state.with_mutex(|mut s: MatrixState| { s.vertices.clear(); s.primitive = 0 })
     }
+    fn uv(v:Vector2) { state.with_mutex(|mut s:MatrixState| { s.uv = v }) }
+    fn normal(v:Vector3) {
+        state.with_mutex(|mut s:MatrixState| {
+            s.normal = if s.models.is_empty() { v } else {
+                let p = QuaternionTransform(Vector4 { x:v.x,y:v.y,z:v.z,w:0.0 },s.transform)
+                Vector3 { x:p.x,y:p.y,z:p.z }.normalize()
+            }
+        })
+    }
     fn tint(c: Color) { state.with_mutex(|mut s: MatrixState| { s.color = c }) }
     fn vertex(p: Vector3) -> Vec<ClipVertex> {
         state.with_mutex(|mut s: MatrixState| {
             assert s.primitive != 0
             let count: u64 = if s.primitive == RL_LINES { 2 } else if s.primitive == RL_TRIANGLES { 3 } else { 4 }
             let point = object_point(p,s.color)
+            point.uv = s.uv
+            point.normal = s.normal
             s.vertices.push(point)
             if s.vertices.len() < count { return Vec.new<ClipVertex>() }
             std.mem.take(mut s.vertices)

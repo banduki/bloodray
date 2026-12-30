@@ -50,7 +50,7 @@ priv fn retire(cmd:Obj,mut samples:Samples) needs { AppKit,Metal } {
     AppKit.release(cmd)
 }
 priv fn measure(g:Gpu,f:bloodray.Frame,m:Option<bloodray.Matrix>,tex:Obj,z:Obj,v:Obj,
-    control:bool,count:u64) -> Samples needs { AppKit,Metal,std.sys.Clock } fails { std.NotFound } {
+    control:bool,count:u64) -> Samples needs { AppKit,Metal,Device,std.sys.Clock } fails { std.NotFound } {
     let pending:[Option<Obj>;3] = [.None,.None,.None]
     let result = Samples {}
     let c = bloodray.ColorNormalize(f.background)
@@ -91,7 +91,7 @@ priv fn workload(g:Gpu,city:bool,label:str) needs { AppKit,Device,Metal,std.sys.
     defer AppKit.release(tex)
     let z = attachment(g,1920,1080,true).get()?
     defer AppKit.release(z)
-    let v = Metal.buffer(g.device,f.vertices,f.vertices.len()*20,0).get()?
+    let v = Metal.buffer(g.device,f.vertices,f.vertices.len()*std.mem.size_of<bloodray.ClipVertex>(),0).get()?
     defer AppKit.release(v)
     let check = Vec.filled<u8>(1920*1080*4,0)
     for control in [false,true] {
@@ -195,7 +195,7 @@ priv fn recording() needs { std.sys.Clock,std.sys.Stdio } fails { std.sys.IoErro
             let f = r.take()
             let dt = std.sys.Clock.now()-start
             assert f.batches.len() == 1
-            bytes = f.vertices.len()*20
+            bytes = f.vertices.len()*std.mem.size_of<bloodray.ClipVertex>()
             if i >= 30 { times.push(dt) }
         }
         times.sort_u64()

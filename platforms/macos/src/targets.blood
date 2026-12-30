@@ -12,7 +12,7 @@ pub layer MetalPass(owner:view Renderer): bloodray.TargetBackend needs { AppKit,
         defer AppKit.release(target)
         let .Some(z) = attachment(g,w,h,true) else { return false }
         defer AppKit.release(z)
-        let .Some(vertices) = Metal.buffer(g.device,f.vertices,f.vertices.len()*20,0) else { return false }
+        let .Some(vertices) = Metal.buffer(g.device,f.vertices,f.vertices.len()*std.mem.size_of<bloodray.ClipVertex>(),0) else { return false }
         defer AppKit.release(vertices)
         let .Some(cmd) = Metal.command(g.queue) else { return false }
         let bytes = Vec.filled<u8>(w*h*4,0)

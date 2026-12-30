@@ -23,13 +23,114 @@ pub fn rlGetLocationAttrib(id:u32,name:str) -> i32 needs { Programs } {
     if !(Programs.lookup(id) is .Some(.Graphics { shader:_ })) { return -1 }
     if name == "vertexPosition" { return 0 }
     if name == "vertexTexCoord" { return 1 }
+    if name == "vertexNormal" && id != rlGetShaderIdDefault() { return 2 }
     if name == "vertexColor" { return 3 }
     -1
 }
 pub fn rlGetLocationUniform(id:u32,name:str) -> i32 needs { Programs } {
     if !(Programs.lookup(id) is .Some(.Graphics { shader:_ })) { return -1 }
+    if id != rlGetShaderIdDefault() {
+        if name == "scale" { return 6 }
+        if name == "lift" { return 7 }
+        if name == "normalScale" { return 8 }
+    }
     if name == "texture0" { return 0 }
     if name == "mvp" { return 1 }
     if name == "colDiffuse" { return 5 }
     -1
+}
+
+pub const RL_SHADER_UNIFORM_FLOAT:i32 = 0
+pub const RL_SHADER_UNIFORM_VEC2:i32 = 1
+pub const RL_SHADER_UNIFORM_VEC3:i32 = 2
+pub const RL_SHADER_UNIFORM_VEC4:i32 = 3
+pub const RL_SHADER_UNIFORM_INT:i32 = 4
+pub const RL_SHADER_UNIFORM_IVEC2:i32 = 5
+pub const RL_SHADER_UNIFORM_IVEC3:i32 = 6
+pub const RL_SHADER_UNIFORM_IVEC4:i32 = 7
+pub const RL_SHADER_UNIFORM_UINT:i32 = 8
+pub const RL_SHADER_UNIFORM_UIVEC2:i32 = 9
+pub const RL_SHADER_UNIFORM_UIVEC3:i32 = 10
+pub const RL_SHADER_UNIFORM_UIVEC4:i32 = 11
+pub const RL_SHADER_UNIFORM_SAMPLER2D:i32 = 12
+
+pub struct Uniforms {
+    diffuse:Color = WHITE
+    transforms:Vec<Matrix> = []
+    texture:Option<TextureSample> = .None
+    scale:Option<f32> = .None
+    lift:Option<f32> = .None
+    normal_scale:Option<f32> = .None
+    locations:[i32;32] = rlGetShaderLocsDefault()
+}
+priv fn apply_uniforms(id:u32,u:Uniforms) needs { Programs,Drawing } {
+    let .Some(.Graphics { shader }) = Programs.lookup(id) else { return }
+    let p = shader.clone()
+    if u.scale is .Some(value) { p.vertex.scale = value }
+    if u.lift is .Some(value) { p.vertex.lift = value }
+    if u.normal_scale is .Some(value) { p.vertex.normal_scale = value }
+    p.fragment.diffuse = u.diffuse
+    if u.texture is .Some(t) { p.fragment.texture = .Some(t.clone()) }
+    let material = Material { program:move p,matrices:u.transforms.clone() }
+    if u.texture is .None && Drawing.material() is .Some(prior) && prior.base_texture {
+        material.program.fragment.texture = prior.program.fragment.texture.clone()
+        material.base_texture = true
+    }
+    if !u.transforms.is_empty() { material.matrix = .Some(u.transforms[0]) }
+    Programs.save(id,u)
+    Drawing.bind(material)
+}
+pub fn rlSetShader(id:u32,locs:[i32]) needs { Programs,Drawing } {
+    if !(Programs.lookup(id) is .Some(.Graphics { shader:_ })) || locs.len() > 32 { return }
+    if !Programs.use_program(id) { return }
+    let u = Programs.uniforms(id)
+    for i in 0..locs.len() { u.locations[i] = locs[i] }
+    apply_uniforms(id,u)
+}
+pub fn rlSetUniform(location:i32,values:[f32],kind:i32,count:i32) needs { Programs,Drawing,Textures } {
+    if location < 0 || count != 1 || kind < 0 || kind > 12 { return }
+    if values.len() < (kind%4+1).to_u64() { return }
+    for value in values { if !value.is_finite() { return } }
+    let id = Programs.active()
+    let u = Programs.uniforms(id)
+    if location == u.locations[15] && (kind == RL_SHADER_UNIFORM_SAMPLER2D || kind == RL_SHADER_UNIFORM_INT) {
+        if values[0] < 0.0 || values[0] >= 16.0 || values[0].floor() != values[0] { return }
+        rlSetUniformSampler(location,Textures.binding(values[0].to_i32(),false))
+        return
+    }
+    if location == u.locations[12] && kind == RL_SHADER_UNIFORM_VEC4 {
+        u.diffuse = vertex_color(Vector4 { x:values[0],y:values[1],z:values[2],w:values[3] })
+    } else if kind == RL_SHADER_UNIFORM_FLOAT && id != rlGetShaderIdDefault() {
+        if location == 6 { u.scale = .Some(values[0]) }
+        else if location == 7 { u.lift = .Some(values[0]) }
+        else if location == 8 { u.normal_scale = .Some(values[0]) }
+        else { return }
+    } else { return }
+    apply_uniforms(id,u)
+}
+pub fn rlSetUniformMatrix(location:i32,m:Matrix) needs { Programs,Drawing } {
+    rlSetUniformMatrices(location,[m],1)
+}
+pub fn rlSetUniformMatrices(location:i32,matrices:[Matrix],count:i32) needs { Programs,Drawing } {
+    if location < 0 || count <= 0 || count.to_u64() > matrices.len() { return }
+    let id = Programs.active()
+    let u = Programs.uniforms(id)
+    if location != u.locations[6] { return }
+    u.transforms = []
+    for i in 0..count.to_u64() {
+        for x in MatrixToFloatV(matrices[i]) { if !x.is_finite() { return } }
+        u.transforms.push(matrices[i])
+    }
+    apply_uniforms(id,u)
+}
+pub fn rlSetUniformSampler(location:i32,texture:u32) needs { Programs,Drawing,Textures } {
+    let id = Programs.active()
+    let u = Programs.uniforms(id)
+    if location < 0 || location != u.locations[15] { return }
+    if texture == 0 { u.texture = .None }
+    else {
+        let .Some(sample) = texture_snapshot(texture) else { return }
+        u.texture = .Some(move sample)
+    }
+    apply_uniforms(id,u)
 }

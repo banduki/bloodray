@@ -77,7 +77,7 @@ fn align_edges(v:[ClipVertex],m:Matrix,r:RasterState,h:i32) -> Vec<ClipVertex> {
                 }
                 p.y -= delta*p.w
             }
-            out.push(ClipVertex { position:p,color:v[i].color })
+            out.push(ClipVertex { position:p,..v[i] })
         }
     }
     out
@@ -88,7 +88,7 @@ priv fn offset_vertex(v:ClipVertex,normal:Vector2,offset:f32,clear:bool) -> Clip
     p.y += normal.y*offset*p.w
     let color = v.color
     if clear { color.a = 0 }
-    ClipVertex { position:p,color }
+    ClipVertex { position:p,color,..v }
 }
 priv fn band(mut f:Frame,a:ClipVertex,b:ClipVertex,normal:Vector2,lo:f32,hi:f32,fade_lo:bool,fade_hi:bool,r:RasterState) {
     if lo >= hi { return }
@@ -98,8 +98,8 @@ priv fn band(mut f:Frame,a:ClipVertex,b:ClipVertex,normal:Vector2,lo:f32,hi:f32,
 // Extrude in viewport pixels. The feather bands interpolate coverage over
 // one pixel on each side while the interior retains the original alpha.
 fn Frame.stroke(mut f:Frame,v:ClipVertex,w:ClipVertex,m:Matrix,r:RasterState) {
-    let a = ClipVertex { position:QuaternionTransform(v.position,m),color:v.color }
-    let b = ClipVertex { position:QuaternionTransform(w.position,m),color:w.color }
+    let a = ClipVertex { position:QuaternionTransform(v.position,m),..v }
+    let b = ClipVertex { position:QuaternionTransform(w.position,m),..w }
     for plane in 0..6 {
         let da = plane_distance(a.position,plane)
         let db = plane_distance(b.position,plane)
@@ -121,4 +121,23 @@ fn Frame.stroke(mut f:Frame,v:ClipVertex,w:ClipVertex,m:Matrix,r:RasterState) {
         band(mut f,a,b,normal,-half-0.5,-inner,true,false,flat)
         band(mut f,a,b,normal,inner,half+0.5,false,true,flat)
     }
+}
+
+// Use this profile when a renderer is live. The lighter Profile layer
+// also works for compute and storage clients without a drawing context.
+priv fn profile_raster(enhanced:bool) -> RasterState needs { RenderState } {
+    let previous = RenderState.raster()
+    if !enhanced {
+        RenderState.set_raster(RasterState { point_size:1.0,line_width:1.0,..previous })
+    }
+    previous
+}
+priv fn restore_profile(previous:RasterState) needs { RenderState } {
+    let current = RenderState.raster()
+    RenderState.set_raster(RasterState { point_size:previous.point_size,line_width:previous.line_width,..current })
+}
+pub layer RenderProfile(native_features:bool): GraphicsProfile needs { RenderState } {
+    let previous:RasterState = profile_raster(native_features)
+    defer restore_profile(previous)
+    fn enhanced() -> bool { native_features }
 }

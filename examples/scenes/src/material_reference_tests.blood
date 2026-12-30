@@ -1,0 +1,22 @@
+namespace scenes
+
+// Generated with --materials.
+test "rlgl shader and texture scene" {
+    let image = material_scene().replay()
+    check_raster_row(image,0,"11117777111177774444666655555555")
+    check_raster_row(image,1,"11117777111177774444666655555555")
+    check_raster_row(image,2,"11117777111177774444666655555555")
+    check_raster_row(image,3,"11117777111177774444666655555555")
+    check_raster_row(image,4,"11117777111177774444666655555555")
+    check_raster_row(image,5,"11117777111177774444666655555555")
+    check_raster_row(image,6,"11117777111177774444666655555555")
+    check_raster_row(image,7,"11117777111177774444666655555555")
+    check_raster_row(image,8,"44442222666622222222222255555555")
+    check_raster_row(image,9,"44442222666622222222222255555555")
+    check_raster_row(image,10,"44442222666622222222222255555555")
+    check_raster_row(image,11,"44442222666622222222222255555555")
+    check_raster_row(image,12,"44442222666622222222222255555555")
+    check_raster_row(image,13,"44442222666622222222222255555555")
+    check_raster_row(image,14,"44442222666622222222222255555555")
+    check_raster_row(image,15,"44442222666622222222222255555555")
+}

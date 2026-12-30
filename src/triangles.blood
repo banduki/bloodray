@@ -9,9 +9,9 @@ priv fn mix3(x: u8, y: u8, z: u8, u: f32, v: f32, w: f32) -> u8 {
     byte((x.to_f32()*u+y.to_f32()*v+z.to_f32()*w).round())
 }
 priv fn raster_triangle(mut img: Image, a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color, blend: bool) {
-    triangle_depth(mut img,a,b,c,ca,cb,cc,blend,.None,FragmentShader {},RasterState { image_blend:true },full_region(img.width(),img.height()))
+    triangle_depth(mut img,a,b,c,ca,cb,cc,blend,.None,FragmentShader {},RasterState { image_blend:true },full_region(img.width(),img.height()),.None)
 }
-priv fn triangle_depth(mut img: Image, a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color, blend: bool, depths: Option<Vector3>,shader:FragmentShader,state:RasterState,clip:PixelRegion) {
+priv fn triangle_depth(mut img: Image, a: Vector2, b: Vector2, c: Vector2, ca: Color, cb: Color, cc: Color, blend: bool, depths: Option<Vector3>,shader:FragmentShader,state:RasterState,clip:PixelRegion,coords:Option<[Vector3;3]>) {
     let area = b.sub(a).cross_product(c.sub(a))
     if area == 0.0 || (state.cull && ((area > 0.0) == (state.face == RL_CULL_FACE_BACK))) { return }
     let sign: f32 = if area < 0.0 { -1.0 } else { 1.0 }
@@ -40,7 +40,14 @@ priv fn triangle_depth(mut img: Image, a: Vector2, b: Vector2, c: Vector2, ca: C
                     b: mix3(ca.b,cb.b,cc.b,i,j,k), a: mix3(ca.a,cb.a,cc.a,i,j,k)
                 }
             }
-            if blend { img.fragment(x,y,shader.sample(color,x.to_u64(),y.to_u64()),state) } else { img.set_pixel(x,y,color) }
+            if blend {
+                let uv = Vector2Zero()
+                if shader.texture is .Some(_) && coords is .Some(t) {
+                    let p = t[0].scale(i).add(t[1].scale(j)).add(t[2].scale(k))
+                    if p.z != 0.0 { uv = Vector2 { x:p.x/p.z,y:p.y/p.z } }
+                }
+                img.fragment(x,y,shader.shade(color,x.to_u64(),y.to_u64(),uv),state)
+            } else { img.set_pixel(x,y,color) }
         }
     }
 }

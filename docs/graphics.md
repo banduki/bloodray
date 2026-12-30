@@ -1,0 +1,59 @@
+# Phase 6 graphics checks on Apple silicon
+
+The macOS ARM64 milestone accounts for all 163 names from the pinned raylib 6.2 rlgl header. The production app uses Blood and native Metal. The isolated reference executable links raylib. Headless tests use the software renderer.
+
+The [inventory](../compat/api.tsv) records signatures. The [coverage report](../compat/coverage.tsv) maps names to implementations. Running `blood run coverage.main` fails if any rlgl name loses its implementation. Named functions and individually sampled fixtures are counted separately. The scene tests exercise multiple functions together.
+
+## Inventory and evidence
+
+| Area | Names | Implementation and checks |
+| --- | ---: | --- |
+| Matrices, clip planes, stereo and dimensions | 29 | [Matrix state](../src/rlgl.blood), [frustum and transform tests](../src/material_tests.blood), [stereo scene](../examples/scenes/src/raster.blood) |
+| Immediate primitives and vertex colors | 8 | [Primitives](../src/primitives.blood) and [raster reference](../examples/scenes/src/raster_reference_tests.blood) |
+| Viewport, depth, culling and scissor | 11 | [Raster state](../src/raster.blood) and [nested scopes](../src/raster_tests.blood) |
+| Blending and write masks | 6 | [Blend equations](../src/blend.blood) and [16 reference strips](../examples/scenes/src/blend_reference_tests.blood) |
+| Wireframe, points and lines | 10 | [Polygon state](../src/polygon.blood) and [profile switching](../examples/scenes/src/polygon.blood) |
+| Vertex arrays, buffers, attributes and instances | 24 | [Vertex input](../src/vertex_arrays.blood), [array scene](../examples/scenes/src/vertices.blood), [stale handles](../src/vertex_array_tests.blood) |
+| Lifecycle, extensions and batch selection | 9 | [Batches](../src/batches.blood) and [limit and reset tests](../src/batch_tests.blood) |
+| Framebuffers, clears, active batch submission, readback and diagnostics | 17 | [Targets](../src/framebuffers.blood), [Metal transfer](../platforms/macos/src/targets.blood), [target scenes](../examples/scenes/src/targets.blood) |
+| Texture formats and resource management | 18 | [Formats](../src/formats.blood), [storage](../src/textures.blood), [native texture tests](../platforms/macos/src/textures.blood) |
+| Texture coordinates, normals, texture selection, unit quad and cube | 5 | [Materials](../src/material.blood) and [sampled geometry](../examples/scenes/src/material.blood) |
+| Program lifecycle and dispatch | 10 | [Programs](../src/programs.blood) and [invalid stages and dispatch](../src/storage_tests.blood) |
+| Shader locations, binding and uniforms | 8 | [Uniforms](../src/uniforms.blood), [default locations](../src/binding_reference_tests.blood) and [matrix arrays](../src/material_tests.blood) |
+| Profile version and storage buffers | 8 | [Storage](../src/storage.blood), [reference results](../src/profile_reference_tests.blood) and [Metal storage](../platforms/macos/src/storage.blood) |
+| **Total** | **163** | **Shared Blood declarations** |
+
+## Recording shaders and textures
+
+The [material scene](../examples/scenes/src/material.blood) shows the scoped API. Use `Matrices` and `Record` with `TextureLibrary` and `ShaderLibrary`. Load typed vertex and fragment stages, select the linked program with `rlSetShader`, then update uniforms by location. Use `rlSetTexture` for immediate geometry or `rlSetUniformSampler` for the program sampler. Explicit APIs include `Frame.bind`, `Frame.geometry_state`, `TexturePool` and `VertexPool`.
+
+Batches capture shader operations, transforms and texels. The [native comparison](../tools/reference/src/material.blood) draws a texture, destroys it, creates and patches a replacement, then changes the shader, sampler, tint and transform. A failed shader load precedes the final cube. Raylib rejects an invalid GLSL stage. Blood rejects a nonfinite typed stage. The previously selected program remains usable. All 512 pixels agree across reference, replay and Metal. Metal compiles generated MSL and caches pipeline variants per renderer.
+
+## Exit results
+
+- The four baseline header hashes matched. All nine Phase 6 reference captures regenerated without differences. The workspace passed 366 tests in each of the uncached debug and release runs.
+- Exact pixel checks cover raster transitions, blend modes, vertex arrays, polygon modes, shader changes and a mirrored framebuffer blit. Framebuffer tests check both the original alpha bytes and opaque screen readback. Depth survives changing targets and returning.
+- The reference returned zero for unsupported compute programs and storage allocations. Attempted mutations left sentinel bytes unchanged. The [Metal profile checks](metal.md#storage-and-compute-profiles) exercise twelve enhanced allocation and dispatch cycles. Compatibility mode hides enhanced storage operations. The polygon test enters `RenderProfile(false)` from a larger point and line configuration, reproduces the reference scene, then verifies restoration.
+- Metal API validation, both window smoke runs, missing-device handling and invalid-grid rejection passed. The two existing 800 × 540 mesh comparisons classified five and seven edge pixels respectively under their boundary rule. No other differences remained. All three native 1920 × 1080 comparisons matched exactly.
+- The production executable linked only Apple frameworks and system libraries. The reference build produced a deployment-target warning because the Homebrew raylib library targets a newer macOS version than the reference executable. It ran successfully on this host.
+
+## Performance check
+
+Apple M4 Pro, 1920 × 1080 offscreen. Each value is the median FPS of five runs. The [static Metal measurements](benchmarks/static-phase6.csv) use the same precomputed instance data as the [raylib measurements](benchmarks/raylib-phase6.csv). [Compute measurements](benchmarks/compute-phase6.csv) run the tower calculations on the GPU. The direct control encodes the same Metal draws without traversing shared batches.
+
+| Scene | Direct Metal, static | bloodray, static | raylib 6.2 | Direct Metal, compute | bloodray, compute |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Sunset | 17,811 | 17,057 | 11,314 | 17,566 | 17,244 |
+| 121 towers | 15,900 | 16,140 | 11,261 | 15,076 | 14,442 |
+| 10,000 towers | 12,086 | 11,729 | 4,245 | 11,171 | 11,150 |
+
+Median static wall time relative to direct Metal changed by +4.42%, −1.49% and +3.04% respectively. Throughput exceeded raylib on these workloads. Timings exclude geometry preparation, uploads and readback. Adding UVs and normals expanded vertices from 20 to 40 bytes. The sunset now records 255,600 bytes in 78.666 µs median, compared with the [earlier measurement](metal.md#direct-metal-comparison) of 127,800 bytes in 41.792 µs. Reusing a prepared frame avoids repeating that work.
+
+## Qualification limits
+
+- These checks cover the macOS profile. Other platforms, exhaustive input combinations and binary ABI compatibility remain outside these checks.
+- Typed programs expose the default MVP, diffuse color and 2D sampler interface plus scale, lift and normal displacement. Matrix arrays can supply per-instance transforms. Arbitrary GLSL, general resource layouts and additional sampler bindings remain open.
+- Immediate UV sampling uses uncompressed base-level 2D snapshots. Compressed and cubemap resources have storage and readback tests. Automatic texture LOD selection, full filtering parity and image compute kernels remain open.
+- Compatibility target switches synchronize through host memory. Geometry uses the first RGBA8 color output. Multiple color clears and blits work. Stencil and depth-only targets remain unsupported. See [framebuffer details](metal.md#framebuffer-targets).
+- Batch handles track capacity and logical buffer rotation over a shared recorder. Metal manages in-flight resources separately. Host procedure lookup requires an explicit resolver and a list of names. No GL context is created by bloodray.
+- Exact coverage for arbitrary clipped lines, subpixel edges and all driver-dependent cases remains unqualified. See [reproduction commands](../CONTRIBUTING.md#phase-6-exit-checks).

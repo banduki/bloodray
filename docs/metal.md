@@ -24,7 +24,7 @@ let reference = frame.replay()
 
 [Native](../platforms/macos/src/main.blood) takes the recorder and a borrowed renderer. EndDrawing consumes the recording. Call `recorder.repeat()` to reuse resident geometry, for example when a static scene only needs a new drawable. Logical coordinates stay fixed across resizes. The layer and depth texture use physical pixels. Three in-flight slots limit CPU lead. The host waits on a busy slot before reuse and drains outstanding work on close.
 
-The [Metal implementation](../platforms/macos/src/metal.blood) uses Blood declarations for Apple frameworks. MSL is generated at runtime from [typed Blood definitions](../src/shader.blood). A 20-byte vertex packs four floats and four color bytes. Column-major matrices cross the boundary as 16 floats. The vertex stage maps clip depth to Metal once. A compute encoder writes instance data and a subsequent render encoder consumes the same tracked buffer in one command buffer. Rendering the 121 towers uses one mesh with 12 vertices and 18 indices. The background is a separate draw.
+The [Metal implementation](../platforms/macos/src/metal.blood) uses Blood declarations for Apple frameworks. MSL is generated at runtime from [typed Blood definitions](../src/shader.blood). A 40-byte vertex packs a four-component position, RGBA8 color, UV coordinates and a normal. The isolated raylib benchmark still receives the original 20-byte position and color records. Column-major matrices cross the boundary as 16 floats. The vertex stage maps clip depth to Metal once. A compute encoder writes instance data and a subsequent render encoder consumes the same tracked buffer in one command buffer. Rendering the 121 towers uses one mesh with 12 vertices and 18 indices. The background is a separate draw.
 
 ```blood
 let program = bloodray.Program {
@@ -60,6 +60,8 @@ otool -L /tmp/bloodray-metal
 The release binary links Apple frameworks and system libraries. The OpenGL experiment lives in [tools/glprobe](../tools/glprobe). The isolated [reference workspace](../tools/reference) alone uses raylib. The missing-device simulation exits 10 with `--test-no-device`. Invalid grid setup exits 11 with `--test-invalid-grid`.
 
 ## Release measurements
+
+These historical runs predate the 40-byte vertex layout. See the [Phase 6 measurements](graphics.md#performance-check) for the current format.
 
 Local Apple M4 Pro, macOS 27.4 build 26D5036l, Blood 0.0.26, Homebrew raylib 6.2.0. Timings are for this machine. The benchmark uses a 1920 × 1080 offscreen target, three outstanding frames, 120 warmup frames and 300 measured frames per run. Shader creation, geometry uploads and verification readback are outside timed submission. The executable checks the two Metal paths for byte equality before timing. These figures measure rendering throughput. Display refresh limits window pacing.
 
@@ -121,13 +123,13 @@ done
 
 ## Open qualification work
 
-The window uses one pass per drawable. Offscreen recordings support multiple passes on one color target. A pass can end with one indexed grid. Rendering between multiple targets, independent resource updates, arbitrary mesh instances, additional texture samplers, general shader resource layouts and full diagnostics remain open. The renderer groups resources under one linear owner. A retained queue identity protects prepared frames. A multi-resource slot registry, pipeline cache across owners, live resource telemetry and independent mesh and texture unload operations remain open. The direct control isolates submission overhead within the same executable. A standalone control and broader device and failure testing remain to be done. Keep other production GPU backends deferred.
+The window uses one pass per drawable. Offscreen recordings support multiple passes on one color target. A pass can end with one indexed grid. The synchronous framebuffer API supports target switches. Asynchronous target chaining, arbitrary mesh instances, additional texture samplers, general shader resource layouts and full diagnostics remain open. The renderer groups resources under one linear owner. A retained queue identity protects prepared frames. A multi-resource slot registry, pipeline cache across owners, live resource telemetry and independent mesh unload operations remain open. The direct control isolates submission overhead within the same executable. A standalone control and broader device and failure testing remain to be done. Keep other production GPU backends deferred.
 
 ## Storage and compute profiles
 
 The pinned macOS ARM64 build reports rlgl version 3. Its compute program and storage allocations returned handle zero. A sequence of writes, binds, copies, dispatch, readback and release left the destination unchanged and produced no GL error. An invalid GLSL vertex stage produced program zero. Blood tests check the corresponding failure with an invalid typed vertex stage. The two shader languages have different inputs.
 
-Use `Profile(false)` for the reference behavior. An inner `Profile(true)` enables the storage operations for that scope. The profile gates the raylib-style calls. Returning to compatibility mode hides enhanced handles and suppresses mutations. Switching back preserves their contents. `ShaderLibrary` owns the typed stages and linked programs. The graphics programs are currently validated and linked independently of draw submission.
+Use `Profile(false)` for the reference behavior. An inner `Profile(true)` enables the storage operations for that scope. The profile gates the raylib-style calls. Returning to compatibility mode hides enhanced handles and suppresses mutations. Switching back preserves their contents. `ShaderLibrary` owns the typed stages and linked programs. Use `rlSetShader` to bind a linked graphics program to subsequent draws. See the [material comparison](graphics.md#recording-shaders-and-textures).
 
 `MemoryStorage` executes scalar instructions in the headless interpreter. The macOS `MetalStorage(renderer)` layer owns shared Metal buffers, translates scalar operations into MSL and caches the most recent pipeline. A `BufferKernel` applies its sequence of operations to one float per invocation, using a flattened three-dimensional grid. Dispatch waits for completion before CPU reads. This path favors deterministic synchronization. The existing scene renderer still uses its separate in-flight command buffers.
 
@@ -175,7 +177,7 @@ blood test --release
 MTL_DEBUG_LAYER=1 blood run mac.main --release -- --verify
 ```
 
-The native fixture covers format metadata, allocation sizes, the default ID and a partial update followed by mip generation and base-level readback. Metal mip payloads are compared with Blood storage. Texture unit and sampler state are tracked separately. Wiring those bindings into immediate draws and image compute remains open.
+The native fixture covers format metadata, allocation sizes, the default ID and a partial update followed by mip generation and base-level readback. Metal mip payloads are compared with Blood storage. Immediate draws can sample the bound 2D texture. Enhanced image binding records access and format. The current compute kernels operate on storage buffers.
 
 ## Vertex arrays
 

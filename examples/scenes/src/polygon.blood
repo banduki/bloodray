@@ -11,35 +11,44 @@ priv fn polygon_tri() needs { bloodray.RenderState,bloodray.Drawing } {
 pub fn polygon_scene() -> bloodray.Frame {
     let r = bloodray.Recorder.new(64,16)
     defer bloodray.Recorder.close(move r)
-    provide { bloodray.Record(r),bloodray.Matrices(64,16),bloodray.Profile(false) } {
-        bloodray.ClearBackground(bloodray.BLACK)
-        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity())
-        bloodray.rlViewport(0,0,16,16)
-        bloodray.rlEnableWireMode()
-        polygon_tri()
-        bloodray.rlDisableWireMode()
-        bloodray.rlViewport(16,0,16,16)
-        bloodray.rlEnablePointMode()
+    provide { bloodray.Record(r),bloodray.Matrices(64,16),bloodray.Profile(true) } {
         bloodray.rlSetPointSize(5.0)
-        assert bloodray.rlGetPointSize() == 1.0
-        polygon_tri()
-        bloodray.rlDisablePointMode()
-        bloodray.rlViewport(32,0,16,16)
-        bloodray.rlSetLineWidth(3.0)
-        assert bloodray.rlGetLineWidth() == 1.0 && bloodray.RenderState.check()
-        bloodray.rlBegin(1)
-        bloodray.rlVertex2f(-0.6875,-0.6875)
-        bloodray.rlVertex2f(0.6875,-0.6875)
-        bloodray.rlEnd()
-        bloodray.rlSetLineWidth(1.0)
-        bloodray.rlEnableSmoothLines()
-        bloodray.rlDisableSmoothLines()
-        bloodray.rlViewport(48,0,16,16)
-        polygon_tri()
+        bloodray.rlSetLineWidth(4.0)
+        provide { bloodray.RenderProfile(false) } {
+            assert bloodray.RenderState.raster().point_size == 1.0
+            assert bloodray.RenderState.raster().line_width == 1.0
+            compatibility_polygon()
+        }
+        assert bloodray.rlGetPointSize() == 5.0 && bloodray.rlGetLineWidth() == 4.0
     }
     r.take()
 }
-
+priv fn compatibility_polygon() needs { bloodray.RenderState,bloodray.Drawing,bloodray.GraphicsProfile } {
+    bloodray.ClearBackground(bloodray.BLACK)
+    bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity())
+    bloodray.rlViewport(0,0,16,16)
+    bloodray.rlEnableWireMode()
+    polygon_tri()
+    bloodray.rlDisableWireMode()
+    bloodray.rlViewport(16,0,16,16)
+    bloodray.rlEnablePointMode()
+    bloodray.rlSetPointSize(5.0)
+    assert bloodray.rlGetPointSize() == 1.0
+    polygon_tri()
+    bloodray.rlDisablePointMode()
+    bloodray.rlViewport(32,0,16,16)
+    bloodray.rlSetLineWidth(3.0)
+    assert bloodray.rlGetLineWidth() == 1.0 && bloodray.RenderState.check()
+    bloodray.rlBegin(1)
+    bloodray.rlVertex2f(-0.6875,-0.6875)
+    bloodray.rlVertex2f(0.6875,-0.6875)
+    bloodray.rlEnd()
+    bloodray.rlSetLineWidth(1.0)
+    bloodray.rlEnableSmoothLines()
+    bloodray.rlDisableSmoothLines()
+    bloodray.rlViewport(48,0,16,16)
+    polygon_tri()
+}
 pub fn stroke_scene() -> bloodray.Frame {
     let r = bloodray.Recorder.new(16,16)
     defer bloodray.Recorder.close(move r)

@@ -783,8 +783,8 @@ rlEnd	src/primitives.blood	untested	untested	untested	untested	untested	untested
 rlVertex2i	src/primitives.blood	untested	untested	untested	untested	untested	untested
 rlVertex2f	src/primitives.blood	untested	untested	untested	untested	untested	untested
 rlVertex3f	src/primitives.blood	untested	untested	untested	untested	untested	untested
-rlTexCoord2f	-	untested	untested	untested	untested	untested	untested
-rlNormal3f	-	untested	untested	untested	untested	untested	untested
+rlTexCoord2f	src/material.blood	untested	untested	untested	untested	untested	untested
+rlNormal3f	src/material.blood	untested	untested	untested	untested	untested	untested
 rlColor4ub	src/primitives.blood	untested	untested	untested	untested	untested	untested
 rlColor3f	src/primitives.blood	untested	untested	untested	untested	untested	untested
 rlColor4f	src/primitives.blood	untested	untested	untested	untested	untested	untested
@@ -863,7 +863,7 @@ rlDrawRenderBatch	src/batches.blood	untested	untested	untested	untested	untested
 rlSetRenderBatchActive	src/batches.blood	untested	untested	untested	untested	untested	untested
 rlDrawRenderBatchActive	src/framebuffers.blood	untested	untested	untested	untested	untested	untested
 rlCheckRenderBatchLimit	src/batches.blood	fixture	untested	untested	untested	untested	untested
-rlSetTexture	-	untested	untested	untested	untested	untested	untested
+rlSetTexture	src/material.blood	untested	untested	untested	untested	untested	untested
 rlLoadVertexArray	src/vertex_arrays.blood	untested	untested	untested	untested	untested	untested
 rlLoadVertexBuffer	src/vertex_arrays.blood	untested	untested	untested	untested	untested	untested
 rlLoadVertexBufferElement	src/vertex_arrays.blood	untested	untested	untested	untested	untested	untested
@@ -902,11 +902,11 @@ rlUnloadShader	src/programs.blood	untested	untested	untested	untested	untested	u
 rlUnloadShaderProgram	src/programs.blood	untested	untested	untested	untested	untested	untested
 rlGetLocationUniform	src/uniforms.blood	fixture	untested	untested	untested	untested	untested
 rlGetLocationAttrib	src/uniforms.blood	fixture	untested	untested	untested	untested	untested
-rlSetUniform	-	untested	untested	untested	untested	untested	untested
-rlSetUniformMatrix	-	untested	untested	untested	untested	untested	untested
-rlSetUniformMatrices	-	untested	untested	untested	untested	untested	untested
-rlSetUniformSampler	-	untested	untested	untested	untested	untested	untested
-rlSetShader	-	untested	untested	untested	untested	untested	untested
+rlSetUniform	src/uniforms.blood	untested	untested	untested	untested	untested	untested
+rlSetUniformMatrix	src/uniforms.blood	untested	untested	untested	untested	untested	untested
+rlSetUniformMatrices	src/uniforms.blood	untested	untested	untested	untested	untested	untested
+rlSetUniformSampler	src/uniforms.blood	untested	untested	untested	untested	untested	untested
+rlSetShader	src/uniforms.blood	untested	untested	untested	untested	untested	untested
 rlComputeShaderDispatch	src/programs.blood	untested	untested	untested	untested	untested	untested
 rlLoadShaderBuffer	src/storage.blood	fixture	untested	untested	untested	untested	untested
 rlUnloadShaderBuffer	src/storage.blood	untested	untested	untested	untested	untested	untested
@@ -925,8 +925,8 @@ rlSetMatrixProjection	src/rlgl.blood	untested	untested	untested	untested	unteste
 rlSetMatrixModelview	src/rlgl.blood	untested	untested	untested	untested	untested	untested
 rlSetMatrixProjectionStereo	src/rlgl.blood	untested	untested	untested	untested	untested	untested
 rlSetMatrixViewOffsetStereo	src/rlgl.blood	untested	untested	untested	untested	untested	untested
-rlLoadDrawCube	-	untested	untested	untested	untested	untested	untested
-rlLoadDrawQuad	-	untested	untested	untested	untested	untested	untested
+rlLoadDrawCube	src/material.blood	untested	untested	untested	untested	untested	untested
+rlLoadDrawQuad	src/material.blood	untested	untested	untested	untested	untested	untested
 GetCameraForward	src/camera.blood	fixture	untested	untested	untested	untested	untested
 GetCameraUp	src/camera.blood	fixture	untested	untested	untested	untested	untested
 GetCameraRight	src/camera.blood	fixture	untested	untested	untested	untested	untested

@@ -55,7 +55,8 @@ test "texture storage handles odd sizes, bounds and stale handles" {
 }
 test "all finite half floats round trip including subnormals and signed zero" {
     for n in 0u32..65536 {
-        if (n & 31744) != 31744 { assert pack_half(expand_half(n)) == n }
+        if (n & 31744) == 31744 { continue }
+        assert pack_half(expand_half(n)) == n
     }
 }
 test "mip chain preserves constant channels in all uncompressed formats" {
