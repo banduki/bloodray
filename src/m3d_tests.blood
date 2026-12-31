@@ -1,0 +1,59 @@
+namespace bloodray
+
+fn unit_m3d() -> Vec<u8> {
+    [51u8,68,77,79,64,0,0,0,72,69,65,68,20,0,0,0,0,0,128,63,192,207,255,3,0,0,0,0,
+        86,82,84,83,20,0,0,0,0,0,0,127,127,0,0,127,0,127,0,127,
+        77,69,83,72,12,0,0,0,48,0,1,2,79,77,68,51]
+}
+fn detailed_m3d() -> Vec<u8> {
+    [51u8,68,77,79,104,0,0,0,72,69,65,68,20,0,0,0,0,0,0,64,128,204,255,3,0,0,0,0,84,77,65,80,14,0,0,0,0,0,255,0,0,255,86,82,84,83,40,0,0,0,0,0,0,127,255,0,0,255,127,0,0,127,0,255,0,255,0,127,0,127,0,0,255,255,0,0,127,127,0,0,0,0,77,69,83,72,18,0,0,0,51,0,0,3,1,1,3,2,2,3,79,77,68,51]
+}
+test "M3D binary loader validates lengths and vertex indices" {
+    let data = unit_m3d()
+    let model = load_m3d(data)
+    assert IsModelValid(model) && model.meshes.len() == 1 && model.meshes[0].vertices.len() == 3
+    for i in 0..data.len() { assert !IsModelValid(load_m3d(data.view_range(0,i))) }
+    data[59] = 3
+    assert !IsModelValid(load_m3d(data))
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            assert SaveFileData("triangle.m3d",unit_m3d())
+            assert IsModelValid(LoadModel("triangle.m3d"))
+        }
+    }
+}
+test "M3D loader accepts compressed payloads and preview chunks" {
+    let source = detailed_m3d()
+    let compressed = std.compress.deflate.deflate_zlib(source.view_range(8,source.len()))
+    let data:Vec<u8> = [51,68,77,79,0,0,0,0,80,82,86,87,8,0,0,0]
+    for value in compressed { data.push(value) }
+    let size = data.len().to_u32()
+    write_word(mut data,4,4,size)
+    let model = load_m3d(data)
+    assert IsModelValid(model) && model.meshes[0].vertices[1] == Vector3 { x:2.0,y:0.0,z:0.0 }
+    data[12] = 7
+    assert !IsModelValid(load_m3d(data))
+}
+test "M3D loader rejects invalid chunk sizes and unsupported records" {
+    let source = detailed_m3d()
+    for i in 0..source.len() { assert !IsModelValid(load_m3d(source.view_range(0,i))) }
+    let truncated = source.clone(); write_word(mut truncated,42,4,0xffffffff)
+    assert !IsModelValid(load_m3d(truncated))
+    let badUv = source.clone(); badUv[92] = 3
+    assert !IsModelValid(load_m3d(badUv))
+    let badNormal = source.clone(); badNormal[93] = 4
+    assert !IsModelValid(load_m3d(badNormal))
+    let unsupported = source.clone(); unsupported[90] = 52
+    assert !IsModelValid(load_m3d(unsupported))
+    let bones = source.clone(); write_word(mut bones,20,4,0x03ff8c80)
+    assert !IsModelValid(load_m3d(bones))
+}
+test "M3D coordinate encodings distinguish signed positions and unsigned UVs" {
+    assert m3d_coord([128u8],0,0) == .Some(-128.0/127.0)
+    assert m3d_uv([128u8],0,0) == .Some(128.0/255.0)
+    assert m3d_coord([0u8,128],0,1) == .Some(-32768.0/32767.0)
+    assert m3d_uv([0u8,128],0,1) == .Some(32768.0/65535.0)
+    assert m3d_coord([0u8,0,192,63],0,2) == .Some(1.5)
+    assert m3d_coord([0u8,0,0,0,0,0,248,63],0,3) == .Some(1.5)
+    assert m3d_coord([0u8,0,128,127],0,2) == .None
+}

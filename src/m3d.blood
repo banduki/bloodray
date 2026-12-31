@@ -1,0 +1,174 @@
+namespace bloodray
+
+// Binary Model 3D geometry. Unsupported skeletal and material chunks fail closed.
+priv fn m3d_width(bits:u32) -> u64 {
+    if bits == 0 { 1 } else if bits == 1 { 2 } else if bits == 2 { 4 } else { 0 }
+}
+priv fn m3d_coord(data:[u8],at:u64,kind:u32) -> Option<f32> {
+    let value = if kind == 0 {
+        let n = data[at].to_i32()
+        (if n >= 128 { n-256 } else { n }).to_f32()/127.0
+    } else if kind == 1 {
+        let n = read_word(data,at,2).to_i32()
+        (if n >= 32768 { n-65536 } else { n }).to_f32()/32767.0
+    } else if kind == 2 { f32.from_bits(read_word(data,at,4)) }
+    else { f64.from_bits(read_word(data,at,4).to_u64() | (read_word(data,at+4,4).to_u64()<<32)).to_f32() }
+    if !value.is_finite() { return .None }
+    .Some(value)
+}
+priv fn m3d_uv(data:[u8],at:u64,kind:u32) -> Option<f32> {
+    if kind == 0 { .Some(data[at].to_f32()/255.0) }
+    else if kind == 1 { .Some(read_word(data,at,2).to_f32()/65535.0) }
+    else { m3d_coord(data,at,kind) }
+}
+priv fn m3d_normalize(v:Vector3) -> Vector3 {
+    let length = v.x*v.x+v.y*v.y+v.z*v.z
+    if !length.is_finite() || length == 0.0 { return Vector3Zero() }
+    let estimate = f32.from_bits(0x5f3759dfu32-(length.to_bits()>>1))
+    v.scale(estimate*(1.5-0.5*length*estimate*estimate))
+}
+priv fn m3d_parse(data:[u8]) -> Option<Model> {
+    if data.len() < 20 || data[0..4] != std.bytes.of_str("HEAD") { return .None }
+    let head = read_word(data,4,4).to_u64()
+    if head < 20 || head > data.len() { return .None }
+    let terminators = 0u32
+    for i in 16u64..head { if data[i] == 0 && terminators < 4 { terminators += 1 } }
+    if terminators != 4 { return .None }
+    let scale = f32.from_bits(read_word(data,8,4))
+    if !scale.is_finite() { return .None }
+    let scale = if scale <= 0.0 { 1.0 } else { scale }
+    let flags = read_word(data,12,4)
+    let kind = flags & 3
+    let coord = 1u64 << kind
+    let vi = m3d_width((flags>>2)&3)
+    let si = m3d_width((flags>>4)&3)
+    let ci = m3d_width((flags>>6)&3)
+    let ti = m3d_width((flags>>8)&3)
+    let sk = m3d_width((flags>>14)&3)
+    if vi == 0 || sk != 0 { return .None }
+    let vertices:Vec<Vector3> = []
+    let colors:Vec<Color> = []
+    let palette:Vec<Color> = []
+    let texcoords:Vec<Vector2> = []
+    let mesh = Mesh {}
+    let indices:Vec<u64> = []
+    let generated = false
+    let explicit = false
+    let seenVertices = false
+    let seenUvs = false
+    let seenColors = false
+    let ended = false
+    let pos = head
+    while pos+4 <= data.len() {
+        if data[pos..pos+4] == std.bytes.of_str("OMD3") { ended = true; pos += 4; break }
+        if pos+8 > data.len() { return .None }
+        let size = read_word(data,pos+4,4).to_u64()
+        if size < 8 || size > data.len()-pos { return .None }
+        let start = pos+8
+        let end = pos+size
+        let tag = data[pos..pos+4]
+        if tag == std.bytes.of_str("CMAP") {
+            if seenColors || (end-start)%4 != 0 || (end-start)/4 > 65535 || ci == 0 || ci == 4 { return .None }
+            seenColors = true
+            for p in start..end { if (p-start)%4 == 0 { palette.push(Color { r:data[p],g:data[p+1],b:data[p+2],a:data[p+3] }) } }
+        } else if tag == std.bytes.of_str("TMAP") {
+            if seenUvs || ti == 0 || (end-start)%(coord*2) != 0 || (end-start)/(coord*2) > 8388608 { return .None }
+            seenUvs = true
+            let p = start
+            while p < end {
+                let .Some(u) = m3d_uv(data,p,kind) else { return .None }
+                let .Some(v) = m3d_uv(data,p+coord,kind) else { return .None }
+                texcoords.push(Vector2 { x:u,y:1.0-v })
+                p += coord*2
+            }
+        } else if tag == std.bytes.of_str("VRTS") {
+            let stride = coord*4+ci
+            if seenVertices || (end-start)%stride != 0 || (end-start)/stride > 8388608 { return .None }
+            seenVertices = true
+            let p = start
+            while p < end {
+                let .Some(x) = m3d_coord(data,p,kind) else { return .None }
+                let .Some(y) = m3d_coord(data,p+coord,kind) else { return .None }
+                let .Some(z) = m3d_coord(data,p+coord*2,kind) else { return .None }
+                let .Some(_) = m3d_coord(data,p+coord*3,kind) else { return .None }
+                vertices.push(Vector3 { x,y,z })
+                let color = WHITE
+                if ci == 4 {
+                    let c = p+coord*4
+                    if data[c+3] != 0 { color = Color { r:data[c],g:data[c+1],b:data[c+2],a:data[c+3] } }
+                } else if ci != 0 {
+                    let index = read_word(data,p+coord*4,ci).to_u64()
+                    let missing = if ci == 1 { 255u64 } else { 65535u64 }
+                    if index != missing { if index >= palette.len() { return .None }; if palette[index].a != 0 { color = palette[index] } }
+                }
+                colors.push(color)
+                p += stride
+            }
+        } else if tag == std.bytes.of_str("MESH") {
+            if !seenVertices { return .None }
+            let p = start
+            while p < end {
+                let magic = data[p].to_u32(); p += 1
+                if magic < 16 {
+                    if magic != 0 || si == 0 || si > end-p || read_word(data,p,si) != 0 { return .None }
+                    p += si
+                    continue
+                }
+                if magic < 48 || magic > 51 { return .None }
+                let hasUv = (magic & 1) != 0
+                let hasNormal = (magic & 2) != 0
+                if hasNormal { explicit = true } else { generated = true }
+                if generated && explicit { return .None }
+                if hasUv && ti == 0 { return .None }
+                let record = vi+(if hasUv { ti } else { 0 })+(if hasNormal { vi } else { 0 })
+                if record*3 > end-p || mesh.vertices.len() > 8388605 { return .None }
+                for _ in 0u64..3 {
+                    let index = read_word(data,p,vi).to_u64(); p += vi
+                    if index >= vertices.len() { return .None }
+                    indices.push(index)
+                    let vertex = vertices[index].scale(scale)
+                    if !vertex.x.is_finite() || !vertex.y.is_finite() || !vertex.z.is_finite() { return .None }
+                    mesh.vertices.push(vertex)
+                    mesh.colors.push(colors[index])
+                    let uv = Vector2Zero()
+                    if hasUv { let i = read_word(data,p,ti).to_u64(); p += ti; if i >= texcoords.len() { return .None }; uv = texcoords[i] }
+                    mesh.texcoords.push(uv)
+                    let normal = Vector3Zero()
+                    if hasNormal { let i = read_word(data,p,vi).to_u64(); p += vi; if i >= vertices.len() { return .None }; normal = vertices[i] }
+                    mesh.normals.push(normal)
+                }
+            }
+        } else if tag == std.bytes.of_str("BONE") || tag == std.bytes.of_str("ACTN") || tag == std.bytes.of_str("MTRL") || tag == std.bytes.of_str("VOXT") || tag == std.bytes.of_str("VOXD") || tag == std.bytes.of_str("SHPE") || tag == std.bytes.of_str("PROC") { return .None }
+        pos = end
+    }
+    if !ended || pos != data.len() || mesh.vertices.is_empty() { return .None }
+    if generated {
+        let sums = Vec.filled<Vector3>(vertices.len(),Vector3Zero())
+        let i = 0u64
+        while i < indices.len() {
+            let a = vertices[indices[i]]
+            let b = vertices[indices[i+1]]
+            let c = vertices[indices[i+2]]
+            let normal = m3d_normalize(Vector3CrossProduct(Vector3Subtract(b,a),Vector3Subtract(c,a)))
+            for j in 0u64..3 { let k = indices[i+j]; sums[k] = Vector3Add(sums[k],normal) }
+            i += 3
+        }
+        for i in 0..sums.len() { sums[i] = m3d_normalize(sums[i]) }
+        for i in 0..indices.len() { mesh.normals[i] = sums[indices[i]] }
+    }
+    .Some(LoadModelFromMesh(move mesh))
+}
+pub fn load_m3d(data:[u8]) -> Model {
+    if data.len() < 12 || data.len() > 268435456 || data[0..4] != std.bytes.of_str("3DMO") || read_word(data,4,4).to_u64() != data.len() { return Model {} }
+    let pos = 8u64
+    if data[pos..pos+4] == std.bytes.of_str("PRVW") {
+        if pos+8 > data.len() { return Model {} }
+        let size = read_word(data,pos+4,4).to_u64()
+        if size < 8 || size > data.len()-pos { return Model {} }
+        pos += size
+    }
+    if pos+4 > data.len() { return Model {} }
+    if data[pos..pos+4] == std.bytes.of_str("HEAD") { return m3d_parse(data[pos..data.len()]).unwrap_or(Model {}) }
+    let .Ok(decoded) = try std.compress.deflate.inflate_zlib(data[pos..data.len()],std.compress.deflate.Options { max_out:268435456 }) else { return Model {} }
+    m3d_parse(decoded).unwrap_or(Model {})
+}

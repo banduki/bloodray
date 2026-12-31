@@ -1,0 +1,39 @@
+namespace bloodray
+
+// Captured from original binary M3D fixtures.
+test "native M3D triangle 0" {
+    let model = load_m3d(unit_m3d())
+    assert IsModelValid(model) && model.meshes.len() == 1
+    let mesh = model.meshes[0]
+    assert mesh.vertices.len() == 3 && mesh_triangle_count(mesh) == 1
+    assert mesh.vertices[0] == Vector3 { x:0.0,y:0.0,z:0.0 }
+    assert mesh.normals[0] == Vector3 { x:0.0,y:0.0,z:0.9983124 }
+    assert mesh.texcoords[0] == Vector2 { x:0.0,y:0.0 }
+    assert mesh.colors[0] == Color { r:255,g:255,b:255,a:255 }
+    assert mesh.vertices[1] == Vector3 { x:1.0,y:0.0,z:0.0 }
+    assert mesh.normals[1] == Vector3 { x:0.0,y:0.0,z:0.9983124 }
+    assert mesh.texcoords[1] == Vector2 { x:0.0,y:0.0 }
+    assert mesh.colors[1] == Color { r:255,g:255,b:255,a:255 }
+    assert mesh.vertices[2] == Vector3 { x:0.0,y:1.0,z:0.0 }
+    assert mesh.normals[2] == Vector3 { x:0.0,y:0.0,z:0.9983124 }
+    assert mesh.texcoords[2] == Vector2 { x:0.0,y:0.0 }
+    assert mesh.colors[2] == Color { r:255,g:255,b:255,a:255 }
+}
+test "native M3D triangle 1" {
+    let model = load_m3d(detailed_m3d())
+    assert IsModelValid(model) && model.meshes.len() == 1
+    let mesh = model.meshes[0]
+    assert mesh.vertices.len() == 3 && mesh_triangle_count(mesh) == 1
+    assert mesh.vertices[0] == Vector3 { x:0.0,y:0.0,z:0.0 }
+    assert mesh.normals[0] == Vector3 { x:0.0,y:0.0,z:1.0 }
+    assert mesh.texcoords[0] == Vector2 { x:0.0,y:1.0 }
+    assert mesh.colors[0] == Color { r:255,g:0,b:0,a:255 }
+    assert mesh.vertices[1] == Vector3 { x:2.0,y:0.0,z:0.0 }
+    assert mesh.normals[1] == Vector3 { x:0.0,y:0.0,z:1.0 }
+    assert mesh.texcoords[1] == Vector2 { x:1.0,y:1.0 }
+    assert mesh.colors[1] == Color { r:0,g:255,b:0,a:255 }
+    assert mesh.vertices[2] == Vector3 { x:0.0,y:2.0,z:0.0 }
+    assert mesh.normals[2] == Vector3 { x:0.0,y:0.0,z:1.0 }
+    assert mesh.texcoords[2] == Vector2 { x:0.0,y:0.0 }
+    assert mesh.colors[2] == Color { r:0,g:0,b:255,a:255 }
+}

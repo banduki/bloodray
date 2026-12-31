@@ -145,6 +145,8 @@ The IQM v2 reader checks file size, table ranges, vertex attribute types, mesh-l
 
 IQM texture and material resolution, alternate vertex encodings and broader animation comparisons remain open. The compatibility fixtures cover a single mesh and bone. Phase 8 remains in progress.
 
+The initial binary M3D importer reads static triangle geometry, vertex colors, UVs and supplied or generated normals, with optional zlib compression and preview chunks. It supports the four coordinate widths and bounded indices. Two original triangle fixtures compare positions, colors, UVs and normals with native raylib 6.2, including the reference's smoothed normal calculation. The importer rejects skeletal data, animation, materials, voxel and procedural geometry, mixed supplied and missing normals, and other unsupported triangle records. ASCII M3D and full format compatibility remain open.
+
 The cubic map generator builds floor and ceiling faces for black cells and exposed wall faces for white cells. A generated two-color map matches raylib's captured positions, normals, UVs and triangle order. Adjacent white blocks and non-map colors have separate tests.
 
 The procedural cylinder and cone use eight height subdivisions, welded smooth side normals and separate caps. Four native reference cases compare every generated position, normal and UV at different sizes and slice counts. Their generated geometry also appears in the Metal primitive scene. Very small dimensions and zero-scale normal behavior need further qualification.
