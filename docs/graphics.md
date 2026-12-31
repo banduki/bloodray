@@ -144,3 +144,5 @@ The VOX reader currently groups geometry by volume, limits a mesh to 65,535 vert
 The IQM v2 reader checks file size, table ranges, vertex attribute types, mesh-local triangle indices, joint parents, frame channels and allocation limits before using them. It loads positions, UVs, normals, tangents, colors and four bone influences per vertex. Animation channels reconstruct poses and parent transforms from frame data. Original generated triangle and two-frame motion fixtures compare native mesh positions, winding and sampled translations. An additional generated file tests an IQM mesh and animation together with CPU skinning.
 
 IQM texture and material resolution, alternate vertex encodings, broader animation comparisons and GPU skinning remain open. The compatibility fixtures cover a single mesh and bone. Phase 8 remains in progress.
+
+The cubic map generator builds floor and ceiling faces for black cells and exposed wall faces for white cells. A generated two-color map matches raylib's captured positions, normals, UVs and triangle order. Adjacent white blocks and non-map colors have separate tests.

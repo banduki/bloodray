@@ -95,7 +95,7 @@ priv fn map_mesh_capture() needs { MeshRef,Raster,NativeBench,std.Unsafe,std.sys
     NativeBench.open(32,24,c"map mesh capture")
     defer NativeBench.close()
     emit("namespace bloodray\n\n// Generated from synthetic images by tools/reference --map-mesh.\n")?
-    for kind in 0i32..1 {
+    for kind in 0i32..2 {
         let image = Raster.create(3,2,Color { r:0,g:0,b:0,a:255 })
         Raster.pixel(mut image,1,0,Color { r:255,g:255,b:255,a:255 })
         Raster.pixel(mut image,2,1,Color { r:255,g:255,b:255,a:255 })

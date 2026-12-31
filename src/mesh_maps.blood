@@ -28,3 +28,112 @@ pub fn GenMeshHeightmap(image:Image,size:Vector3) -> Mesh {
     }
     out
 }
+
+priv fn cubic_face(mut out:Mesh,center:Vector3,size:Vector3,face:i32) {
+    let p = Vec.new<Vector3>()
+    let uv = Vec.new<Vector2>()
+    let normal = Vector3Zero()
+    match face {
+        0 => {
+            p.push(Vector3 { x:-0.5,y:1.0,z:-0.5 }); uv.push(Vector2 { x:0.0,y:0.5 })
+            p.push(Vector3 { x:0.5,y:1.0,z:0.5 }); uv.push(Vector2 { x:0.5,y:1.0 })
+            p.push(Vector3 { x:-0.5,y:1.0,z:0.5 }); uv.push(Vector2 { x:0.0,y:1.0 })
+            p.push(Vector3 { x:-0.5,y:1.0,z:-0.5 }); uv.push(Vector2 { x:0.0,y:0.5 })
+            p.push(Vector3 { x:0.5,y:1.0,z:-0.5 }); uv.push(Vector2 { x:0.5,y:0.5 })
+            p.push(Vector3 { x:0.5,y:1.0,z:0.5 }); uv.push(Vector2 { x:0.5,y:1.0 })
+            normal = Vector3 { x:0.0,y:-1.0,z:0.0 }
+        }
+        1 => {
+            p.push(Vector3 { x:-0.5,y:0.0,z:-0.5 }); uv.push(Vector2 { x:1.0,y:0.5 })
+            p.push(Vector3 { x:-0.5,y:0.0,z:0.5 }); uv.push(Vector2 { x:1.0,y:1.0 })
+            p.push(Vector3 { x:0.5,y:0.0,z:0.5 }); uv.push(Vector2 { x:0.5,y:1.0 })
+            p.push(Vector3 { x:-0.5,y:0.0,z:-0.5 }); uv.push(Vector2 { x:1.0,y:0.5 })
+            p.push(Vector3 { x:0.5,y:0.0,z:0.5 }); uv.push(Vector2 { x:0.5,y:1.0 })
+            p.push(Vector3 { x:0.5,y:0.0,z:-0.5 }); uv.push(Vector2 { x:0.5,y:0.5 })
+            normal = Vector3 { x:0.0,y:1.0,z:0.0 }
+        }
+        2 => {
+            p.push(Vector3 { x:-0.5,y:1.0,z:-0.5 }); uv.push(Vector2 { x:0.0,y:0.5 })
+            p.push(Vector3 { x:-0.5,y:1.0,z:0.5 }); uv.push(Vector2 { x:0.0,y:1.0 })
+            p.push(Vector3 { x:0.5,y:1.0,z:0.5 }); uv.push(Vector2 { x:0.5,y:1.0 })
+            p.push(Vector3 { x:-0.5,y:1.0,z:-0.5 }); uv.push(Vector2 { x:0.0,y:0.5 })
+            p.push(Vector3 { x:0.5,y:1.0,z:0.5 }); uv.push(Vector2 { x:0.5,y:1.0 })
+            p.push(Vector3 { x:0.5,y:1.0,z:-0.5 }); uv.push(Vector2 { x:0.5,y:0.5 })
+            normal = Vector3 { x:0.0,y:1.0,z:0.0 }
+        }
+        3 => {
+            p.push(Vector3 { x:-0.5,y:0.0,z:-0.5 }); uv.push(Vector2 { x:1.0,y:0.5 })
+            p.push(Vector3 { x:0.5,y:0.0,z:0.5 }); uv.push(Vector2 { x:0.5,y:1.0 })
+            p.push(Vector3 { x:-0.5,y:0.0,z:0.5 }); uv.push(Vector2 { x:1.0,y:1.0 })
+            p.push(Vector3 { x:-0.5,y:0.0,z:-0.5 }); uv.push(Vector2 { x:1.0,y:0.5 })
+            p.push(Vector3 { x:0.5,y:0.0,z:-0.5 }); uv.push(Vector2 { x:0.5,y:0.5 })
+            p.push(Vector3 { x:0.5,y:0.0,z:0.5 }); uv.push(Vector2 { x:0.5,y:1.0 })
+            normal = Vector3 { x:0.0,y:-1.0,z:0.0 }
+        }
+        4 => {
+            p.push(Vector3 { x:-0.5,y:1.0,z:0.5 }); uv.push(Vector2 { x:0.0,y:0.0 })
+            p.push(Vector3 { x:-0.5,y:0.0,z:0.5 }); uv.push(Vector2 { x:0.0,y:0.5 })
+            p.push(Vector3 { x:0.5,y:1.0,z:0.5 }); uv.push(Vector2 { x:0.5,y:0.0 })
+            p.push(Vector3 { x:0.5,y:1.0,z:0.5 }); uv.push(Vector2 { x:0.5,y:0.0 })
+            p.push(Vector3 { x:-0.5,y:0.0,z:0.5 }); uv.push(Vector2 { x:0.0,y:0.5 })
+            p.push(Vector3 { x:0.5,y:0.0,z:0.5 }); uv.push(Vector2 { x:0.5,y:0.5 })
+            normal = Vector3 { x:0.0,y:0.0,z:1.0 }
+        }
+        5 => {
+            p.push(Vector3 { x:-0.5,y:1.0,z:-0.5 }); uv.push(Vector2 { x:1.0,y:0.0 })
+            p.push(Vector3 { x:0.5,y:0.0,z:-0.5 }); uv.push(Vector2 { x:0.5,y:0.5 })
+            p.push(Vector3 { x:-0.5,y:0.0,z:-0.5 }); uv.push(Vector2 { x:1.0,y:0.5 })
+            p.push(Vector3 { x:-0.5,y:1.0,z:-0.5 }); uv.push(Vector2 { x:1.0,y:0.0 })
+            p.push(Vector3 { x:0.5,y:1.0,z:-0.5 }); uv.push(Vector2 { x:0.5,y:0.0 })
+            p.push(Vector3 { x:0.5,y:0.0,z:-0.5 }); uv.push(Vector2 { x:0.5,y:0.5 })
+            normal = Vector3 { x:0.0,y:0.0,z:-1.0 }
+        }
+        6 => {
+            p.push(Vector3 { x:0.5,y:1.0,z:0.5 }); uv.push(Vector2 { x:0.0,y:0.0 })
+            p.push(Vector3 { x:0.5,y:0.0,z:0.5 }); uv.push(Vector2 { x:0.0,y:0.5 })
+            p.push(Vector3 { x:0.5,y:1.0,z:-0.5 }); uv.push(Vector2 { x:0.5,y:0.0 })
+            p.push(Vector3 { x:0.5,y:1.0,z:-0.5 }); uv.push(Vector2 { x:0.5,y:0.0 })
+            p.push(Vector3 { x:0.5,y:0.0,z:0.5 }); uv.push(Vector2 { x:0.0,y:0.5 })
+            p.push(Vector3 { x:0.5,y:0.0,z:-0.5 }); uv.push(Vector2 { x:0.5,y:0.5 })
+            normal = Vector3 { x:1.0,y:0.0,z:0.0 }
+        }
+        7 => {
+            p.push(Vector3 { x:-0.5,y:1.0,z:-0.5 }); uv.push(Vector2 { x:0.5,y:0.0 })
+            p.push(Vector3 { x:-0.5,y:0.0,z:0.5 }); uv.push(Vector2 { x:1.0,y:0.5 })
+            p.push(Vector3 { x:-0.5,y:1.0,z:0.5 }); uv.push(Vector2 { x:1.0,y:0.0 })
+            p.push(Vector3 { x:-0.5,y:1.0,z:-0.5 }); uv.push(Vector2 { x:0.5,y:0.0 })
+            p.push(Vector3 { x:-0.5,y:0.0,z:-0.5 }); uv.push(Vector2 { x:0.5,y:0.5 })
+            p.push(Vector3 { x:-0.5,y:0.0,z:0.5 }); uv.push(Vector2 { x:1.0,y:0.5 })
+            normal = Vector3 { x:-1.0,y:0.0,z:0.0 }
+        }
+        _ => { return }
+    }
+    for i in 0..6 {
+        let v = p[i]
+        add_vertex(mut out,center.add(Vector3 { x:v.x*size.x,y:v.y*size.y,z:v.z*size.z }),normal,uv[i])
+    }
+}
+priv fn cubic_open(img:Image,x:i32,z:i32) -> bool {
+    x < 0 || z < 0 || x >= img.width() || z >= img.height() || img.get_pixel(x,z) == BLACK
+}
+pub fn GenMeshCubicmap(image:Image,size:Vector3) -> Mesh {
+    if !IsImageValid(image) || image.width().to_i64()*image.height().to_i64() > 233016 ||
+        !size.x.is_finite() || !size.y.is_finite() || !size.z.is_finite() { return Mesh {} }
+    let result = Mesh {}
+    for z in 0i32..image.height() {
+        for x in 0i32..image.width() {
+            let color = image.get_pixel(x,z)
+            if color != BLACK && color != WHITE { continue }
+            let center = Vector3 { x:x.to_f32()*size.x,y:0.0,z:z.to_f32()*size.z }
+            if color == BLACK { cubic_face(mut result,center,size,0); cubic_face(mut result,center,size,1) }
+            else {
+                cubic_face(mut result,center,size,2); cubic_face(mut result,center,size,3)
+                if cubic_open(image,x,z+1) { cubic_face(mut result,center,size,4) }
+                if cubic_open(image,x,z-1) { cubic_face(mut result,center,size,5) }
+                if cubic_open(image,x+1,z) { cubic_face(mut result,center,size,6) }
+                if cubic_open(image,x-1,z) { cubic_face(mut result,center,size,7) }
+            }
+        }
+    }
+    result
+}
