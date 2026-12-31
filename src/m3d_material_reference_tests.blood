@@ -1,0 +1,65 @@
+namespace bloodray
+
+// Captured from original multi-material M3D fixtures.
+test "native M3D materials 0" {
+    let model = load_m3d(materials_m3d())
+    assert IsModelValid(model) && model.meshes.len() == 3 && model.materials.len() == 3
+    assert model.meshMaterial[0] == 0 && model.meshes[0].vertices.len() == 3 && model.meshes[0].colors.is_empty() == false
+    assert model.meshes[0].colors[0] == Color { r:255,g:0,b:0,a:255 }
+    assert model.meshes[0].colors[1] == Color { r:0,g:255,b:0,a:255 }
+    assert model.meshes[0].colors[2] == Color { r:0,g:0,b:255,a:255 }
+    assert model.meshMaterial[1] == 1 && model.meshes[1].vertices.len() == 3 && model.meshes[1].colors.is_empty() == true
+    assert model.meshMaterial[2] == 2 && model.meshes[2].vertices.len() == 3 && model.meshes[2].colors.is_empty() == true
+    assert model.materials[0].maps[0].color == Color { r:255,g:255,b:255,a:255 } && (model.materials[0].maps[0].value-0.0).abs() < 0.00001
+    assert model.materials[0].maps[1].color == Color { r:255,g:255,b:255,a:255 } && (model.materials[0].maps[1].value-0.0).abs() < 0.00001
+    assert model.materials[0].maps[2].color == Color { r:0,g:0,b:0,a:0 } && (model.materials[0].maps[2].value-0.0).abs() < 0.00001
+    assert model.materials[0].maps[3].color == Color { r:0,g:0,b:0,a:0 } && (model.materials[0].maps[3].value-0.0).abs() < 0.00001
+    assert model.materials[0].maps[4].color == Color { r:0,g:0,b:0,a:0 } && (model.materials[0].maps[4].value-0.0).abs() < 0.00001
+    assert model.materials[0].maps[5].color == Color { r:0,g:0,b:0,a:0 } && (model.materials[0].maps[5].value-0.0).abs() < 0.00001
+    assert model.materials[1].maps[0].color == Color { r:200,g:20,b:10,a:255 } && (model.materials[1].maps[0].value-0.0).abs() < 0.00001
+    assert model.materials[1].maps[1].color == Color { r:30,g:40,b:50,a:255 } && (model.materials[1].maps[1].value-0.7).abs() < 0.00001
+    assert model.materials[1].maps[2].color == Color { r:255,g:255,b:255,a:255 } && (model.materials[1].maps[2].value-0.4).abs() < 0.00001
+    assert model.materials[1].maps[3].color == Color { r:0,g:0,b:0,a:0 } && (model.materials[1].maps[3].value-0.3).abs() < 0.00001
+    assert model.materials[1].maps[4].color == Color { r:0,g:0,b:0,a:0 } && (model.materials[1].maps[4].value-0.0).abs() < 0.00001
+    assert model.materials[1].maps[5].color == Color { r:4,g:5,b:6,a:255 } && (model.materials[1].maps[5].value-0.0).abs() < 0.00001
+    assert model.materials[2].maps[0].color == Color { r:5,g:25,b:240,a:255 } && (model.materials[2].maps[0].value-0.0).abs() < 0.00001
+    assert model.materials[2].maps[1].color == Color { r:255,g:255,b:255,a:255 } && (model.materials[2].maps[1].value-0.0).abs() < 0.00001
+    assert model.materials[2].maps[2].color == Color { r:0,g:0,b:0,a:0 } && (model.materials[2].maps[2].value-0.0).abs() < 0.00001
+    assert model.materials[2].maps[3].color == Color { r:0,g:0,b:0,a:0 } && (model.materials[2].maps[3].value-0.0).abs() < 0.00001
+    assert model.materials[2].maps[4].color == Color { r:0,g:0,b:0,a:0 } && (model.materials[2].maps[4].value-0.0).abs() < 0.00001
+    assert model.materials[2].maps[5].color == Color { r:0,g:0,b:0,a:0 } && (model.materials[2].maps[5].value-0.0).abs() < 0.00001
+}
+test "native M3D materials 1" {
+    let model = load_m3d(materials_missing_color_m3d())
+    assert IsModelValid(model) && model.meshes.len() == 3 && model.materials.len() == 3
+    assert model.meshMaterial[0] == 0 && model.meshes[0].vertices.len() == 3 && model.meshes[0].colors.is_empty() == false
+    assert model.meshes[0].colors[0] == Color { r:255,g:255,b:255,a:255 }
+    assert model.meshes[0].colors[1] == Color { r:0,g:255,b:0,a:255 }
+    assert model.meshes[0].colors[2] == Color { r:0,g:0,b:255,a:255 }
+    assert model.meshMaterial[1] == 1 && model.meshes[1].vertices.len() == 3 && model.meshes[1].colors.is_empty() == false
+    assert model.meshes[1].colors[0] == Color { r:0,g:0,b:0,a:0 }
+    assert model.meshes[1].colors[1] == Color { r:0,g:255,b:0,a:255 }
+    assert model.meshes[1].colors[2] == Color { r:0,g:0,b:255,a:255 }
+    assert model.meshMaterial[2] == 2 && model.meshes[2].vertices.len() == 3 && model.meshes[2].colors.is_empty() == false
+    assert model.meshes[2].colors[0] == Color { r:0,g:0,b:0,a:0 }
+    assert model.meshes[2].colors[1] == Color { r:0,g:255,b:0,a:255 }
+    assert model.meshes[2].colors[2] == Color { r:0,g:0,b:255,a:255 }
+    assert model.materials[0].maps[0].color == Color { r:255,g:255,b:255,a:255 } && (model.materials[0].maps[0].value-0.0).abs() < 0.00001
+    assert model.materials[0].maps[1].color == Color { r:255,g:255,b:255,a:255 } && (model.materials[0].maps[1].value-0.0).abs() < 0.00001
+    assert model.materials[0].maps[2].color == Color { r:0,g:0,b:0,a:0 } && (model.materials[0].maps[2].value-0.0).abs() < 0.00001
+    assert model.materials[0].maps[3].color == Color { r:0,g:0,b:0,a:0 } && (model.materials[0].maps[3].value-0.0).abs() < 0.00001
+    assert model.materials[0].maps[4].color == Color { r:0,g:0,b:0,a:0 } && (model.materials[0].maps[4].value-0.0).abs() < 0.00001
+    assert model.materials[0].maps[5].color == Color { r:0,g:0,b:0,a:0 } && (model.materials[0].maps[5].value-0.0).abs() < 0.00001
+    assert model.materials[1].maps[0].color == Color { r:200,g:20,b:10,a:255 } && (model.materials[1].maps[0].value-0.0).abs() < 0.00001
+    assert model.materials[1].maps[1].color == Color { r:30,g:40,b:50,a:255 } && (model.materials[1].maps[1].value-0.7).abs() < 0.00001
+    assert model.materials[1].maps[2].color == Color { r:255,g:255,b:255,a:255 } && (model.materials[1].maps[2].value-0.4).abs() < 0.00001
+    assert model.materials[1].maps[3].color == Color { r:0,g:0,b:0,a:0 } && (model.materials[1].maps[3].value-0.3).abs() < 0.00001
+    assert model.materials[1].maps[4].color == Color { r:0,g:0,b:0,a:0 } && (model.materials[1].maps[4].value-0.0).abs() < 0.00001
+    assert model.materials[1].maps[5].color == Color { r:4,g:5,b:6,a:255 } && (model.materials[1].maps[5].value-0.0).abs() < 0.00001
+    assert model.materials[2].maps[0].color == Color { r:5,g:25,b:240,a:255 } && (model.materials[2].maps[0].value-0.0).abs() < 0.00001
+    assert model.materials[2].maps[1].color == Color { r:255,g:255,b:255,a:255 } && (model.materials[2].maps[1].value-0.0).abs() < 0.00001
+    assert model.materials[2].maps[2].color == Color { r:0,g:0,b:0,a:0 } && (model.materials[2].maps[2].value-0.0).abs() < 0.00001
+    assert model.materials[2].maps[3].color == Color { r:0,g:0,b:0,a:0 } && (model.materials[2].maps[3].value-0.0).abs() < 0.00001
+    assert model.materials[2].maps[4].color == Color { r:0,g:0,b:0,a:0 } && (model.materials[2].maps[4].value-0.0).abs() < 0.00001
+    assert model.materials[2].maps[5].color == Color { r:0,g:0,b:0,a:0 } && (model.materials[2].maps[5].value-0.0).abs() < 0.00001
+}

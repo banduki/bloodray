@@ -1,6 +1,6 @@
 namespace bloodray
 
-// Binary Model 3D geometry. Unsupported material and surface chunks fail closed.
+// Binary Model 3D geometry. Unsupported material maps and surface chunks fail closed.
 priv fn m3d_width(bits:u32) -> u64 {
     if bits == 0 { 1 } else if bits == 1 { 2 } else if bits == 2 { 4 } else { 0 }
 }
@@ -27,7 +27,7 @@ priv fn m3d_normalize(v:Vector3) -> Vector3 {
     let estimate = f32.from_bits(0x5f3759dfu32-(length.to_bits()>>1))
     v.scale(estimate*(1.5-0.5*length*estimate*estimate))
 }
-priv fn m3d_parse(data:[u8]) -> Option<Model> {
+priv fn m3d_parse(data:[u8],external:[M3dExternalImage]) -> Option<Model> {
     if data.len() < 20 || data[0..4] != std.bytes.of_str("HEAD") { return .None }
     let head = read_word(data,4,4).to_u64()
     if head < 20 || head > data.len() { return .None }
@@ -47,8 +47,12 @@ priv fn m3d_parse(data:[u8]) -> Option<Model> {
     let sk = m3d_width((flags>>14)&3)
     if vi == 0 { return .None }
     let .Some(rig) = m3d_rig(data,false) else { return .None }
+    let .Some(assets) = m3d_assets(data,head,si) else { return .None }
     let vertices:Vec<Vector3> = []
     let colors:Vec<Color> = []
+    let rawColors:Vec<Color> = []
+    let styles = M3dMaterials {}
+    let faceMaterials:Vec<i32> = []
     let palette:Vec<Color> = []
     let texcoords:Vec<Vector2> = []
     let mesh = Mesh {}
@@ -94,25 +98,34 @@ priv fn m3d_parse(data:[u8]) -> Option<Model> {
                 let .Some(_) = m3d_coord(data,p+coord*3,kind) else { return .None }
                 vertices.push(Vector3 { x,y,z })
                 let color = WHITE
+                let raw = BLANK
                 if ci == 4 {
                     let c = p+coord*4
-                    if data[c+3] != 0 { color = Color { r:data[c],g:data[c+1],b:data[c+2],a:data[c+3] } }
+                    raw = Color { r:data[c],g:data[c+1],b:data[c+2],a:data[c+3] }
+                    if raw.a != 0 { color = raw }
                 } else if ci != 0 {
                     let index = read_word(data,p+coord*4,ci).to_u64()
                     let missing = if ci == 1 { 255u64 } else { 65535u64 }
-                    if index != missing { if index >= palette.len() { return .None }; if palette[index].a != 0 { color = palette[index] } }
+                    if index != missing { if index >= palette.len() { return .None }; raw = palette[index]; if raw.a != 0 { color = raw } }
                 }
                 colors.push(color)
+                rawColors.push(raw)
                 p += stride
             }
+        } else if tag == std.bytes.of_str("MTRL") {
+            if !m3d_material(data,start,end,head,si,ci,palette,assets,external,mut styles) { return .None }
         } else if tag == std.bytes.of_str("MESH") {
             if !seenVertices { return .None }
+            let currentMaterial = 0i32
             let p = start
             while p < end {
                 let magic = data[p].to_u32(); p += 1
                 if magic < 16 {
-                    if magic != 0 || si == 0 || si > end-p || read_word(data,p,si) != 0 { return .None }
-                    p += si
+                    if magic != 0 || si == 0 || si > end-p { return .None }
+                    let nameIndex = read_word(data,p,si).to_u64(); p += si
+                    let .Some(name) = m3d_name(data,head,nameIndex) else { return .None }
+                    currentMaterial = 0
+                    for i in 1..styles.names.len() { if name == styles.names[i] { currentMaterial = i.to_i32(); break } }
                     continue
                 }
                 if magic < 48 || magic > 51 { return .None }
@@ -127,6 +140,7 @@ priv fn m3d_parse(data:[u8]) -> Option<Model> {
                     let index = read_word(data,p,vi).to_u64(); p += vi
                     if index >= vertices.len() { return .None }
                     indices.push(index)
+                    faceMaterials.push(currentMaterial)
                     let vertex = vertices[index].scale(scale)
                     if !vertex.x.is_finite() || !vertex.y.is_finite() || !vertex.z.is_finite() { return .None }
                     mesh.vertices.push(vertex)
@@ -149,7 +163,7 @@ priv fn m3d_parse(data:[u8]) -> Option<Model> {
                     mesh.normals.push(normal)
                 }
             }
-        } else if tag == std.bytes.of_str("MTRL") || tag == std.bytes.of_str("VOXT") || tag == std.bytes.of_str("VOXD") || tag == std.bytes.of_str("SHPE") || tag == std.bytes.of_str("PROC") { return .None }
+        } else if tag == std.bytes.of_str("VOXT") || tag == std.bytes.of_str("VOXD") || tag == std.bytes.of_str("SHPE") || tag == std.bytes.of_str("PROC") { return .None }
         pos = end
     }
     if !ended || pos != data.len() || mesh.vertices.is_empty() { return .None }
@@ -167,7 +181,26 @@ priv fn m3d_parse(data:[u8]) -> Option<Model> {
         for i in 0..sums.len() { sums[i] = m3d_normalize(sums[i]) }
         for i in 0..indices.len() { mesh.normals[i] = sums[indices[i]] }
     }
-    let model = LoadModelFromMesh(move mesh)
+    let model = Model { materials:move styles.values }
+    let first = 0u64
+    while first < mesh.vertices.len() {
+        if model.meshes.len() >= 65536 { return .None }
+        let material = faceMaterials[first]
+        let end = first+1
+        while end < mesh.vertices.len() && faceMaterials[end] == material { end += 1 }
+        let hasMissing = false
+        if material != 0 { for i in first..end { if rawColors[indices[i]] == BLANK { hasMissing = true } } }
+        let group = Mesh {}
+        for i in first..end {
+            group.vertices.push(mesh.vertices[i]); group.normals.push(mesh.normals[i]); group.texcoords.push(mesh.texcoords[i])
+            if material == 0 { group.colors.push(mesh.colors[i]) }
+            else if hasMissing { let raw = rawColors[indices[i]]; group.colors.push(if raw.a == 0 { BLANK } else { raw }) }
+            if !mesh.boneIndices.is_empty() { group.boneIndices.push(mesh.boneIndices[i]); group.boneWeights.push(mesh.boneWeights[i]) }
+        }
+        model.meshes.push(move group)
+        model.meshMaterial.push(material)
+        first = end
+    }
     model.skeleton = rig.skeleton
     if !rig.skins.is_empty() {
         model.currentPose = model.skeleton.bindPose.clone()
@@ -191,7 +224,12 @@ priv fn m3d_payload(data:[u8]) -> Option<Vec<u8>> {
 }
 pub fn load_m3d(data:[u8]) -> Model {
     let .Some(payload) = m3d_payload(data) else { return Model {} }
-    m3d_parse(payload).unwrap_or(Model {})
+    m3d_parse(payload,[]).unwrap_or(Model {})
+}
+fn load_m3d_file(path:str,data:[u8]) -> Model needs { FileHooks,std.sys.Fs } {
+    let .Some(payload) = m3d_payload(data) else { return Model {} }
+    let external = m3d_external_images(payload,path)
+    m3d_parse(payload,external).unwrap_or(Model {})
 }
 fn m3d_animations(data:[u8],mut count:i32) -> Vec<ModelAnimation> {
     count = 0

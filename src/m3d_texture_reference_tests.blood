@@ -1,0 +1,19 @@
+namespace bloodray
+
+// Captured from original M3D PNG textures.
+test "native M3D diffuse texture 0" {
+    let model = load_m3d(textured_m3d())
+    assert IsModelValid(model) && model.materials[1].base_texture
+    let .Some(sample) = model.materials[1].program.fragment.texture else { assert false; return }
+    assert sample.image.width() == 2 && sample.image.height() == 1
+    assert sample.image.get_pixel(0,0) == Color { r:19,g:77,b:155,a:255 }
+    assert sample.image.get_pixel(1,0) == Color { r:240,g:110,b:25,a:255 }
+}
+test "native M3D diffuse texture 1" {
+    let model = load_external_m3d_fixture()
+    assert IsModelValid(model) && model.materials[1].base_texture
+    let .Some(sample) = model.materials[1].program.fragment.texture else { assert false; return }
+    assert sample.image.width() == 2 && sample.image.height() == 1
+    assert sample.image.get_pixel(0,0) == Color { r:19,g:77,b:155,a:255 }
+    assert sample.image.get_pixel(1,0) == Color { r:240,g:110,b:25,a:255 }
+}
