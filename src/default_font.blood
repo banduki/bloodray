@@ -1,0 +1,56 @@
+namespace bloodray
+
+// Original five-column bitmap designs, seven rows per character.
+// Each row is encoded as a single base-32 digit.
+priv fn letter_rows(c:i32) -> str {
+    let letters = ["ehhhvhh","uhhuhhu","fgggggf","uhhhhhu","vgguggv","vgguggg","fggnhhf",
+        "hhhvhhh","e44444e","71111he","hikokih","ggggggv","hrllhhh","hpljhhh","ehhhhhe",
+        "uhhuggg","ehhhlie","uhhukih","fgge11u","v444444","hhhhhhe","hhhhha4","hhhllla","hha4ahh","hha4444","v1248gv"]
+    let digits = ["ehjlphe","4c4444e","eh1248v","u11e11u","26aiv22","vggu11u","egguhhe","v124888","ehhehhe","ehhf11e"]
+    if c >= 65 && c <= 90 { return letters[(c-65).to_u64()].clone() }
+    if c >= 48 && c <= 57 { return digits[(c-48).to_u64()].clone() }
+    match c {
+        32 => "0000000",33 => "4444404",34 => "aa00000",35 => "aavaava",36 => "4fge1u4",
+        37 => "hp248jh",38 => "8k88lie",39 => "4400000",40 => "2488842",41 => "8422248",
+        42 => "0lal000",43 => "004v400",44 => "0000048",45 => "000v000",46 => "0000004",
+        47 => "11248gg",58 => "0040040",59 => "0040048",60 => "1248421",61 => "00v0v00",
+        62 => "g84248g",64 => "ehlnlge",91 => "e88888e",92 => "gg84211",93 => "e22222e",
+        94 => "4ah0000",95 => "000000v",96 => "8400000",123 => "6448446",124 => "4444444",
+        125 => "c44244c",126 => "09i0000",_ => "eh12404"
+    }
+}
+priv fn default_mask(code:i32,width:i32) -> Image {
+    let mask = GenImageColor(width,10,BLACK)
+    mask.format = 1
+    if code == 32 || (code >= 127 && code <= 160) { return mask }
+    let lower = code >= 97 && code <= 122
+    let id = if lower { code-32 } else { code }
+    let rows = letter_rows(id)
+    let h = if lower { 6i32 } else { 7i32 }
+    for y in 0i32..h {
+        let digit = std.text.byte(rows,(y*7/h).to_u64())
+        let bits = if digit >= 97 { digit-87 } else { digit-48 }
+        for x in 0i32..width {
+            let lo = x*5/width
+            let hi = std.num.max(lo+1,(x+1)*5/width)
+            for k in lo..hi {
+                if (bits & (1u8<<(4-k).to_u8())) != 0 { mask.set_pixel(x,8-h+y,WHITE) }
+            }
+        }
+    }
+    mask
+}
+pub fn GetFontDefault() -> Font needs { Textures } {
+    if Textures.default_face() is .Some(font) { return font.clone() }
+    // Advance metrics measured by the isolated reference probe.
+    let widths:Vec<i32> = [3,1,4,6,5,7,6,2,3,3,5,5,2,4,1,7,5,2,5,5,5,5,5,5,5,5,1,1,3,4,3,6,7,6,6,6,6,6,6,6,6,3,5,6,5,7,6,6,6,6,6,6,7,6,7,7,6,6,6,2,7,2,3,5,2,5,5,5,5,5,4,5,5,1,2,5,2,5,5,5,5,5,5,5,4,5,5,5,5,5,5,3,1,3,4,4,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,5,5,5,7,1,5,3,7,3,5,4,1,7,4,3,5,3,3,2,5,6,1,2,2,3,5,6,6,6,6,6,6,6,6,6,6,7,6,6,6,6,6,3,3,3,3,7,6,6,6,6,6,6,5,6,6,6,6,6,6,4,6,5,5,5,5,5,5,9,5,5,5,5,5,2,2,3,3,5,5,5,5,5,5,5,5,5,5,5,5,5,5,3,5,]
+    let glyphs:Vec<GlyphInfo> = []
+    for i in 0..widths.len() {
+        let value = i.to_i32()+32
+        glyphs.push(GlyphInfo { value,image:default_mask(value,widths[i]) })
+    }
+    let f = packed_face(move glyphs,10,1)
+    f.builtin = true
+    Textures.cache_face(f)
+    f
+}

@@ -79,3 +79,9 @@ The isolated `--codecs` probe uses an original 3×2 two-color image. On the pinn
 The PNG reader verifies chunk CRCs and bounds decompression by the expected scanline sizes. It supports the five scanline filters and Adam7 pass layout. The BMP reader handles uncompressed indexed and 24/32-bit images and standard BGRA masks. The QOI tests include index reuse, long runs, small differences and luma differences. The synthetic round-trip tests compare RGBA pixels and reject every truncated prefix of the test images.
 
 The GIF89a test bytes and DDS blocks are hand-authored in `src/codec_tests.blood`. No external artwork is required. Use `Image.frame(index)` and `Image.frame_delay_ms(index)` for animated GIFs. DDS loads a single 2D base level and expands DXT1, DXT3, DXT5 or 24/32-bit RGB layouts. Embedded mip chains and DDS cubemap import remain open. JPEG is pending. A missing export in the probe does not establish whether raylib can read that format.
+
+## Font layout and drawing
+
+The default bitmap face uses original five-column artwork and 224 advance widths measured with the isolated `--fonts` probe. This is a replacement design. Lowercase letters use smaller capitals and most extended characters currently use the question mark design. The probe compares widths, fallback indices and text measurements including tabs, empty lines, Unicode fallback and line spacing. The Metal validation scene compares upright and rotated text against recorded software replay.
+
+`TextureLibrary` owns the default font cache and line spacing. Both CPU and GPU text use the same layout. Pass a sprite sheet and separator color to `LoadFontFromImage`, or use a single-page BMFont text descriptor with its atlas in the same directory. `ExportFontAsCode` writes Blood source with an embedded PNG and glyph metrics. The tests use generated colored rectangles and an original in-memory descriptor.

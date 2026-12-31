@@ -1,0 +1,114 @@
+namespace bloodray
+
+pub fn SetTextLineSpacing(spacing:i32) needs { Textures } { Textures.set_gap(spacing) }
+@derive(Copy)
+struct PlacedGlyph { index:u64,pos:Vector2 }
+struct TextLayout { size:Vector2,items:Vec<PlacedGlyph> = [] }
+fn layout_text(f:Font,codes:[i32],count:i32,size:f32,spacing:f32,place:bool) -> TextLayout needs { Textures } {
+    let layout = TextLayout { size:Vector2Zero() }
+    if count <= 0 || codes.is_empty() || !IsFontValid(f) || size <= 0.0 || !size.is_finite() { return layout }
+    let scale = size/f.baseSize.to_f32()
+    let x = 0.0f32
+    let y = 0.0f32
+    let width = 0.0f32
+    for i in 0..std.num.min(count.to_u64(),codes.len()) {
+        let code = codes[i]
+        if code == 10 {
+            y += size+Textures.line_gap().to_f32()
+            x = 0.0
+            continue
+        }
+        let k = GetGlyphIndex(f,code).to_u64()
+        let glyph = f.glyphs[k]
+        if place && code != 32 && code != 9 {
+            let pos = Vector2 { x:x+glyph.offsetX.to_f32()*scale,y:y+glyph.offsetY.to_f32()*scale }
+            layout.items.push(PlacedGlyph { index:k,pos })
+        }
+        let advance = if glyph.advanceX != 0 { glyph.advanceX.to_f32() } else { f.recs[k].width }
+        x += advance*scale+spacing
+        width = std.num.max(width,x)
+    }
+    layout.size = Vector2 { x:width-spacing,y:y+size }
+    layout
+}
+pub fn MeasureTextCodepoints(f:Font,codes:[i32],count:i32,size:f32,spacing:f32) -> Vector2 needs { Textures } {
+    layout_text(f,codes,count,size,spacing,false).size
+}
+pub fn MeasureTextEx(f:Font,s:str,size:f32,spacing:f32) -> Vector2 needs { Textures } {
+    let n = 0i32
+    let codes = LoadCodepoints(s,mut n)
+    MeasureTextCodepoints(f,codes,n,size,spacing)
+}
+pub fn MeasureText(s:str,size:i32) -> i32 needs { Textures } {
+    let h = std.num.max(10i32,size)
+    MeasureTextEx(GetFontDefault(),s,h.to_f32(),(h/10).to_f32()).x.to_i32()
+}
+
+priv fn draw_codes(f:Font,codes:[i32],count:i32,p:Vector2,origin:Vector2,angle:f32,size:f32,spacing:f32,tint:Color) needs { Drawing,Textures } {
+    let layout = layout_text(f,codes,count,size,spacing,true)
+    if layout.items.is_empty() || !angle.is_finite() { return }
+    let .Some(sample) = texture_snapshot(f.texture.id) else { return }
+    let prior = bind_sprite(sample)
+    let scale = size/f.baseSize.to_f32()
+    for item in layout.items {
+        let r = f.recs[item.index]
+        let d = Rectangle { x:p.x,y:p.y,width:r.width*scale,height:r.height*scale }
+        sprite_quad(f.texture,r,d,origin.sub(item.pos),angle,tint)
+    }
+    Drawing.restore(prior)
+}
+pub fn DrawTextCodepoints(f:Font,codes:[i32],count:i32,p:Vector2,size:f32,spacing:f32,tint:Color) needs { Drawing,Textures } {
+    draw_codes(f,codes,count,p,Vector2Zero(),0.0,size,spacing,tint)
+}
+pub fn DrawTextCodepoint(f:Font,code:i32,p:Vector2,size:f32,tint:Color) needs { Drawing,Textures } {
+    DrawTextCodepoints(f,[code],1,p,size,0.0,tint)
+}
+pub fn DrawTextPro(f:Font,text:str,p:Vector2,origin:Vector2,angle:f32,size:f32,spacing:f32,tint:Color) needs { Drawing,Textures } {
+    let count = 0i32
+    let codes = LoadCodepoints(text,mut count)
+    draw_codes(f,codes,count,p,origin,angle,size,spacing,tint)
+}
+pub fn DrawTextEx(f:Font,text:str,p:Vector2,size:f32,spacing:f32,tint:Color) needs { Drawing,Textures } {
+    DrawTextPro(f,text,p,Vector2Zero(),0.0,size,spacing,tint)
+}
+pub fn DrawText(text:str,x:i32,y:i32,size:i32,c:Color) needs { Drawing,Textures } {
+    let h = std.num.max(10i32,size)
+    DrawTextEx(GetFontDefault(),text,point(x,y),h.to_f32(),(h/10).to_f32(),c)
+}
+pub fn DrawFPS(x:i32,y:i32) needs { Drawing,Textures,WindowHost } {
+    let fps = GetFPS()
+    DrawText("${fps} FPS",x,y,20,if fps >= 30 { LIME } else if fps >= 15 { ORANGE } else { RED })
+}
+pub fn ImageDrawTextPro(mut img:Image,f:Font,text:str,p:Vector2,origin:Vector2,angle:f32,size:f32,spacing:f32,tint:Color) needs { Textures } {
+    let n = 0i32
+    let codes = LoadCodepoints(text,mut n)
+    let layout = layout_text(f,codes,n,size,spacing,true)
+    if layout.items.is_empty() { return }
+    let scale = size/f.baseSize.to_f32()
+    for item in layout.items {
+        let r = f.recs[item.index]
+        let d = Rectangle { x:p.x,y:p.y,width:r.width*scale,height:r.height*scale }
+        ImageDrawImagePro(mut img,f.atlas,r,d,origin.sub(item.pos),angle,tint)
+    }
+}
+pub fn ImageDrawTextEx(mut img:Image,f:Font,text:str,p:Vector2,size:f32,spacing:f32,tint:Color) needs { Textures } {
+    ImageDrawTextPro(mut img,f,text,p,Vector2Zero(),0.0,size,spacing,tint)
+}
+pub fn ImageDrawText(mut img:Image,text:str,x:i32,y:i32,size:i32,color:Color) needs { Textures } {
+    let h = std.num.max(10i32,size)
+    ImageDrawTextEx(mut img,GetFontDefault(),text,point(x,y),h.to_f32(),(h/10).to_f32(),color)
+}
+pub fn ImageTextEx(f:Font,text:str,size:f32,spacing:f32,tint:Color) -> Image needs { Textures } {
+    let v = MeasureTextEx(f,text,size,spacing)
+    if v.x <= 0.0 || v.y <= 0.0 || v.x > 67108864.0 || v.y > 67108864.0 { return empty_image() }
+    let w = v.x.ceil().to_i32()
+    let h = v.y.ceil().to_i32()
+    if !valid_extent(w,h) { return empty_image() }
+    let img = GenImageColor(w,h,BLANK)
+    ImageDrawTextEx(mut img,f,text,Vector2Zero(),size,spacing,tint)
+    img
+}
+pub fn ImageText(s:str,size:i32,c:Color) -> Image needs { Textures } {
+    let h = std.num.max(10i32,size)
+    ImageTextEx(GetFontDefault(),s,h.to_f32(),(h/10).to_f32(),c)
+}

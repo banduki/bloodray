@@ -236,6 +236,10 @@ fn TexturePool.store(mut p:TexturePool,id:u32,level:i32,face:i32,data:[u8]) -> b
     true
 }
 pub service Textures {
+    fn default_face() -> Option<Font>
+    fn cache_face(font:Font)
+    fn line_gap() -> i32
+    fn set_gap(gap:i32)
     fn attachment(id:u32,level:i32,face:i32) -> Option<Vec<u8>>
     fn store(id:u32,level:i32,face:i32,data:[u8]) -> bool
     fn create(info:TextureInfo,data:[u8]) -> u32
@@ -254,7 +258,13 @@ pub service Textures {
 }
 
 pub layer TextureLibrary: Textures {
+    let face:std.sync.Shared<std.sync.Mutex<Option<Font>>> = std.sync.Shared.new_mutex<Option<Font>>(.None)
+    let gap:std.cell.Cell<i32> = std.cell.Cell.new<i32>(2)
     let resources:std.sync.Shared<std.sync.Mutex<TexturePool>> = std.sync.Shared.new_mutex<TexturePool>(TexturePool.new())
+    fn default_face() -> Option<Font> { face.with_mutex(|mut f:Option<Font>| { f.clone() }) }
+    fn cache_face(font:Font) { face.with_mutex(|mut f:Option<Font>| { f = .Some(font.clone()) }) }
+    fn line_gap() -> i32 { gap.get() }
+    fn set_gap(value:i32) { gap.set(value) }
     fn attachment(id:u32,level:i32,face:i32) -> Option<Vec<u8>> {
         resources.with_mutex(|mut p:TexturePool| { p.attachment(id,level,face) })
     }

@@ -115,6 +115,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
         if std.os.args().contains("--bindings") { provide { std.Unsafe } { provide { BindingRef,RlProfile } { binding_capture()? } }; return }
         if std.os.args().contains("--text") { provide { std.Unsafe } { provide { std.mem.Arena,TextRef } { capture_text()? } }; return }
         if std.os.args().contains("--codecs") { provide { std.Unsafe } { provide { std.mem.Arena,CodecRef } { capture_codecs()? } }; return }
+        if std.os.args().contains("--fonts") { provide { std.mem.Arena,FontRef } { capture_fonts()? }; return }
         if std.os.args().contains("--noise") { provide { NoiseRef,RandomRef } { capture_noise()? }; return }
         if std.os.args().contains("--gradients") { provide { Gradients } { gradients()? }; return }
         if std.os.args().contains("--sprites") { provide { SpriteRef,TextureRef,RasterProfile } { sprite_capture()? }; return }

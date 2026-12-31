@@ -1,0 +1,88 @@
+namespace bloodray
+
+priv fn font_field(line:str,key:str,fallback:i32) -> i32 {
+    let prefix = "${key}="
+    for field in std.text.split_whitespace(line) {
+        if field.starts_with(prefix) {
+            let v = std.text.parse_i64(field[prefix.len()..field.len()]) ?? fallback.to_i64()
+            if v >= -65536 && v <= 1114111 { return v.to_i32() }
+        }
+    }
+    fallback
+}
+fn bitmap_font(path:str) -> Font needs { FileHooks,std.sys.Fs,Textures } {
+    let .Some(text) = LoadFileText(path) else { return Font {} }
+    let atlas = empty_image()
+    let glyphs:Vec<GlyphInfo> = []
+    let recs:Vec<Rectangle> = []
+    let size = 0i32
+    let expected = 0i32
+    for line in std.text.lines(text) {
+        if line.starts_with("common ") {
+            if font_field(line,"pages",1) != 1 { return Font {} }
+            size = font_field(line,"lineHeight",0)
+        } else if line.starts_with("page ") {
+            let name = GetTextBetween(line,"file=\"","\"")
+            if name.is_empty() || name != file_name(name) || font_field(line,"id",0) != 0 { return Font {} }
+            let prefix = path[0..path.len()-file_name(path).len()]
+            atlas = LoadImage("${prefix}${name}")
+            if !IsImageValid(atlas) { return Font {} }
+            if atlas.format == 1 {
+                for i in 0..atlas.data.len() { atlas.data[i] = Color { a:atlas.data[i].r,..WHITE } }
+                atlas.format = 2
+            }
+        } else if line.starts_with("chars ") { expected = font_field(line,"count",0) }
+        else if line.starts_with("char ") {
+            let code = font_field(line,"id",-1)
+            let x = font_field(line,"x",-1)
+            let y = font_field(line,"y",-1)
+            let w = font_field(line,"width",-1)
+            let h = font_field(line,"height",-1)
+            if code < 0 || x < 0 || y < 0 || w < 0 || h < 0 || x+w > atlas.w || y+h > atlas.h || font_field(line,"page",0) != 0 { return Font {} }
+            let r = rect(x,y,w,h)
+            recs.push(r)
+            glyphs.push(GlyphInfo { value:code,offsetX:font_field(line,"xoffset",0),offsetY:font_field(line,"yoffset",0),
+                advanceX:font_field(line,"xadvance",w),image:ImageFromImage(atlas,r) })
+        }
+    }
+    if size < 1 || expected < 1 || expected.to_u64() != glyphs.len() { return Font {} }
+    let texture = LoadTextureFromImage(atlas)
+    Font { baseSize:size,glyphCount:expected,texture,atlas:move atlas,glyphs:move glyphs,recs:move recs }
+}
+
+pub fn font_from_atlas(atlas:Image,size:i32,padding:i32,metrics:[i32]) -> Font needs { Textures } {
+    if !IsImageValid(atlas) || size < 1 || metrics.is_empty() || metrics.len()%8 != 0 { return Font {} }
+    let glyphs:Vec<GlyphInfo> = []
+    let recs:Vec<Rectangle> = []
+    for k in 0..metrics.len()/8 {
+        let i = k*8
+        let x = metrics[i+4]
+        let y = metrics[i+5]
+        let w = metrics[i+6]
+        let h = metrics[i+7]
+        if x < 0 || y < 0 || w < 0 || h < 0 || x > atlas.w-w || y > atlas.h-h { return Font {} }
+        let r = rect(x,y,w,h)
+        recs.push(r)
+        glyphs.push(GlyphInfo { value:metrics[i],offsetX:metrics[i+1],offsetY:metrics[i+2],advanceX:metrics[i+3],image:ImageFromImage(atlas,r) })
+    }
+    Font { baseSize:size,glyphPadding:padding,glyphCount:glyphs.len().to_i32(),texture:LoadTextureFromImage(atlas),
+        recs:move recs,glyphs:move glyphs,atlas:atlas.clone() }
+}
+pub fn ExportFontAsCode(f:Font,path:str) -> bool needs { FileHooks,std.sys.Fs } {
+    if !IsFontValid(f) { return false }
+    let data = encode_base64(f.atlas.to_png())
+    let size = f.baseSize
+    let padding = f.glyphPadding
+    let text = "namespace embedded_font\n\npub fn load() -> bloodray.Font needs { bloodray.Textures } {\n"
+    text.push("    let .Some(data) = bloodray.decode_base64(\"${data}\") else { return bloodray.Font {} }\n")
+    text.push("    let atlas = bloodray.LoadImageFromMemory(\".png\",data)\n    let metrics:Vec<i32> = [\n")
+    for i in 0..f.glyphs.len() {
+        let g = f.glyphs[i]
+        let r = f.recs[i]
+        text.push("        ")
+        for v in [g.value,g.offsetX,g.offsetY,g.advanceX,r.x.to_i32(),r.y.to_i32(),r.width.to_i32(),r.height.to_i32()] { text.push("${v},") }
+        text.push("\n")
+    }
+    text.push("    ]\n    bloodray.font_from_atlas(atlas,${size},${padding},metrics)\n}\n")
+    SaveFileText(path,text)
+}

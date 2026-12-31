@@ -1,0 +1,47 @@
+namespace bloodray
+
+// Generated with tools/reference --fonts.
+test "raylib 6.2 GetFontDefault" {
+    provide { TextureLibrary } {
+        let f = GetFontDefault()
+        assert f.baseSize == 10 && f.glyphCount == 224
+        check_widths(f,[3,1,4,6,5,7,6,2,3,3,5,5,2,4,1,7,5,2,5,5,5,5,5,5,5,5,1,1,3,4,3,6,7,6,6,6,6,6,6,6,6,3,5,6,5,7,6,6,6,6,6,6,7,6,7,7,6,6,6,2,7,2,3,5,2,5,5,5,5,5,4,5,5,1,2,5,2,5,5,5,5,5,5,5,4,5,5,5,5,5,5,3,1,3,4,4,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,5,5,5,7,1,5,3,7,3,5,4,1,7,4,3,5,3,3,2,5,6,1,2,2,3,5,6,6,6,6,6,6,6,6,6,6,7,6,6,6,6,6,3,3,3,3,7,6,6,6,6,6,6,5,6,6,6,6,6,6,4,6,5,5,5,5,5,5,9,5,5,5,5,5,2,2,3,3,5,5,5,5,5,5,5,5,5,5,5,5,5,5,3,5,])
+    }
+}
+test "raylib 6.2 GetGlyphIndex" {
+    provide { TextureLibrary } {
+        let f = GetFontDefault()
+        assert GetGlyphIndex(f,32) == 0
+        assert GetGlyphIndex(f,63) == 31
+        assert GetGlyphIndex(f,65) == 33
+        assert GetGlyphIndex(f,127) == 95
+        assert GetGlyphIndex(f,160) == 128
+        assert GetGlyphIndex(f,255) == 223
+        assert GetGlyphIndex(f,256) == 31
+        assert GetGlyphIndex(f,38634) == 31
+    }
+}
+test "raylib 6.2 MeasureTextEx" {
+    provide { TextureLibrary } {
+        let f = GetFontDefault()
+        check_measure(f,"",0,0,0)
+        check_measure(f,"A",12,20,9)
+        check_measure(f,"Hello",48,20,34)
+        check_measure(f,"A B",34,20,24)
+        check_measure(f,"A\nBC",26,42,19)
+        check_measure(f,"ab\n",22,42,16)
+        check_measure(f,"\n",-2,42,-1)
+        check_measure(f,"A\tB",40,20,29)
+        check_measure(f,"雪",12,20,9)
+        SetTextLineSpacing(4)
+        check_measure(f,"",0,0,0)
+        check_measure(f,"A",12,20,9)
+        check_measure(f,"Hello",48,20,34)
+        check_measure(f,"A B",34,20,24)
+        check_measure(f,"A\nBC",26,44,19)
+        check_measure(f,"ab\n",22,44,16)
+        check_measure(f,"\n",-2,44,-1)
+        check_measure(f,"A\tB",40,20,29)
+        check_measure(f,"雪",12,20,9)
+    }
+}

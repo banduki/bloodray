@@ -1,0 +1,131 @@
+namespace bloodray
+
+pub struct GlyphInfo { value:i32,offsetX:i32 = 0,offsetY:i32 = 0,advanceX:i32 = 0,image:Image }
+pub struct Font {
+    baseSize:i32 = 0
+    glyphCount:i32 = 0
+    glyphPadding:i32 = 0
+    texture:Texture2D = Texture2D {}
+    recs:Vec<Rectangle> = []
+    glyphs:Vec<GlyphInfo> = []
+    atlas:Image = Image { w:0,h:0,data:[] }
+    priv builtin:bool = false
+}
+pub fn IsFontValid(f:Font) -> bool {
+    f.baseSize > 0 && f.glyphCount > 0 && f.glyphs.len() == f.glyphCount.to_u64() && f.recs.len() == f.glyphs.len() && IsImageValid(f.atlas)
+}
+pub fn GetGlyphIndex(f:Font,code:i32) -> i32 {
+    if f.builtin && code >= 32 && code < 256 { return code-32 }
+    let fallback = 0i32
+    for i in 0..f.glyphs.len() {
+        if f.glyphs[i].value == code { return i.to_i32() }
+        if f.glyphs[i].value == 63 { fallback = i.to_i32() }
+    }
+    fallback
+}
+pub fn GetGlyphInfo(f:Font,code:i32) -> GlyphInfo {
+    if f.glyphs.is_empty() { return GlyphInfo { value:0,image:empty_image() } }
+    f.glyphs[GetGlyphIndex(f,code).to_u64()].clone()
+}
+pub fn GetGlyphAtlasRec(f:Font,code:i32) -> Rectangle {
+    if !IsFontValid(f) { return rect(0,0,0,0) }
+    f.recs[GetGlyphIndex(f,code).to_u64()]
+}
+pub fn UnloadFontData(move glyphs:Vec<GlyphInfo>,count:i32) {}
+pub fn UnloadFont(move f:Font) needs { Textures } {
+    if !f.builtin && f.texture.id != 0 { UnloadTexture(f.texture) }
+}
+pub fn GenImageFontAtlas(glyphs:[GlyphInfo],mut recs:Vec<Rectangle>,count:i32,size:i32,pad:i32,method:i32) -> Image {
+    recs.clear()
+    if count <= 0 || count.to_u64() > glyphs.len() || size <= 0 || pad < 0 || pad > 4096 { return empty_image() }
+    let area = 0i64
+    let widest = 1i32
+    for i in 0..count.to_u64() {
+        let w = glyphs[i].image.w+2*pad
+        let h = glyphs[i].image.h+2*pad
+        if w < 0 || h < 0 || w > 16384 || h > 16384 { return empty_image() }
+        area += w.to_i64()*h.to_i64()
+        widest = std.num.max(widest,w)
+    }
+    if area > 67108864 { return empty_image() }
+    let width = 1i32
+    while width < widest || width.to_i64()*width.to_i64() < area { width *= 2 }
+    let skyline = Vec.filled<i32>(width.to_u64(),0)
+    let x = 0i32
+    let y = 0i32
+    let bottom = 0i32
+    for i in 0..count.to_u64() {
+        let w = glyphs[i].image.w+2*pad
+        let h = glyphs[i].image.h+2*pad
+        if method == 1 {
+            y = bottom+1
+            for start in 0i32..width-w+1 {
+                let high = 0i32
+                for k in start..start+w { high = std.num.max(high,skyline[k.to_u64()]) }
+                if high < y { x = start; y = high }
+                if y == 0 { break }
+            }
+            for k in x..x+w { skyline[k.to_u64()] = y+h }
+        } else if x+w > width { x = 0; y = bottom }
+        recs.push(rect(x+pad,y+pad,w-2*pad,h-2*pad))
+        bottom = std.num.max(bottom,y+h)
+        if bottom > 16384 { recs.clear(); return empty_image() }
+        x += w
+    }
+    let height = 1i32
+    while height < bottom { height *= 2 }
+    if !valid_extent(width,height) { recs.clear(); return empty_image() }
+    let atlas = GenImageColor(width,height,Color { a:0,..WHITE })
+    atlas.format = 2
+    for i in 0..count.to_u64() {
+        let r = recs[i]
+        for j in 0i32..glyphs[i].image.h {
+            for k in 0i32..glyphs[i].image.w {
+                let c = glyphs[i].image.get_pixel(k,j)
+                let a = if glyphs[i].image.format == 1 { c.r } else { c.a }
+                atlas.set_pixel(r.x.to_i32()+k,r.y.to_i32()+j,Color { a,..WHITE })
+            }
+        }
+    }
+    atlas
+}
+fn packed_face(move glyphs:Vec<GlyphInfo>,size:i32,pad:i32) -> Font needs { Textures } {
+    let count = glyphs.len().to_i32()
+    let recs:Vec<Rectangle> = []
+    let atlas = GenImageFontAtlas(glyphs,mut recs,count,size,pad,0)
+    if !IsImageValid(atlas) { return Font {} }
+    let texture = LoadTextureFromImage(atlas)
+    Font { baseSize:size,glyphCount:count,glyphPadding:pad,glyphs:move glyphs,recs:move recs,atlas:move atlas,texture }
+}
+pub fn LoadFontFromImage(img:Image,key:Color,first:i32) -> Font needs { Textures } {
+    if !IsImageValid(img) { return Font {} }
+    let glyphs:Vec<GlyphInfo> = []
+    let recs:Vec<Rectangle> = []
+    let y = 0i32
+    let height = 0i32
+    while y < img.h {
+        let x = 0i32
+        while x < img.w && img.get_pixel(x,y) == key { x += 1 }
+        if x == img.w { y += 1; continue }
+        if height == 0 {
+            while y+height < img.h && img.get_pixel(x,y+height) != key { height += 1 }
+        }
+        if y+height > img.h { return Font {} }
+        while x < img.w {
+            if img.get_pixel(x,y) == key { x += 1; continue }
+            let start = x
+            while x < img.w && img.get_pixel(x,y) != key { x += 1 }
+            let r = rect(start,y,x-start,height)
+            let glyph = ImageFromImage(img,r)
+            ImageColorReplace(mut glyph,key,BLANK)
+            glyphs.push(GlyphInfo { value:first+glyphs.len().to_i32(),image:move glyph })
+            recs.push(r)
+        }
+        y += height
+    }
+    if glyphs.is_empty() { return Font {} }
+    let atlas = img.clone()
+    ImageColorReplace(mut atlas,key,BLANK)
+    let texture = LoadTextureFromImage(atlas)
+    Font { baseSize:height,glyphCount:glyphs.len().to_i32(),texture,atlas:move atlas,recs:move recs,glyphs:move glyphs }
+}

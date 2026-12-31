@@ -1,0 +1,61 @@
+namespace bloodray
+priv fn check_widths(f:Font,widths:[i32]) {
+    assert IsFontValid(f)
+    for i in 0..widths.len() { assert GetGlyphAtlasRec(f,32+i.to_i32()).width.to_i32() == widths[i] }
+}
+priv fn check_measure(f:Font,s:str,x:i32,y:i32,width:i32) needs { Textures } {
+    let v = MeasureTextEx(f,s,20.0,2.0)
+    assert v.x == x.to_f32() && v.y == y.to_f32()
+    assert MeasureText(s,15) == width
+}
+test "sprite font key and both atlas packing modes" {
+    provide { TextureLibrary } {
+        let src = GenImageColor(9,6,BLUE)
+        ImageDrawRectangle(mut src,1,1,2,4,WHITE)
+        ImageDrawRectangle(mut src,4,1,4,4,RED)
+        let f = LoadFontFromImage(src,BLUE,65)
+        assert IsFontValid(f) && GetGlyphInfo(f,66).image.width() == 4
+        let recs:Vec<Rectangle> = []
+        for mode in 0i32..2 {
+            let atlas = GenImageFontAtlas(f.glyphs,mut recs,2,4,1,mode)
+            assert IsImageValid(atlas) && recs.len() == 2 && !CheckCollisionRecs(recs[0],recs[1])
+        }
+        let img = ImageTextEx(f,"AB",4.0,1.0,WHITE)
+        assert img.width() == 7 && img.get_pixel(3,1) == RED && img.get_pixel(2,1) == BLANK
+        UnloadFont(move f)
+    }
+}
+test "default font image and recorded text agree" {
+    let r = Recorder.new(90,32)
+    defer Recorder.close(move r)
+    provide { Record(r),TextureLibrary } {
+        ClearBackground(BLACK)
+        DrawText("Hello!\n42",2,1,10,WHITE)
+        let img = GenImageColor(90,32,BLACK)
+        ImageDrawText(mut img,"Hello!\n42",2,1,10,WHITE)
+        let frame = r.take()
+        assert frame.replay().data == img.data
+        let word = ImageText("AB",10,WHITE)
+        assert word.width() == 13 && GetImageAlphaBorder(word,0.5).width > 0.0
+    }
+}
+test "BMFont page, glyph offset, advance, Blood export and invalid bounds" {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}),TextureLibrary } {
+            assert ExportImage(GenImageColor(4,4,WHITE),"font.png")
+            let head = "common lineHeight=8 pages=1\npage id=0 file=\"font.png\"\nchars count=1\n"
+            assert SaveFileText("font.fnt","${head}char id=65 x=1 y=0 width=3 height=4 xoffset=1 yoffset=2 xadvance=6 page=0")
+            let f = bitmap_font("font.fnt")
+            assert IsFontValid(f) && MeasureTextEx(f,"AA",8.0,1.0).x == 13.0
+            assert ExportFontAsCode(f,"font.blood")
+            let .Some(text) = LoadFileText("font.blood") else { assert false; return }
+            assert text.contains("65,1,2,6,1,0,3,4,")
+            let copy = font_from_atlas(f.atlas,8,0,[65,1,2,6,1,0,3,4])
+            assert ImageTextEx(copy,"A",8.0,0.0,RED).get_pixel(1,2) == RED
+            assert SaveFileText("font.fnt","${head}char id=65 x=1 y=0 width=4 height=4")
+            assert !IsFontValid(bitmap_font("font.fnt"))
+            UnloadFont(move copy)
+            UnloadFont(move f)
+        }
+    }
+}

@@ -1,0 +1,44 @@
+namespace reference
+@repr(C) @derive(Copy)
+struct Face { size:i32,count:i32,padding:i32,texture:Tex,recs:u64,glyphs:u64 }
+extern service FontRef {
+    fn face() -> Face = "GetFontDefault"
+    fn rec(move f:Face,c:i32) -> Rectangle = "GetGlyphAtlasRec"
+    fn index(move f:Face,c:i32) -> i32 = "GetGlyphIndex"
+    fn measure(move f:Face,s:std.ffi.CStr,size:f32,spacing:f32) -> Vector2 = "MeasureTextEx"
+    fn width(s:std.ffi.CStr,size:i32) -> i32 = "MeasureText"
+    fn spacing(n:i32) = "SetTextLineSpacing"
+}
+priv fn capture_fonts() needs { FontRef,NativeBench,std.mem.Arena,std.sys.Stdio } fails { std.Malformed,std.sys.IoError } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(32,24,c"metrics")
+    defer NativeBench.close()
+    let f = FontRef.face()
+    let count = f.count
+    let size = f.size
+    emit("namespace bloodray\n\n// Generated with tools/reference --fonts.\ntest \"raylib 6.2 GetFontDefault\" {\n    provide { TextureLibrary } {\n        let f = GetFontDefault()\n        assert f.baseSize == ${size} && f.glyphCount == ${count}\n        check_widths(f,[")?
+    for i in 0i32..count {
+        let w = FontRef.rec(f,i+32).width.to_i32()
+        emit("${w},")?
+    }
+    emit("])\n    }\n}\ntest \"raylib 6.2 GetGlyphIndex\" {\n    provide { TextureLibrary } {\n        let f = GetFontDefault()\n")?
+    for c in [32i32,63,65,127,160,255,256,38634] {
+        let index = FontRef.index(f,c)
+        emit("        assert GetGlyphIndex(f,${c}) == ${index}\n")?
+    }
+    emit("    }\n}\ntest \"raylib 6.2 MeasureTextEx\" {\n    provide { TextureLibrary } {\n        let f = GetFontDefault()\n")?
+    for spacing in [0i32,4] {
+        if spacing != 0 { FontRef.spacing(spacing); emit("        SetTextLineSpacing(${spacing})\n")? }
+        for s in ["","A","Hello","A B","A\nBC","ab\n","\n","A\tB","雪"] {
+            let text = std.ffi.CStr.from_str(s)?
+            let v = FontRef.measure(f,text,20.0,2.0)
+            let x = v.x.to_i32()
+            let y = v.y.to_i32()
+            let w = FontRef.width(text,15)
+            let label = std.text.replace(std.text.replace(s,"\n","\\n"),"\t","\\t")
+            emit("        check_measure(f,\"${label}\",${x},${y},${w})\n")?
+        }
+    }
+    emit("    }\n}\n")?
+}

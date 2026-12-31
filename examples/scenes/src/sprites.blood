@@ -25,3 +25,16 @@ pub fn sprite_scene() -> bloodray.Frame {
     }
     r.take()
 }
+
+pub fn text_scene() -> bloodray.Frame {
+    let r = bloodray.Recorder.new(160,64)
+    defer bloodray.Recorder.close(move r)
+    provide { bloodray.Record(r),bloodray.TextureLibrary } {
+        bloodray.ClearBackground(bloodray.BLACK)
+        let f = bloodray.GetFontDefault()
+        bloodray.DrawText("Bloodray 6.2",4,2,20,bloodray.WHITE)
+        bloodray.DrawTextPro(f,"ABC",bloodray.Vector2 { x:40.0,y:38.0 },bloodray.Vector2Zero(),12.0,20.0,2.0,bloodray.GOLD)
+        bloodray.DrawTextCodepoint(f,63,bloodray.Vector2 { x:130.0,y:30.0 },20.0,bloodray.GREEN)
+    }
+    r.take()
+}
