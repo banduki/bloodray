@@ -71,3 +71,21 @@ test "instanced mesh records all independent transformations" {
         assert f.vertices[6].position.x-f.vertices[0].position.x == 5.0
     }
 }
+
+test "exported OBJ round trips indexed geometry and texture coordinates" {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            let mesh = GenMeshCube(2.0,4.0,6.0)
+            assert ExportMesh(mesh,"cube.obj")
+            let model = LoadModel("cube.obj")
+            assert IsModelValid(model) && mesh_triangle_count(model.meshes[0]) == 12
+            assert GetMeshBoundingBox(model.meshes[0]) == GetMeshBoundingBox(mesh)
+            assert model.meshes[0].vertices[0] == mesh.vertices[0]
+            assert model.meshes[0].texcoords[0] == mesh.texcoords[0]
+            assert ExportMeshAsCode(mesh,"cube.blood")
+            let .Some(source) = LoadFileText("cube.blood") else { assert false; return }
+            assert source.contains("namespace cube") && source.contains("bloodray.Mesh")
+            assert !ExportMesh(Mesh {},"empty.obj")
+        }
+    }
+}
