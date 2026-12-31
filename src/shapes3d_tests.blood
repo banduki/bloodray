@@ -1,0 +1,30 @@
+namespace bloodray
+
+test "3D circles and spheres submit finite geometry in their expected planes" {
+    let recorder = Recorder.new(64,64)
+    defer Recorder.close(move recorder)
+    provide { Record(recorder),Matrices(64,64) } {
+        DrawCircle3D(Vector3Zero(),2.0,Vector3 { x:0.0,y:1.0,z:0.0 },0.0,WHITE)
+        let circle = recorder.take()
+        assert circle.vertices.len() == 72
+        for p in circle.vertices { assert p.position.z == 0.0 }
+        DrawSphereEx(Vector3Zero(),1.0,4,8,WHITE)
+        let sphere = recorder.take()
+        assert sphere.vertices.len() == 4*8*6
+        for p in sphere.vertices { assert (Vector3 { x:p.position.x,y:p.position.y,z:p.position.z }.length()-1.0).abs() < 0.00001 }
+    }
+}
+test "cylinders and capsules reject degenerate axes and record geometry" {
+    let recorder = Recorder.new(32,32)
+    defer Recorder.close(move recorder)
+    provide { Record(recorder),Matrices(32,32) } {
+        let p = Vector3Zero()
+        DrawCylinderEx(p,p,1.0,1.0,8,WHITE)
+        assert recorder.take().vertices.is_empty()
+        DrawCylinderEx(p,Vector3 { x:0.0,y:2.0,z:0.0 },1.0,0.5,8,WHITE)
+        let cylinder = recorder.take()
+        assert cylinder.vertices.len() == 8*12
+        DrawCapsule(p,Vector3 { x:0.0,y:2.0,z:0.0 },0.5,4,8,WHITE)
+        assert !recorder.take().vertices.is_empty()
+    }
+}
