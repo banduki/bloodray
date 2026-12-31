@@ -14,6 +14,8 @@ extern service MeshRef {
     fn hemi(r:f32,rings:i32,slices:i32) -> NativeMesh = "GenMeshHemiSphere"
     fn cylinder(r:f32,h:f32,slices:i32) -> NativeMesh = "GenMeshCylinder"
     fn cone(r:f32,h:f32,slices:i32) -> NativeMesh = "GenMeshCone"
+    fn torus(radius:f32,size:f32,radial:i32,sides:i32) -> NativeMesh = "GenMeshTorus"
+    fn knot(radius:f32,size:f32,radial:i32,sides:i32) -> NativeMesh = "GenMeshKnot"
     fn heightmap(move image:Image,move size:Vector3) -> NativeMesh = "GenMeshHeightmap"
     fn cubicmap(move image:Image,move size:Vector3) -> NativeMesh = "GenMeshCubicmap"
     fn unload(move mesh:NativeMesh) = "UnloadMesh"
@@ -118,5 +120,40 @@ priv fn map_mesh_capture() needs { MeshRef,Raster,NativeBench,std.Unsafe,std.sys
         emit("}\n")?
         MeshRef.unload(mesh)
         Raster.unload(image)
+    }
+}
+
+priv fn periodic_mesh_capture() needs { MeshRef,NativeBench,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(32,24,c"curved mesh capture")
+    defer NativeBench.close()
+    emit("namespace bloodray\n\n// Captured from raylib 6.2 with synthetic geometry.\n")?
+    for kind in 0i32..4 {
+        let m = if kind == 0 { MeshRef.torus(0.5,2.0,3,4) } else if kind == 1 { MeshRef.knot(1.0,2.0,3,4) } else if kind == 2 { MeshRef.torus(0.25,3.0,5,6) } else { MeshRef.knot(2.0,1.0,5,6) }
+        let name = if kind%2 == 0 { "GenMeshTorus" } else { "GenMeshKnot" }
+        let call = if kind == 0 { "0.5,2.0,3,4" } else if kind == 1 { "1.0,2.0,3,4" } else if kind == 2 { "0.25,3.0,5,6" } else { "2.0,1.0,5,6" }
+        let n = m.vertexCount
+        let t = m.triangleCount
+        let label = if kind < 2 { "raylib 6.2 ${name}" } else { "native ${name} alternate" }
+        emit("test \"${label}\" {\n    let mesh = ${name}(${call})\n    assert mesh.vertices.len() == ${n} && mesh_triangle_count(mesh) == ${t}\n")?
+        let check = if kind%2 == 1 { "mesh_vertex_tolerant" } else { "mesh_vertex" }
+        for i in 0i32..n {
+            let p = m.vertices.add((3*i).to_u64())
+            let q = m.normals.add((3*i).to_u64())
+            let uv = m.uv.add((2*i).to_u64())
+            let x = p.read(); let y = p.add(1).read(); let z = p.add(2).read()
+            let a = q.read(); let b = q.add(1).read(); let c = q.add(2).read()
+            let u = uv.read(); let v = uv.add(1).read()
+            emit("    ${check}(mesh,${i},[${x},${y},${z},${a},${b},${c},${u},${v}])\n")?
+        }
+        if m.indices != 0 {
+            let ptr = std.ffi.Ptr.from_raw<u16>(m.indices)
+            emit("    mesh_indices(mesh,[")?
+            for i in 0i32..t*3 { let v = ptr.add(i.to_u64()).read(); emit("${v},")? }
+            emit("])\n")?
+        }
+        emit("}\n")?
+        MeshRef.unload(m)
     }
 }

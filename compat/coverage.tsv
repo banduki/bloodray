@@ -529,8 +529,8 @@ GenMeshSphere	src/mesh_curved.blood	fixture	untested	untested	untested	untested	
 GenMeshHemiSphere	src/mesh_curved.blood	fixture	untested	untested	untested	untested	untested
 GenMeshCylinder	src/mesh_conical.blood	fixture	untested	untested	untested	untested	untested
 GenMeshCone	src/mesh_conical.blood	fixture	untested	untested	untested	untested	untested
-GenMeshTorus	-	untested	untested	untested	untested	untested	untested
-GenMeshKnot	-	untested	untested	untested	untested	untested	untested
+GenMeshTorus	src/mesh_periodic.blood	fixture	untested	untested	untested	untested	untested
+GenMeshKnot	src/mesh_periodic.blood	fixture	untested	untested	untested	untested	untested
 GenMeshHeightmap	src/mesh_maps.blood	fixture	untested	untested	untested	untested	untested
 GenMeshCubicmap	src/mesh_maps.blood	fixture	untested	untested	untested	untested	untested
 LoadMaterials	src/mtl.blood	untested	untested	untested	untested	untested	untested

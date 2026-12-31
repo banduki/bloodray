@@ -148,3 +148,5 @@ IQM texture and material resolution, alternate vertex encodings, broader animati
 The cubic map generator builds floor and ceiling faces for black cells and exposed wall faces for white cells. A generated two-color map matches raylib's captured positions, normals, UVs and triangle order. Adjacent white blocks and non-map colors have separate tests.
 
 The procedural cylinder and cone use eight height subdivisions, welded smooth side normals and separate caps. Four native reference cases compare every generated position, normal and UV at different sizes and slice counts. Their generated geometry also appears in the Metal primitive scene. Very small dimensions and zero-scale normal behavior need further qualification.
+
+The torus and trefoil knot generators use a periodic parameter grid with welded normals. Two sizes and tessellations for each are compared with the pinned raylib build. The knot comparison permits an absolute difference of 0.0001 in each component because a near-zero normal component varies under floating-point cancellation. The Metal primitive scene includes both meshes.

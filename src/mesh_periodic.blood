@@ -1,0 +1,63 @@
+namespace bloodray
+
+priv fn periodic_point(u:f32,v:f32,radius:f32,knot:bool) -> Vector3 {
+    if !knot {
+        let theta = u*6.283185307179586
+        let phi = v*6.283185307179586
+        let dist = 1.0+radius*phi.cos()
+        return Vector3 { x:theta.cos()*dist,y:theta.sin()*dist,z:radius*phi.sin() }
+    }
+    let t = (1.0-u)*12.566370614359172
+    let phi = v*6.283185307179586
+    let radial = 0.5+0.3*(1.5*t).cos()
+    let center = Vector3 { x:radial*t.cos(),y:radial*t.sin(),z:0.5*(1.5*t).sin() }
+    let tangent = Vector3 { x:-0.45*(1.5*t).sin()*t.cos()-radial*t.sin(),
+        y:-0.45*(1.5*t).sin()*t.sin()+radial*t.cos(),z:0.75*(1.5*t).cos() }.normalize()
+    let normal = Vector3 { x:tangent.y,y:-tangent.x,z:0.0 }.normalize()
+    let binormal = tangent.cross_product(normal)
+    center.add(normal.scale(radius*0.1*phi.cos())).add(binormal.scale(radius*0.1*phi.sin()))
+}
+priv fn periodic_mesh(radius:f32,size:f32,radial:i32,sides:i32,knot:bool) -> Mesh {
+    if radial < 3 || sides < 3 || radial.to_i64()*sides.to_i64() > 800000 || !radius.is_finite() || !size.is_finite() { return Mesh {} }
+    let r = if knot { Clamp(radius,0.5,3.0) } else { Clamp(radius,0.1,1.0) }
+    let stride = radial+1
+    let count = (stride.to_u64()*(sides+1).to_u64())
+    let points = Vec.filled<Vector3>(count,Vector3Zero())
+    let normals = Vec.filled<Vector3>(count,Vector3Zero())
+    let map = Vec.filled<u64>(count,0)
+    for row in 0i32..sides+1 {
+        for col in 0i32..radial+1 {
+            let id = (row*stride+col).to_u64()
+            points[id] = periodic_point(row.to_f32()/sides.to_f32(),col.to_f32()/radial.to_f32(),r,knot)
+            map[id] = ((if row == sides { 0 } else { row })*stride+if col == radial { 0 } else { col }).to_u64()
+        }
+    }
+    for row in 0i32..sides {
+        for col in 0i32..radial {
+            let id = (row*stride+col).to_u64()
+            for face in [[id+stride.to_u64(),id+1,id],[id+stride.to_u64(),id+stride.to_u64()+1,id+1]] {
+                let a = map[face[0]]; let b = map[face[1]]; let c = map[face[2]]
+                let x = points[a]; let y = points[b]; let z = points[c]
+                normals[a] = normals[a].add(y.sub(x).cross_product(z.sub(x)))
+                normals[b] = normals[b].add(z.sub(y).cross_product(x.sub(y)))
+                normals[c] = normals[c].add(x.sub(z).cross_product(y.sub(z)))
+            }
+        }
+    }
+    let out = Mesh {}
+    let factor = if knot { size } else { size*0.5 }
+    for row in 0i32..sides {
+        for col in 0i32..radial {
+            let id = (row*stride+col).to_u64()
+            for face in [[id+stride.to_u64(),id+1,id],[id+stride.to_u64(),id+stride.to_u64()+1,id+1]] {
+                for v in face {
+                    let uv = Vector2 { x:(v/stride.to_u64()).to_f32()/sides.to_f32(),y:(v%stride.to_u64()).to_f32()/radial.to_f32() }
+                    add_vertex(mut out,points[v].scale(factor),normals[map[v]].normalize(),uv)
+                }
+            }
+        }
+    }
+    out
+}
+pub fn GenMeshTorus(radius:f32,size:f32,radSeg:i32,sides:i32) -> Mesh { periodic_mesh(radius,size,radSeg,sides,false) }
+pub fn GenMeshKnot(radius:f32,size:f32,radSeg:i32,sides:i32) -> Mesh { periodic_mesh(radius,size,radSeg,sides,true) }

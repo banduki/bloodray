@@ -1,6 +1,6 @@
 # Progress against the twelve-phase plan
 
-Phase 3 now has native 2D and 3D Metal presentation. The [Metal report](metal.md) covers the renderer, validation and timing runs. Production coverage counts 854 shared names and 311 names with reference samples. Moving 68 OpenGL declarations to development tooling removed them from production coverage. Work on other production GPU backends remains deferred.
+Phase 3 now has native 2D and 3D Metal presentation. The [Metal report](metal.md) covers the renderer, validation and timing runs. Production coverage counts 856 shared names and 313 names with reference samples. Moving 68 OpenGL declarations to development tooling removed them from production coverage. Work on other production GPU backends remains deferred.
 
 | Phase | Evidence so far | Work still open |
 | --- | --- | --- |

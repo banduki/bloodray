@@ -72,6 +72,10 @@ pub fn primitive_scene() -> bloodray.Frame {
         bloodray.DrawMesh(cone,bloodray.Material {},bloodray.MatrixTranslate(-1.0,0.0,2.0))
         let cylinder = bloodray.GenMeshCylinder(0.25,0.8,8)
         bloodray.DrawMesh(cylinder,bloodray.Material {},bloodray.MatrixTranslate(1.0,0.0,2.0))
+        let torus = bloodray.GenMeshTorus(0.3,0.7,12,12)
+        bloodray.DrawMesh(torus,bloodray.Material {},bloodray.MatrixTranslate(-0.8,1.5,1.0))
+        let knot = bloodray.GenMeshKnot(1.0,0.7,12,12)
+        bloodray.DrawMesh(knot,bloodray.Material {},bloodray.MatrixTranslate(0.8,1.5,1.0))
         let texture = bloodray.LoadTextureFromImage(bloodray.GenImageColor(2,2,bloodray.WHITE))
         let camera = bloodray.Camera3D { position:bloodray.Vector3 { x:5.0,y:5.0,z:8.0 },target:bloodray.Vector3Zero() }
         bloodray.DrawBillboard(camera,texture,bloodray.Vector3 { x:0.0,y:2.0,z:0.0 },1.0,bloodray.GOLD)

@@ -136,3 +136,20 @@ test "conical mesh generators provide closed surfaces and reject invalid segment
     assert GenMeshCone(1.0,1.0,2).vertices.is_empty()
     assert GenMeshCylinder(1.0,1.0,40001).vertices.is_empty()
 }
+
+priv fn mesh_vertex_tolerant(m:Mesh,i:i32,expected:[f32;8]) {
+    let v = m.vertices[i.to_u64()]
+    let n = m.normals[i.to_u64()]
+    let uv = m.texcoords[i.to_u64()]
+    let got = [v.x,v.y,v.z,n.x,n.y,n.z,uv.x,uv.y]
+    for k in 0u64..8 { assert (got[k]-expected[k]).abs() < 0.0001 }
+}
+test "periodic mesh generation checks segment bounds and geometry" {
+    let torus = GenMeshTorus(0.5,2.0,7,8)
+    let knot = GenMeshKnot(1.0,2.0,7,8)
+    assert mesh_triangle_count(torus) == 112 && mesh_triangle_count(knot) == 112
+    for n in torus.normals { assert (n.length()-1.0).abs() < 0.0001 }
+    for n in knot.normals { assert (n.length()-1.0).abs() < 0.0001 }
+    assert GenMeshTorus(1.0,1.0,2,8).vertices.is_empty()
+    assert GenMeshKnot(1.0,1.0,100000,100000).vertices.is_empty()
+}
