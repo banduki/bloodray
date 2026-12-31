@@ -90,6 +90,7 @@ pub fn Renderer.skinned_mesh_offscreen(owner:view Renderer,skin:view ResidentSki
     let frame = bloodray.Frame.new(w,h)
     frame.clear(clear)
     let style = material.clone()
+    if !style.maps.is_empty() { style.program.fragment.diffuse = bloodray.ColorTint(style.program.fragment.diffuse,style.maps[0].color) }
     style.program.vertex.matrix_instances = true
     let instances:Vec<bloodray.Matrix> = []
     for matrix in transforms { instances.push(matrix) }

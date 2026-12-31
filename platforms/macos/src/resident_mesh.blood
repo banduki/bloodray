@@ -66,6 +66,7 @@ pub fn Renderer.mesh_offscreen(owner:view Renderer,mesh:view ResidentMesh,w:i32,
     let frame = bloodray.Frame.new(w,h)
     frame.clear(clear)
     let style = material.clone()
+    if !style.maps.is_empty() { style.program.fragment.diffuse = bloodray.ColorTint(style.program.fragment.diffuse,style.maps[0].color) }
     style.program.vertex.matrix_instances = true
     let matrices:Vec<bloodray.Matrix> = []
     for matrix in transforms { matrices.push(matrix) }

@@ -168,3 +168,23 @@ test "ordinary mesh draws never merge into an instanced batch" {
         assert frame.vertices.len() == 18
     }
 }
+
+fn mesh_material_pixel(modelDraw:bool,instanced:bool) -> Color {
+    let recorder = Recorder.new(16,16)
+    defer Recorder.close(move recorder)
+    provide { Record(recorder),Matrices(16,16) } {
+        ClearBackground(BLACK)
+        rlSetMatrixProjection(MatrixIdentity())
+        rlSetMatrixModelview(MatrixIdentity())
+        let material = LoadMaterialDefault()
+        material.maps[0].color = Color { r:180,g:90,b:230,a:255 }
+        let mesh = GenMeshCube(1.5,1.5,1.0)
+        if modelDraw {
+            let model = LoadModelFromMesh(mesh)
+            model.materials[0] = material
+            DrawModel(model,Vector3Zero(),1.0,Color { r:110,g:220,b:200,a:255 })
+        } else if instanced { DrawMeshInstanced(mesh,material,[MatrixIdentity()],1) }
+        else { DrawMesh(mesh,material,MatrixIdentity()) }
+    }
+    recorder.take().replay().get_pixel(8,8)
+}

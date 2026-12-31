@@ -1,0 +1,50 @@
+namespace reference
+
+extern service MeshMaterialRef {
+    fn material() -> M3dNativeMaterial = "LoadMaterialDefault"
+    fn drop_material(move material:M3dNativeMaterial) = "UnloadMaterial"
+    fn mesh(move mesh:NativeMesh,move material:M3dNativeMaterial,move transform:Matrix) = "DrawMesh"
+    fn model(move model:ProbeModel,move position:Vector3,scale:f32,move tint:Color) = "DrawModel"
+}
+priv fn mesh_material_capture() needs { MeshMaterialRef,MeshRef,ModelRef,MediaRef,NativeBench,RasterProfile,Spatial,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(32,16,c"Mesh material capture")
+    defer NativeBench.close()
+    let target = NativeBench.target(32,16)
+    defer NativeBench.release(target)
+    NativeBench.bind(target.id)
+    defer NativeBench.unbind()
+    NativeBench.clear_color(0,0,0,255)
+    NativeBench.clear()
+    NativeBench.no_cull()
+    NativeBench.flat()
+    let identity = Spatial.op_MatrixIdentity()
+    RasterProfile.projection(identity)
+    RasterProfile.view(identity)
+    let mesh = MeshRef.cube(1.5,1.5,1.0)
+    let material = MeshMaterialRef.material()
+    defer MeshMaterialRef.drop_material(material)
+    let map = std.ffi.MutPtr.from_raw<M3dNativeMap>(material.maps)
+    let diffuse = map.read()
+    diffuse.color = Color { r:180,g:90,b:230,a:255 }
+    map.write(diffuse)
+    NativeBench.viewport(0,0,16,16)
+    MeshMaterialRef.mesh(mesh,material,identity)
+    let model = ModelRef.from_mesh(mesh)
+    defer MediaRef.drop_model(model)
+    let modelMat = std.ffi.Ptr.from_raw<M3dNativeMaterial>(model.material_ptr).read()
+    let modelMap = std.ffi.MutPtr.from_raw<M3dNativeMap>(modelMat.maps)
+    let color = modelMap.read()
+    color.color = diffuse.color
+    modelMap.write(color)
+    NativeBench.viewport(16,0,16,16)
+    MeshMaterialRef.model(model,Vector3 { x:0.0,y:0.0,z:0.0 },1.0,Color { r:110,g:220,b:200,a:255 })
+    let left:Vec<u8> = [0,0,0,0]
+    let right:Vec<u8> = [0,0,0,0]
+    NativeBench.read(8,8,1,1,0x1908,0x1401,mut left)
+    NativeBench.read(24,8,1,1,0x1908,0x1401,mut right)
+    let a=left[0]; let b=left[1]; let c=left[2]; let d=left[3]
+    let e=right[0]; let f=right[1]; let g=right[2]; let h=right[3]
+    emit("namespace bloodray\n\n// Center pixels captured from native raylib mesh and model draws.\ntest \"native mesh material color\" {\n    assert mesh_material_pixel(false,false) == Color { r:${a},g:${b},b:${c},a:${d} }\n    assert mesh_material_pixel(true,false) == Color { r:${e},g:${f},b:${g},a:${h} }\n    assert mesh_material_pixel(false,true) == Color { r:${a},g:${b},b:${c},a:${d} }\n}\n")?
+}

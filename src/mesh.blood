@@ -61,7 +61,9 @@ pub fn DrawMesh(mesh:Mesh,material:Material,transform:Matrix) needs { Drawing,Re
         vertices.push(ClipVertex { position:Vector4 { x:p.x,y:p.y,z:p.z,w:1.0 },color,uv,normal })
     }
     let previous = Drawing.material()
-    Drawing.bind(material)
+    let style = material.clone()
+    if !style.maps.is_empty() { style.program.fragment.diffuse = ColorTint(style.program.fragment.diffuse,style.maps[0].color) }
+    Drawing.bind(style)
     submit_array(VertexDraw { vertices:move vertices })
     Drawing.restore(previous)
 }
@@ -136,6 +138,7 @@ pub fn DrawMeshInstanced(mesh:Mesh,material:Material,transforms:[Matrix],instanc
     }
     let prior = Drawing.material()
     let style = material.clone()
+    if !style.maps.is_empty() { style.program.fragment.diffuse = ColorTint(style.program.fragment.diffuse,style.maps[0].color) }
     style.program.vertex.matrix_instances = true
     Drawing.bind(style)
     submit_array(VertexDraw { vertices:move vertices,transforms:move matrices })

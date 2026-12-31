@@ -133,6 +133,8 @@ The glTF importer now accepts one skin with up to 256 joints, four weights per v
 
 The initial 3D primitive gallery covers circles, spheres, cylinders and capsules, including wireframe entry points. The gallery passes software-to-Metal comparison and its tests check finite coordinates, expected planes, degenerate axes and visible output. The implementations use the shared immediate renderer. Tessellation, winding, normals and wireframe equivalence to raylib are not yet comprehensively compared.
 
+Direct mesh draws now apply the diffuse material color. A native raylib capture checks center pixels for `DrawMesh` and a tinted `DrawModel`, and the software test checks the same diffuse color for instancing. Metal validation compares colored, 65-instance resident meshes and GPU-skinned meshes with software replay. These checks cover uniform opaque colors; they do not establish complete material or shader parity.
+
 Billboard entry points use the camera's right vector, the requested up vector and source texture rectangle. A recorded draw owns a texture snapshot, so unloading the original texture does not invalidate it. The primitive gallery includes a textured billboard in the Metal comparison. Direct native reference comparison for billboards remains open.
 
 The heightmap generator expands each grid cell into two triangles and derives a flat normal per triangle. An original 3×2 image is compared against raylib positions, normals, UVs and vertex order. The initial VOX reader validates bounded `SIZE`, `XYZI` and `RGBA` chunks and removes internal faces. Original one-voxel and two-voxel files match captured raylib positions, normals, colors and indices. A separate visible voxel scene passes the software-to-Metal comparison.

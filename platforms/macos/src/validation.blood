@@ -347,20 +347,46 @@ priv fn skin_checks(owner:view Renderer) -> u8 needs { Metal,AppKit,Device,SkinM
     bloodray.UpdateModelAnimation(mut model,anim,0.0)
     let transforms:Vec<bloodray.Matrix> = []
     for i in 0i32..65 { transforms.push(bloodray.MatrixTranslate(-0.9+(i%13).to_f32()*0.15,-0.8+(i/13).to_f32()*0.4,0.0)) }
+    let material = bloodray.LoadMaterialDefault()
+    material.maps[0].color = bloodray.Color { r:80,g:160,b:240,a:255 }
     let recorder = bloodray.Recorder.new(128,64)
     defer bloodray.Recorder.close(move recorder)
     provide { bloodray.Record(recorder),bloodray.Matrices(128,64) } {
         bloodray.ClearBackground(bloodray.BLACK)
         bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity())
         bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
-        bloodray.DrawMeshInstanced(model.meshes[0],bloodray.Material {},transforms,65)
+        bloodray.DrawMeshInstanced(model.meshes[0],material,transforms,65)
     }
     let expected = recorder.take().replay()
     let .Some(skin) = owner.upload_skinned_mesh(source,2) else { return 81 }
-    let work = owner.skinned_mesh_offscreen(skin,128,64,bloodray.MatrixIdentity(),bloodray.Material {},model.boneMatrices,transforms,bloodray.BLACK)
+    let work = owner.skinned_mesh_offscreen(skin,128,64,bloodray.MatrixIdentity(),material,model.boneMatrices,transforms,bloodray.BLACK)
     ResidentSkin.close(move skin)
     let .Some(recording) = move work else { return 82 }
     let .Some(actual) = Submission.read(Recording.submit(move recording)) else { return 83 }
     for y in 0i32..64 { for x in 0i32..128 { if actual.get_pixel(x,y) != expected.get_pixel(x,y) { return 84 } } }
+    0
+}
+
+priv fn resident_material_checks(owner:view Renderer) -> u8 needs { Metal,AppKit,Device } {
+    let source = bloodray.Mesh { vertices:[bloodray.Vector3 { x:-0.04,y:-0.06,z:0.0 },bloodray.Vector3 { x:0.04,y:-0.06,z:0.0 },bloodray.Vector3 { x:0.0,y:0.06,z:0.0 }] }
+    let transforms:Vec<bloodray.Matrix> = []
+    for i in 0i32..65 { transforms.push(bloodray.MatrixTranslate(-0.9+(i%13).to_f32()*0.15,-0.8+(i/13).to_f32()*0.4,0.0)) }
+    let material = bloodray.LoadMaterialDefault()
+    material.maps[0].color = bloodray.Color { r:80,g:160,b:240,a:255 }
+    let recorder = bloodray.Recorder.new(128,64)
+    defer bloodray.Recorder.close(move recorder)
+    provide { bloodray.Record(recorder),bloodray.Matrices(128,64) } {
+        bloodray.ClearBackground(bloodray.BLACK)
+        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity())
+        bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+        bloodray.DrawMeshInstanced(source,material,transforms,65)
+    }
+    let expected = recorder.take().replay()
+    let .Some(mesh) = owner.upload_mesh(source,false) else { return 85 }
+    let work = owner.mesh_offscreen(mesh,128,64,bloodray.MatrixIdentity(),material,transforms,bloodray.BLACK)
+    ResidentMesh.close(move mesh)
+    let .Some(recording) = move work else { return 86 }
+    let .Some(actual) = Submission.read(Recording.submit(move recording)) else { return 87 }
+    for y in 0i32..64 { for x in 0i32..128 { if actual.get_pixel(x,y) != expected.get_pixel(x,y) { return 88 } } }
     0
 }

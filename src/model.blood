@@ -47,8 +47,8 @@ priv fn model_draw(model:Model,position:Vector3,axis:Vector3,angle:f32,scale:Vec
     if wires { rlEnableWireMode() }
     for i in 0..model.meshes.len() {
         let style = model.materials[model.meshMaterial[i].to_u64()].clone()
-        let base = if style.maps.is_empty() { WHITE } else { style.maps[0].color }
-        style.program.fragment.diffuse = ColorTint(ColorTint(style.program.fragment.diffuse,base),tint)
+        if style.maps.is_empty() { style.program.fragment.diffuse = ColorTint(style.program.fragment.diffuse,tint) }
+        else { style.maps[0].color = ColorTint(style.maps[0].color,tint) }
         DrawMesh(model.meshes[i],style,matrix)
     }
     RenderState.pop_raster()
