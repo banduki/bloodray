@@ -2,7 +2,11 @@ namespace bloodray
 
 // Every recorded batch captures its own immutable shader and texels. A
 // later update or unload cannot change previously submitted geometry.
+@derive(Copy)
+pub struct MaterialMap { texture:Texture2D = Texture2D {},color:Color = WHITE,value:f32 = 0.0 }
 pub struct Material {
+    maps:Vec<MaterialMap> = []
+    params:[f32;4] = [0.0;4]
     base_texture:bool = false
     program:Program = Program {}
     matrices:Vec<Matrix> = []

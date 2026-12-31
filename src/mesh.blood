@@ -6,6 +6,7 @@ pub struct Mesh {
     texcoords:Vec<Vector2> = []
     normals:Vec<Vector3> = []
     colors:Vec<Color> = []
+    tangents:Vec<Vector4> = []
     indices:Vec<u32> = []
 }
 
@@ -36,4 +37,74 @@ pub fn GetRayCollisionMesh(ray:Ray,mesh:Mesh,transform:Matrix) -> RayCollision {
         if hit.hit && (!best.hit || hit.distance < best.distance) { best = hit }
     }
     best
+}
+
+// Expand indexed vertices for the shared renderer. Recorded frames own their
+// copy, so disposing the source mesh cannot invalidate pending draws.
+pub fn DrawMesh(mesh:Mesh,material:Material,transform:Matrix) needs { Drawing,RenderState } {
+    let count = if mesh.indices.is_empty() { mesh.vertices.len() } else { mesh.indices.len() }
+    if count%3 != 0 || count == 0 { return }
+    let vertices = Vec.with_capacity<ClipVertex>(count)
+    let normal_matrix = MatrixTranspose(MatrixInvert(transform))
+    for i in 0..count {
+        let index = if mesh.indices.is_empty() { i } else { mesh.indices[i].to_u64() }
+        if index >= mesh.vertices.len() { return }
+        let p = Vector3Transform(mesh.vertices[index],transform)
+        let uv = if index < mesh.texcoords.len() { mesh.texcoords[index] } else { Vector2Zero() }
+        let color = if index < mesh.colors.len() { mesh.colors[index] } else { WHITE }
+        let normal = if index < mesh.normals.len() { mesh_normal(mesh.normals[index],normal_matrix) } else { Vector3 { x:0.0,y:0.0,z:1.0 } }
+        vertices.push(ClipVertex { position:Vector4 { x:p.x,y:p.y,z:p.z,w:1.0 },color,uv,normal })
+    }
+    let previous = Drawing.material()
+    Drawing.bind(material)
+    submit_array(VertexDraw { vertices:move vertices })
+    Drawing.restore(previous)
+}
+
+priv fn mesh_normal(v:Vector3,m:Matrix) -> Vector3 {
+    Vector3 { x:m.m0*v.x+m.m4*v.y+m.m8*v.z, y:m.m1*v.x+m.m5*v.y+m.m9*v.z, z:m.m2*v.x+m.m6*v.y+m.m10*v.z }.normalize()
+}
+
+// Tangent accumulation follows indexed triangles, preserving the sign of the
+// bitangent for mirrored UV charts.
+pub fn GenMeshTangents(mut mesh:Mesh) {
+    let n = mesh.vertices.len()
+    if n == 0 || mesh.normals.len() != n || mesh.texcoords.len() != n { return }
+    let count = if mesh.indices.is_empty() { n } else { mesh.indices.len() }
+    if count%3 != 0 { return }
+    let tangents = Vec.filled<Vector3>(n,Vector3Zero())
+    let bitangents = Vec.filled<Vector3>(n,Vector3Zero())
+    for t in 0..count/3 {
+        let ids = [0u64,0,0]
+        for k in 0u64..3 {
+            let i = 3*t+k
+            ids[k] = if mesh.indices.is_empty() { i } else { mesh.indices[i].to_u64() }
+            if ids[k] >= n { return }
+        }
+        let a = ids[0]
+        let b = ids[1]
+        let c = ids[2]
+        let e1 = mesh.vertices[b].sub(mesh.vertices[a])
+        let e2 = mesh.vertices[c].sub(mesh.vertices[a])
+        let t1 = mesh.texcoords[b].sub(mesh.texcoords[a])
+        let t2 = mesh.texcoords[c].sub(mesh.texcoords[a])
+        let det = t1.x*t2.y-t1.y*t2.x
+        if det.abs() <= 0.00000001 { continue }
+        let s = e1.scale(t2.y).sub(e2.scale(t1.y)).scale(1.0/det)
+        let v = e2.scale(t1.x).sub(e1.scale(t2.x)).scale(1.0/det)
+        for index in ids { tangents[index] = tangents[index].add(s); bitangents[index] = bitangents[index].add(v) }
+    }
+    let result = Vec.with_capacity<Vector4>(n)
+    for i in 0..n {
+        let normal = mesh.normals[i].normalize()
+        let v = tangents[i].sub(normal.scale(normal.dot(tangents[i]))).normalize()
+        let handed = if normal.cross_product(v).dot(bitangents[i]) < 0.0 { -1.0f32 } else { 1.0f32 }
+        result.push(Vector4 { x:v.x,y:v.y,z:v.z,w:handed })
+    }
+    mesh.tangents = move result
+}
+
+pub fn DrawMeshInstanced(mesh:Mesh,material:Material,transforms:[Matrix],instances:i32) needs { Drawing,RenderState } {
+    if instances <= 0 || instances.to_u64() > transforms.len() { return }
+    for i in 0..instances.to_u64() { DrawMesh(mesh,material,transforms[i]) }
 }

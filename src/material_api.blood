@@ -1,0 +1,31 @@
+namespace bloodray
+
+pub const MATERIAL_MAP_ALBEDO:i32 = 0
+pub const MATERIAL_MAP_DIFFUSE:i32 = 0
+pub const MATERIAL_MAP_METALNESS:i32 = 1
+pub const MATERIAL_MAP_SPECULAR:i32 = 1
+pub const MATERIAL_MAP_NORMAL:i32 = 2
+pub const MATERIAL_MAP_ROUGHNESS:i32 = 3
+pub const MATERIAL_MAP_OCCLUSION:i32 = 4
+pub const MATERIAL_MAP_EMISSION:i32 = 5
+pub const MATERIAL_MAP_HEIGHT:i32 = 6
+pub const MATERIAL_MAP_CUBEMAP:i32 = 7
+pub const MATERIAL_MAP_IRRADIANCE:i32 = 8
+pub const MATERIAL_MAP_PREFILTER:i32 = 9
+pub const MATERIAL_MAP_BRDF:i32 = 10
+
+pub fn LoadMaterialDefault() -> Material {
+    Material { maps:Vec.filled<MaterialMap>(11,MaterialMap {}) }
+}
+pub fn IsMaterialValid(material:Material) -> bool {
+    material.maps.len() == 11 && material.program.valid()
+}
+pub fn UnloadMaterial(move material:Material) {}
+pub fn SetMaterialTexture(mut material:Material,mapType:i32,texture:Texture2D) needs { Textures } {
+    if mapType < 0 || mapType.to_u64() >= material.maps.len() { return }
+    material.maps[mapType.to_u64()].texture = texture
+    if mapType == MATERIAL_MAP_ALBEDO {
+        material.program.fragment.texture = texture_snapshot(texture.id)
+        material.base_texture = texture.id != 0
+    }
+}

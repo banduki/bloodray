@@ -1,0 +1,33 @@
+namespace reference
+
+priv fn obj_capture() needs { MediaRef,NativeBench,std.sys.Fs,std.sys.Clock,std.Unsafe,std.mem.Arena,std.sys.Stdio } fails { std.sys.IoError,std.Malformed } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(32,24,c"OBJ capture")
+    defer NativeBench.close()
+    let id = std.sys.Clock.now()
+    let root = ".bloodray-obj-${id}"
+    std.sys.Fs.create_dir_mode(root,448)?
+    let path = "${root}/triangle.obj"
+    let source = "v 0 0 0\nv 1 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\nvn 0 0 1\nf 1/1/1 2/2/1 3/3/1\n"
+    std.sys.Fs.write(path,std.bytes.of_str(source))?
+    let model = MediaRef.model(std.ffi.CStr.from_str(path)?)
+    assert model.meshes == 1 && model.mesh_ptr != 0
+    let ptr = std.ffi.Ptr.from_raw<NativeMesh>(model.mesh_ptr)
+    let mesh = ptr.read()
+    let n = mesh.vertexCount
+    let triangles = mesh.triangleCount
+    emit("namespace bloodray\n\ntest \"raylib 6.2 LoadModel\" {\n    let source = \"v 0 0 0\\nv 1 0 0\\nv 0 1 0\\nvt 0 0\\nvt 1 0\\nvt 0 1\\nvn 0 0 1\\nf 1/1/1 2/2/1 3/3/1\\n\"\n    let m = load_obj(source,[LoadMaterialDefault()],[\"\"])\n    assert m.meshes.len() == 1\n    let mesh = m.meshes[0]\n    assert mesh.vertices.len() == ${n} && mesh_triangle_count(mesh) == ${triangles}\n")?
+    for i in 0i32..n {
+        let p = mesh.vertices.add((3*i).to_u64())
+        let q = mesh.normals.add((3*i).to_u64())
+        let uv = mesh.uv.add((2*i).to_u64())
+        let x = p.read(); let y = p.add(1).read(); let z = p.add(2).read()
+        let a = q.read(); let b = q.add(1).read(); let c = q.add(2).read()
+        let u = uv.read(); let v = uv.add(1).read()
+        emit("    mesh_vertex(mesh,${i},[${x},${y},${z},${a},${b},${c},${u},${v}])\n")?
+    }
+    emit("    UnloadModel(move m)\n}\n")?
+    MediaRef.drop_model(model)
+    std.sys.Fs.remove_tree(root)?
+}

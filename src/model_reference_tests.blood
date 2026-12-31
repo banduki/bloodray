@@ -1,0 +1,10 @@
+namespace bloodray
+
+test "raylib 6.2 LoadModelFromMesh" {
+    let model = LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0))
+    assert IsModelValid(model)
+    let bounds = GetModelBoundingBox(model)
+    assert bounds.min == Vector3 { x:-1.0,y:-2.0,z:-3.0 }
+    assert bounds.max == Vector3 { x:1.0,y:2.0,z:3.0 }
+    UnloadModel(move model)
+}

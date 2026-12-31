@@ -33,3 +33,41 @@ test "procedural mesh rejects excessive subdivisions" {
     assert GenMeshPlane(1.0,1.0,65534,3).vertices.is_empty()
     assert GenMeshPoly(2,1.0).vertices.is_empty()
 }
+
+test "mesh drawing retains indexed geometry and transformed normals" {
+    let r = Recorder.new(16,16)
+    defer Recorder.close(move r)
+    provide { Record(r),Matrices(16,16) } {
+        let m = GenMeshPlane(2.0,2.0,1,1)
+        DrawMesh(m,Material {},MatrixTranslate(2.0,3.0,4.0))
+        UnloadMesh(move m)
+        let f = r.take()
+        assert f.vertices.len() == 6 && f.batches.len() == 1
+        assert f.vertices[0].position.x == 1.0 && f.vertices[0].position.y == 3.0 && f.vertices[0].position.z == 5.0
+        assert f.vertices[0].normal == Vector3 { x:0.0,y:1.0,z:0.0 }
+    }
+}
+
+test "indexed tangent generation handles mirrored and degenerate coordinates" {
+    let mesh = Mesh { vertices:[Vector3 { x:0.0,y:0.0,z:0.0 },Vector3 { x:1.0,y:0.0,z:0.0 },Vector3 { x:0.0,y:1.0,z:0.0 }],
+        normals:Vec.filled<Vector3>(3,Vector3 { x:0.0,y:0.0,z:1.0 }),texcoords:[Vector2 { x:0.0,y:0.0 },Vector2 { x:1.0,y:0.0 },Vector2 { x:0.0,y:1.0 }],indices:[0,1,2] }
+    GenMeshTangents(mut mesh)
+    assert mesh.tangents.len() == 3 && mesh.tangents[0] == Vector4 { x:1.0,y:0.0,z:0.0,w:1.0 }
+    mesh.texcoords[2].y = -1.0
+    GenMeshTangents(mut mesh)
+    assert mesh.tangents[0].w == -1.0
+    mesh.texcoords[2].y = 0.0
+    GenMeshTangents(mut mesh)
+    assert mesh.tangents[0] == Vector4 { x:0.0,y:0.0,z:0.0,w:1.0 }
+}
+test "instanced mesh records all independent transformations" {
+    let r = Recorder.new(16,16)
+    defer Recorder.close(move r)
+    provide { Record(r),Matrices(16,16) } {
+        let m = GenMeshPlane(2.0,2.0,1,1)
+        DrawMeshInstanced(m,Material {},[MatrixIdentity(),MatrixTranslate(5.0,0.0,0.0)],2)
+        let f = r.take()
+        assert f.vertices.len() == 12
+        assert f.vertices[6].position.x-f.vertices[0].position.x == 5.0
+    }
+}

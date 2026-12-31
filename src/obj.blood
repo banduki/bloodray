@@ -1,0 +1,102 @@
+namespace bloodray
+
+@derive(Copy)
+struct ObjVertex { position:u64,uv:i64 = -1,normal:i64 = -1 }
+priv fn obj_index(s:str,n:u64) -> Option<u64> {
+    let parsed:Option<i64> = try std.text.parse_i64(s)
+    let .Some(v) = parsed else { return .None }
+    let index = if v > 0 { v-1 } else { n.to_i64()+v }
+    if v == 0 || index < 0 || index.to_u64() >= n { return .None }
+    .Some(index.to_u64())
+}
+priv fn obj_vertex(s:str,positions:u64,uvs:u64,normals:u64) -> Option<ObjVertex> {
+    let parts = s.split("/")
+    if parts.is_empty() || parts.len() > 3 { return .None }
+    let .Some(p) = obj_index(parts[0],positions) else { return .None }
+    let vertex = ObjVertex { position:p }
+    if parts.len() > 1 && !parts[1].is_empty() {
+        let .Some(i) = obj_index(parts[1],uvs) else { return .None }
+        vertex.uv = i.to_i64()
+    }
+    if parts.len() > 2 && !parts[2].is_empty() {
+        let .Some(i) = obj_index(parts[2],normals) else { return .None }
+        vertex.normal = i.to_i64()
+    }
+    .Some(vertex)
+}
+priv fn obj_float(s:str) -> Option<f32> {
+    let .Ok(v) = try std.num.parse_f32(s) else { return .None }
+    if !v.is_finite() { return .None }
+    .Some(v)
+}
+priv fn obj_flush(mut meshes:Vec<Mesh>,mut mapping:Vec<i32>,mut m:Mesh,material:i32) {
+    if m.vertices.is_empty() { return }
+    meshes.push(std.mem.replace(mut m,Mesh {}))
+    mapping.push(material)
+}
+// Wavefront positions, UVs and normals can each be indexed independently.
+// Expand face corners in input order so hard normals and UV seams survive.
+pub fn load_obj(text:str,materials:[Material],names:[str]) -> Model {
+    if materials.len() == 0 || names.len() != materials.len() || text.len() > 67108864 { return Model {} }
+    let positions:Vec<Vector3> = []
+    let uvs:Vec<Vector2> = []
+    let normals:Vec<Vector3> = []
+    let meshes:Vec<Mesh> = []
+    let mapping:Vec<i32> = []
+    let mesh = Mesh {}
+    let current = 0i32
+    for raw in std.text.lines(text) {
+        let line = raw.split("#")[0]
+        let fields = std.text.split_whitespace(line)
+        if fields.is_empty() { continue }
+        let key = fields[0]
+        if key == "v" || key == "vn" {
+            if fields.len() < 4 { return Model {} }
+            let .Some(x) = obj_float(fields[1]) else { return Model {} }
+            let .Some(y) = obj_float(fields[2]) else { return Model {} }
+            let .Some(z) = obj_float(fields[3]) else { return Model {} }
+            if key == "v" { positions.push(Vector3 { x,y,z }) } else { normals.push(Vector3 { x,y,z }) }
+        } else if key == "vt" {
+            if fields.len() < 3 { return Model {} }
+            let .Some(x) = obj_float(fields[1]) else { return Model {} }
+            let .Some(y) = obj_float(fields[2]) else { return Model {} }
+            uvs.push(Vector2 { x,y:1.0-y })
+        } else if key == "usemtl" {
+            if fields.len() < 2 { return Model {} }
+            obj_flush(mut meshes,mut mapping,mut mesh,current)
+            current = 0
+            for i in 0..names.len() { if names[i] == fields[1] { current = i.to_i32(); break } }
+        } else if key == "f" {
+            if fields.len() < 4 || fields.len() > 65536 || mesh.vertices.len()+3*(fields.len()-3) > 8388608 { return Model {} }
+            let corners:Vec<ObjVertex> = []
+            for i in 1..fields.len() {
+                let .Some(c) = obj_vertex(fields[i],positions.len(),uvs.len(),normals.len()) else { return Model {} }
+                corners.push(c)
+            }
+            for i in 1..corners.len()-1 {
+                let triangle = [corners[0],corners[i],corners[i+1]]
+                let a = positions[triangle[0].position]
+                let b = positions[triangle[1].position]
+                let c = positions[triangle[2].position]
+                let face_normal = b.sub(a).cross_product(c.sub(a)).normalize()
+                for v in triangle {
+                    let uv = if v.uv >= 0 { uvs[v.uv.to_u64()] } else { Vector2Zero() }
+                    let normal = if v.normal >= 0 { normals[v.normal.to_u64()] } else { face_normal }
+                    add_vertex(mut mesh,positions[v.position],normal,uv)
+                }
+            }
+        }
+    }
+    obj_flush(mut meshes,mut mapping,mut mesh,current)
+    if meshes.is_empty() { return Model {} }
+    let styles:Vec<Material> = []
+    for material in materials { styles.push(material.clone()) }
+    Model { meshes:move meshes,materials:move styles,meshMaterial:move mapping }
+}
+
+pub fn LoadModel(path:str) -> Model needs { FileHooks,std.sys.Fs } {
+    if !has_extension(path,".obj") { return Model {} }
+    let .Some(text) = LoadFileText(path) else { return Model {} }
+    let materials = obj_materials(text,path)
+    load_obj(text,materials.values,materials.names)
+}

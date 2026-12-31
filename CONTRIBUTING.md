@@ -154,6 +154,8 @@ root="$PWD"
 (cd tools/reference && blood run -- --fonts) | diff -q src/font_reference_tests.blood -
 (cd tools/reference && blood run -- --outlines) | diff -q src/outline_reference_tests.blood -
 (cd tools/reference && blood run -- --mesh) | diff -q src/mesh_reference_tests.blood -
+(cd tools/reference && blood run -- --models) | diff -q src/model_reference_tests.blood -
+(cd tools/reference && blood run -- --obj) | diff -q src/obj_reference_tests.blood -
 (cd tools/reference && blood run -- --text) | diff -q src/text_reference_tests.blood -
 blood check
 BLOOD_NO_VERDICT_CACHE=1 blood test

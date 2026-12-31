@@ -1,0 +1,26 @@
+namespace reference
+
+@repr(C) @derive(Copy)
+struct NativeBounds { min:Vector3,max:Vector3 }
+extern service ModelRef {
+    fn from_mesh(move mesh:NativeMesh) -> ProbeModel = "LoadModelFromMesh"
+    fn valid(move model:ProbeModel) -> bool = "IsModelValid"
+    fn bounds(move model:ProbeModel) -> NativeBounds = "GetModelBoundingBox"
+}
+priv fn model_capture() needs { ModelRef,MeshRef,MediaRef,NativeBench,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(32,24,c"model capture")
+    defer NativeBench.close()
+    let model = ModelRef.from_mesh(MeshRef.cube(2.0,4.0,6.0))
+    defer MediaRef.drop_model(model)
+    assert ModelRef.valid(model)
+    let b = ModelRef.bounds(model)
+    let x0 = b.min.x
+    let y0 = b.min.y
+    let z0 = b.min.z
+    let x1 = b.max.x
+    let y1 = b.max.y
+    let z1 = b.max.z
+    emit("namespace bloodray\n\ntest \"raylib 6.2 LoadModelFromMesh\" {\n    let model = LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0))\n    assert IsModelValid(model)\n    let bounds = GetModelBoundingBox(model)\n    assert bounds.min == Vector3 { x:${x0},y:${y0},z:${z0} }\n    assert bounds.max == Vector3 { x:${x1},y:${y1},z:${z1} }\n    UnloadModel(move model)\n}\n")?
+}

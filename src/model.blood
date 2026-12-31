@@ -1,0 +1,64 @@
+namespace bloodray
+
+pub struct Model {
+    transform:Matrix = MatrixIdentity()
+    meshes:Vec<Mesh> = []
+    materials:Vec<Material> = []
+    meshMaterial:Vec<i32> = []
+}
+pub fn LoadModelFromMesh(move mesh:Mesh) -> Model {
+    Model { meshes:[move mesh],materials:[LoadMaterialDefault()],meshMaterial:[0] }
+}
+pub fn IsModelValid(model:Model) -> bool {
+    if model.meshes.is_empty() || model.materials.is_empty() || model.meshes.len() != model.meshMaterial.len() { return false }
+    for i in 0..model.meshes.len() {
+        let material = model.meshMaterial[i]
+        if model.meshes[i].vertices.is_empty() || material < 0 || material.to_u64() >= model.materials.len() { return false }
+    }
+    true
+}
+pub fn UnloadModel(move model:Model) {}
+pub fn SetModelMeshMaterial(mut model:Model,meshId:i32,materialId:i32) {
+    if meshId < 0 || materialId < 0 || meshId.to_u64() >= model.meshMaterial.len() || materialId.to_u64() >= model.materials.len() { return }
+    model.meshMaterial[meshId.to_u64()] = materialId
+}
+pub fn GetModelBoundingBox(model:Model) -> BoundingBox {
+    let found = false
+    let result = BoundingBox { min:Vector3Zero(),max:Vector3Zero() }
+    for mesh in model.meshes {
+        if mesh.vertices.is_empty() { continue }
+        let box = GetMeshBoundingBox(mesh)
+        if !found { result = box; found = true }
+        else {
+            result.min = Vector3 { x:std.num.min(result.min.x,box.min.x),y:std.num.min(result.min.y,box.min.y),z:std.num.min(result.min.z,box.min.z) }
+            result.max = Vector3 { x:std.num.max(result.max.x,box.max.x),y:std.num.max(result.max.y,box.max.y),z:std.num.max(result.max.z,box.max.z) }
+        }
+    }
+    result
+}
+priv fn model_draw(model:Model,position:Vector3,axis:Vector3,angle:f32,scale:Vector3,tint:Color,wires:bool) needs { Drawing,RenderState } {
+    if !IsModelValid(model) || !angle.is_finite() { return }
+    let rotation = if axis.length_sqr() > 0.0 { MatrixRotate(axis.normalize(),angle*0.017453293) } else { MatrixIdentity() }
+    let matrix = MatrixMultiply(MatrixMultiply(MatrixMultiply(model.transform,MatrixScale(scale.x,scale.y,scale.z)),rotation),MatrixTranslate(position.x,position.y,position.z))
+    RenderState.push_raster()
+    if wires { rlEnableWireMode() }
+    for i in 0..model.meshes.len() {
+        let style = model.materials[model.meshMaterial[i].to_u64()].clone()
+        let base = if style.maps.is_empty() { WHITE } else { style.maps[0].color }
+        style.program.fragment.diffuse = ColorTint(ColorTint(style.program.fragment.diffuse,base),tint)
+        DrawMesh(model.meshes[i],style,matrix)
+    }
+    RenderState.pop_raster()
+}
+pub fn DrawModelEx(model:Model,position:Vector3,axis:Vector3,angle:f32,scale:Vector3,tint:Color) needs { Drawing,RenderState } {
+    model_draw(model,position,axis,angle,scale,tint,false)
+}
+pub fn DrawModel(model:Model,position:Vector3,scale:f32,tint:Color) needs { Drawing,RenderState } {
+    DrawModelEx(model,position,Vector3 { x:0.0,y:1.0,z:0.0 },0.0,Vector3 { x:scale,y:scale,z:scale },tint)
+}
+pub fn DrawModelWiresEx(model:Model,position:Vector3,axis:Vector3,angle:f32,scale:Vector3,tint:Color) needs { Drawing,RenderState } {
+    model_draw(model,position,axis,angle,scale,tint,true)
+}
+pub fn DrawModelWires(model:Model,position:Vector3,scale:f32,tint:Color) needs { Drawing,RenderState } {
+    DrawModelWiresEx(model,position,Vector3 { x:0.0,y:1.0,z:0.0 },0.0,Vector3 { x:scale,y:scale,z:scale },tint)
+}

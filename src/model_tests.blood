@@ -1,0 +1,50 @@
+namespace bloodray
+
+test "model owns meshes and validates material references" {
+    let model = LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0))
+    assert IsModelValid(model)
+    let box = GetModelBoundingBox(model)
+    assert box.min == Vector3 { x:-1.0,y:-2.0,z:-3.0 } && box.max == Vector3 { x:1.0,y:2.0,z:3.0 }
+    SetModelMeshMaterial(mut model,0,1)
+    assert model.meshMaterial[0] == 0
+    model.materials.push(Material {})
+    SetModelMeshMaterial(mut model,0,1)
+    assert model.meshMaterial[0] == 1 && IsModelValid(model)
+    model.meshMaterial[0] = -1
+    assert !IsModelValid(model)
+    UnloadModel(move model)
+}
+test "model draw applies local scale and translation without changing raster state" {
+    let r = Recorder.new(32,32)
+    defer Recorder.close(move r)
+    provide { Record(r),Matrices(32,32) } {
+        let m = LoadModelFromMesh(GenMeshPlane(2.0,2.0,1,1))
+        DrawModelWires(m,Vector3 { x:5.0,y:2.0,z:3.0 },2.0,RED)
+        let f = r.take()
+        assert f.vertices.len() == 6 && f.batches[0].raster.polygon == POLYGON_LINE
+        assert f.vertices[0].position.x == 3.0 && f.vertices[0].position.y == 2.0 && f.vertices[0].position.z == 5.0
+        assert RenderState.raster().polygon == POLYGON_FILL
+        UnloadModel(move m)
+    }
+}
+
+test "material albedo snapshots survive source texture disposal" {
+    let r = Recorder.new(16,16)
+    defer Recorder.close(move r)
+    provide { Record(r),Matrices(16,16),TextureLibrary } {
+        let tex = LoadTextureFromImage(GenImageColor(2,2,RED))
+        let mat = LoadMaterialDefault()
+        assert IsMaterialValid(mat)
+        SetMaterialTexture(mut mat,MATERIAL_MAP_ALBEDO,tex)
+        let model = LoadModelFromMesh(GenMeshPlane(2.0,2.0,1,1))
+        model.materials[0] = mat.clone()
+        DrawModel(model,Vector3Zero(),1.0,WHITE)
+        UnloadTexture(tex)
+        let f = r.take()
+        let .Some(bound) = f.batches[0].material else { assert false; return }
+        let .Some(sample) = bound.program.fragment.texture else { assert false; return }
+        assert sample.sample(Vector2Zero()) == RED
+        UnloadModel(move model)
+        UnloadMaterial(move mat)
+    }
+}

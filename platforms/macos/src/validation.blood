@@ -87,6 +87,9 @@ priv fn overlap(reverse:bool) -> bloodray.Frame {
 
 }
 priv fn verify(g:Gpu,p:bloodray.Program) -> u8 needs { AppKit,Device,Metal,std.Unsafe,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
+    let mesh = scenes.mesh_scene()
+    let mesh_status = validate(g,mesh,.None,mesh.replay(),p)?
+    if mesh_status != 0 { return mesh_status }
     let mips = scenes.mip_scene()
     let mip_status = validate(g,mips,.None,mips.replay(),p)?
     if mip_status != 0 { return mip_status }

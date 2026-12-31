@@ -1,0 +1,16 @@
+namespace scenes
+
+pub fn mesh_scene() -> bloodray.Frame {
+    let r = bloodray.Recorder.new(64,64)
+    defer bloodray.Recorder.close(move r)
+    provide { bloodray.Record(r),bloodray.Matrices(64,64) } {
+        bloodray.ClearBackground(bloodray.BLACK)
+        let camera = bloodray.Camera3D { position:bloodray.Vector3 { x:4.0,y:3.0,z:6.0 },target:bloodray.Vector3Zero() }
+        bloodray.BeginMode3D(camera)
+        let cube = bloodray.LoadModelFromMesh(bloodray.GenMeshCube(1.5,1.5,1.5))
+        bloodray.DrawModelEx(cube,bloodray.Vector3Zero(),bloodray.Vector3 { x:0.0,y:1.0,z:0.0 },35.0,bloodray.Vector3One(),bloodray.GOLD)
+        bloodray.EndMode3D()
+        bloodray.UnloadModel(move cube)
+    }
+    r.take()
+}

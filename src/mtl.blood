@@ -1,0 +1,58 @@
+namespace bloodray
+
+struct ObjMaterials { names:Vec<str> = [""],values:Vec<Material> = [LoadMaterialDefault()] }
+priv fn parse_mtl(text:str) -> ObjMaterials {
+    let result = ObjMaterials {}
+    let index = 0u64
+    for raw in std.text.lines(text) {
+        let fields = std.text.split_whitespace(raw.split("#")[0])
+        if fields.is_empty() { continue }
+        let key = fields[0]
+        if key == "newmtl" && fields.len() >= 2 {
+            result.names.push(fields[1].clone())
+            result.values.push(LoadMaterialDefault())
+            index = result.names.len()-1
+        } else if (key == "Kd" || key == "Ks" || key == "Ke") && fields.len() >= 4 && index != 0 {
+            let a = obj_float(fields[1]) ?? 0.0
+            let b = obj_float(fields[2]) ?? 0.0
+            let c = obj_float(fields[3]) ?? 0.0
+            let map = if key == "Kd" { 0u64 } else if key == "Ks" { 1u64 } else { 5u64 }
+            let old = result.values[index].maps[map].color
+            result.values[index].maps[map].color = Color { r:unit(a),g:unit(b),b:unit(c),a:old.a }
+        } else if (key == "d" || key == "Tr") && fields.len() >= 2 && index != 0 {
+            let v = obj_float(fields[1]) ?? 1.0
+            let color = result.values[index].maps[0].color
+            color.a = unit(if key == "Tr" { 1.0-v } else { v })
+            result.values[index].maps[0].color = color
+        } else if key == "Ns" && fields.len() >= 2 && index != 0 {
+            result.values[index].maps[1].value = obj_float(fields[1]) ?? 0.0
+        }
+    }
+    result
+}
+priv fn obj_materials(text:str,path:str) -> ObjMaterials needs { FileHooks,std.sys.Fs } {
+    let result = ObjMaterials {}
+    let parent = path[0..path.len()-file_name(path).len()]
+    for raw in std.text.lines(text) {
+        let fields = std.text.split_whitespace(raw.split("#")[0])
+        if fields.len() < 2 || fields[0] != "mtllib" { continue }
+        for i in 1..fields.len() {
+            let file = fields[i]
+            if file != file_name(file) { continue }
+            let .Some(content) = LoadFileText("${parent}${file}") else { continue }
+            let parsed = parse_mtl(content)
+            for j in 1..parsed.names.len() { result.names.push(parsed.names[j].clone()); result.values.push(parsed.values[j].clone()) }
+        }
+    }
+    result
+}
+pub fn LoadMaterials(path:str,mut materialCount:i32) -> Vec<Material> needs { FileHooks,std.sys.Fs } {
+    materialCount = 0
+    if !has_extension(path,".mtl") { return [] }
+    let .Some(content) = LoadFileText(path) else { return [] }
+    let parsed = parse_mtl(content)
+    let out:Vec<Material> = []
+    for i in 1..parsed.values.len() { out.push(parsed.values[i].clone()) }
+    materialCount = out.len().to_i32()
+    out
+}

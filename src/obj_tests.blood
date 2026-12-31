@@ -1,0 +1,43 @@
+namespace bloodray
+
+test "OBJ parses independent indices, quads, normals and material boundaries" {
+    let text = "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nvn 0 0 1\nusemtl red\nf -4/1/1 -3/2/1 -2/3/1 -1/4/1\nusemtl blue\nf 1//1 3//1 4//1\n"
+    let m = load_obj(text,[LoadMaterialDefault(),LoadMaterialDefault(),LoadMaterialDefault()],["","red","blue"])
+    assert IsModelValid(m) && m.meshes.len() == 2
+    assert m.meshMaterial[0] == 1 && m.meshMaterial[1] == 2
+    assert m.meshes[0].vertices.len() == 6 && m.meshes[0].texcoords[0] == Vector2 { x:0.0,y:1.0 }
+    assert m.meshes[0].normals[0] == Vector3 { x:0.0,y:0.0,z:1.0 }
+    assert m.meshes[0].vertices[5] == Vector3 { x:0.0,y:1.0,z:0.0 }
+    UnloadModel(move m)
+}
+test "OBJ loader rejects malformed faces without returning partial geometry" {
+    for s in ["v 1 2\nf 1 2 3", "v 0 0 0\nf 1 2 3", "v 0 0 0\nf 0 0 0", "v 0 0 0\nf 1/-1 1 1", "v nan 0 0\nf 1 1 1"] {
+        assert !IsModelValid(load_obj(s,[LoadMaterialDefault()],[""]))
+    }
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            assert SaveFileText("triangle.obj","v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+            let m = LoadModel("triangle.obj")
+            assert IsModelValid(m) && m.meshes[0].normals[0] == Vector3 { x:0.0,y:0.0,z:1.0 }
+            UnloadModel(move m)
+            assert !IsModelValid(LoadModel("missing.obj"))
+        }
+    }
+}
+
+test "OBJ loads material colors and assignments from neighboring MTL" {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            assert SaveFileText("paint.mtl","newmtl red\nKd 1 0 0\nd 0.5\nNs 22\nnewmtl blue\nKd 0 0 1\n")
+            assert SaveFileText("paint.obj","mtllib paint.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl red\nf 1 2 3\nusemtl blue\nf 1 3 2\n")
+            let m = LoadModel("paint.obj")
+            assert IsModelValid(m) && m.materials.len() == 3 && m.meshes.len() == 2
+            assert m.meshMaterial[0] == 1 && m.meshMaterial[1] == 2
+            assert m.materials[1].maps[0].color == Color { r:255,g:0,b:0,a:127 }
+            assert m.materials[1].maps[1].value == 22.0
+            let count = 0i32
+            let materials = LoadMaterials("paint.mtl",mut count)
+            assert count == 2 && materials[1].maps[0].color == Color { r:0,g:0,b:255 }
+        }
+    }
+}
