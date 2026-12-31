@@ -399,6 +399,26 @@ pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.W
             token
         })
     }
+    fn retain_skin(skin:view ResidentSkin,palette:[f32]) -> u64 {
+        if skin.queue.raw != renderer.bindings.queue.raw || palette.len() != skin.bones*32 { return 0 }
+        for value in palette { if !value.is_finite() { return 0 } }
+        let available = std.sync.Shared.with_mutex<Vec<Session>,bool>(state, |mut sessions:Vec<Session>| {
+            !sessions.is_empty() && sessions[0].drawing && sessions[0].next_resident != std.u64.MAX && sessions[0].resident_pending.len() < 65536
+        })
+        if !available { return 0 }
+        let .Some(paletteBuffer) = Metal.floats(skin.device,palette,palette.len()*4,0) else { return 0 }
+        let .Some(output) = Metal.allocate(skin.device,skin.count*std.mem.size_of<bloodray.ClipVertex>(),0) else { AppKit.release(paletteBuffer); return 0 }
+        let token = std.sync.Shared.with_mutex<Vec<Session>,u64>(state, |mut sessions:Vec<Session>| {
+            if sessions.is_empty() || !sessions[0].drawing || sessions[0].next_resident == std.u64.MAX || sessions[0].resident_pending.len() >= 65536 { return 0u64 }
+            let id = sessions[0].next_resident
+            sessions[0].next_resident += 1
+            let compute = ResidentCompute { source:Metal.keep(skin.vertices),influences:Metal.keep(skin.influences),palette:paletteBuffer,pipeline:Metal.keep(skin.pipeline),bones:skin.bones }
+            sessions[0].resident_pending.push(ResidentBinding { token:id,vertices:output,indices:.None,index_kind:0,count:skin.count,skin:.Some(compute) })
+            id
+        })
+        if token == 0 { AppKit.release(output); AppKit.release(paletteBuffer) }
+        token
+    }
     fn capture() -> Option<bloodray.Image> { snapshot(session(state),renderer.bindings) }
     fn open_url(url:str) -> bool {
         let text = title_string(url)
@@ -661,13 +681,14 @@ pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.W
 // uploads only nonresident vertices. Batch offsets are rewritten for that buffer.
 priv fn compact_resident_frame(mut frame:bloodray.Frame,bindings:[ResidentBinding]) -> bool {
     let packed:Vec<bloodray.ClipVertex> = []
+    let counts = Map.new<u64,u64>()
+    for source in bindings { counts.insert(source.token,source.count) }
     for i in 0..frame.batches.len() {
         let b = frame.batches[i].clone()
         if b.resident != 0 {
-            let found = false
-            for source in bindings { if source.token == b.resident && source.count == b.count { found = true; break } }
-            if !found { return false }
+            if counts.lookup(b.resident) != .Some(b.count) { return false }
             b.first = 0
+            b.skin = .None
         } else {
             let first = b.first
             b.first = packed.len()
@@ -762,10 +783,10 @@ pub fn main() -> u8 fails { std.sys.IoError,std.NotFound } {
                 verify_storage(renderer)
                 verify_textures(renderer)?
                 provide { MetalPass(renderer) } { scenes.target_scene(); scenes.depth_scene() }
-                provide { SkinMetal } {
-                    let skin_status = skin_checks(renderer)
-                    if skin_status != 0 { return skin_status }
-                }
+                let skin_status = skin_checks(renderer)
+                if skin_status != 0 { return skin_status }
+                let skin_normal_status = skin_normal_checks(renderer)
+                if skin_normal_status != 0 { return skin_normal_status }
                 let resident_status = resident_checks(renderer)
                 if resident_status != 0 { return resident_status }
         let resident_material_status = resident_material_checks(renderer)

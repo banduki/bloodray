@@ -336,7 +336,7 @@ priv fn resident_checks(owner:view Renderer) -> u8 needs { Metal,AppKit,Device }
     0
 }
 
-priv fn skin_checks(owner:view Renderer) -> u8 needs { Metal,AppKit,Device,SkinMetal } {
+priv fn skin_checks(owner:view Renderer) -> u8 needs { Metal,AppKit,Device } {
     let source = bloodray.Mesh { vertices:[bloodray.Vector3 { x:-0.04,y:-0.06,z:0.0 },bloodray.Vector3 { x:0.04,y:-0.06,z:0.0 },bloodray.Vector3 { x:0.0,y:0.06,z:0.0 }],
         normals:[bloodray.Vector3 { x:0.0,y:0.0,z:1.0 },bloodray.Vector3 { x:0.0,y:0.0,z:1.0 },bloodray.Vector3 { x:0.0,y:0.0,z:1.0 }],
         boneIndices:[[0u8,0,0,0],[1u8,0,0,0],[0u8,1,0,0]],
@@ -475,5 +475,46 @@ priv fn large_index_resident_checks(owner:view Renderer) -> u8 needs { Metal,App
     for y in 0i32..32 { for x in 0i32..32 {
         if oldImage.get_pixel(x,y) != expectedBefore.get_pixel(x,y) || actual.get_pixel(x,y) != expectedAfter.get_pixel(x,y) { return 100 }
     } }
+    0
+}
+
+priv fn skin_normal_checks(owner:view Renderer) -> u8 needs { Metal,AppKit,Device,std.Unsafe } {
+    let source = bloodray.Mesh { vertices:[bloodray.Vector3 { x:-0.4,y:-0.3,z:0.1 },bloodray.Vector3 { x:0.4,y:-0.3,z:0.1 },bloodray.Vector3 { x:0.0,y:0.4,z:0.1 }],
+        normals:[bloodray.Vector3 { x:0.6,y:0.8,z:0.0 },bloodray.Vector3 { x:0.6,y:0.8,z:0.0 },bloodray.Vector3 { x:0.6,y:0.8,z:0.0 }],
+        boneIndices:[[0u8,0,0,0],[1u8,0,0,0],[0u8,1,0,0]],
+        boneWeights:[bloodray.Vector4 { x:1.0,y:0.0,z:0.0,w:0.0 },bloodray.Vector4 { x:1.0,y:0.0,z:0.0,w:0.0 },bloodray.Vector4 { x:0.2,y:0.6,z:0.0,w:0.0 }] }
+    let bones = [bloodray.MatrixMultiply(bloodray.MatrixScale(2.0,0.5,1.0),bloodray.MatrixRotateZ(0.7)),bloodray.MatrixTranslate(0.1,-0.2,0.0)]
+    let .Some(skin) = owner.upload_skinned_mesh(source,2) else { return 140 }
+    defer ResidentSkin.close(move skin)
+    let .Some((palette,normals)) = skin_matrices(bones,2) else { return 141 }
+    let snapshot = bloodray.SkinSnapshot { influences:skin.influence_data.clone(),bones:bones.to_vec(),normals }
+    let style = bloodray.LoadMaterialDefault()
+    style.program.vertex.matrix_instances = true
+    let frame = bloodray.Frame.new(32,32)
+    frame.clear(bloodray.BLACK); frame.bind(style)
+    frame.array(bloodray.VertexDraw { vertices:skin.shadow.clone(),transforms:[bloodray.MatrixIdentity()],resident:1,skin:.Some(snapshot) },bloodray.MatrixIdentity(),bloodray.RasterState {})
+    if !frame.materialize_skins() { return 142 }
+    let .Some(paletteBuffer) = Metal.floats(skin.device,palette,palette.len()*4,0) else { return 143 }
+    defer AppKit.release(paletteBuffer)
+    let .Some(result) = Metal.allocate(skin.device,skin.count*std.mem.size_of<bloodray.ClipVertex>(),0) else { return 144 }
+    defer AppKit.release(result)
+    let .Some(cmd) = Metal.command(skin.queue) else { return 145 }
+    let .Some(kernel) = Metal.kernel(cmd) else { return 146 }
+    Metal.select_kernel(kernel,skin.pipeline)
+    Metal.output(kernel,skin.vertices,0,0); Metal.output(kernel,skin.influences,0,1)
+    Metal.output(kernel,paletteBuffer,0,2); Metal.output(kernel,result,0,3)
+    Metal.compute_constant(kernel,[skin.count.to_u32(),skin.bones.to_u32()],8,4)
+    Metal.dispatch(kernel,Grid { x:(skin.count+63)/64 },Grid { x:64 }); Metal.end(kernel)
+    Metal.commit(cmd); Metal.wait(cmd)
+    if Metal.status(cmd) != 4 { return 147 }
+    let pointer = std.ffi.Ptr.from_raw<bloodray.ClipVertex>(Metal.mapped_bytes(result).raw())
+    for i in 0..skin.count {
+        let got = pointer.add(i).read()
+        let want = frame.vertices[i]
+        if (got.position.x-want.position.x).abs() > 0.00001 || (got.position.y-want.position.y).abs() > 0.00001 ||
+            (got.position.z-want.position.z).abs() > 0.00001 || got.position.w != 1.0 ||
+            (got.normal.x-want.normal.x).abs() > 0.00001 || (got.normal.y-want.normal.y).abs() > 0.00001 ||
+            (got.normal.z-want.normal.z).abs() > 0.00001 || got.color != want.color || got.uv != want.uv { return 148 }
+    }
     0
 }

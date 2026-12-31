@@ -4,7 +4,9 @@ namespace mac
 // transfer it through an aligned staging buffer across target changes.
 pub layer MetalPass(owner:view Renderer): bloodray.TargetBackend needs { AppKit,Device,Metal,std.Unsafe } {
     fn paint(f:bloodray.Frame,mut image:bloodray.Image,depth:bool) -> bool {
-        if !f.valid() || f.vertices.is_empty() || f.reuse || f.instances is .Some(_) { return false }
+        if f.vertices.is_empty() || f.reuse || f.instances is .Some(_) { return false }
+        let f = f.clone()
+        if !f.materialize_skins() { return false }
         let g = owner.bindings
         let w = image.width().to_u64()
         let h = image.height().to_u64()

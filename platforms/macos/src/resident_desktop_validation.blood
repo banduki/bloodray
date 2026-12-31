@@ -106,6 +106,76 @@ priv fn resident_desktop_verify(owner:view Renderer) -> u8 needs { AppKit,Device
         }
         let .Some(cleared) = bloodray.Desktop.capture() else { return 114 }
         if cleared.get_pixel(32,32) != bloodray.BLUE { return 115 }
+        let skinStatus = desktop_skin_verify(owner,other,r,expectedRecorder)
+        if skinStatus != 0 { return skinStatus }
     }
+    0
+}
+
+priv fn desktop_skin_verify(owner:view Renderer,other:view Renderer,r:view bloodray.Recorder,expectedRecorder:view bloodray.Recorder) -> u8 needs { AppKit,Metal,Device,ResidentDrawing,bloodray.WindowHost,bloodray.Desktop } {
+    let source = bloodray.Mesh { vertices:[bloodray.Vector3 { x:-0.24,y:-0.31,z:0.0 },bloodray.Vector3 { x:0.24,y:-0.31,z:0.0 },bloodray.Vector3 { x:0.0,y:0.31,z:0.0 }],
+        normals:[bloodray.Vector3 { x:0.0,y:0.0,z:1.0 },bloodray.Vector3 { x:0.0,y:0.0,z:1.0 },bloodray.Vector3 { x:0.0,y:0.0,z:1.0 }],
+        boneIndices:[[0u8,0,0,0],[1u8,0,0,0],[0u8,1,0,0]],
+        boneWeights:[bloodray.Vector4 { x:1.0,y:0.0,z:0.0,w:0.0 },bloodray.Vector4 { x:1.0,y:0.0,z:0.0,w:0.0 },bloodray.Vector4 { x:0.3,y:0.5,z:0.0,w:0.0 }] }
+    let a = bloodray.LoadModelFromMesh(source.clone())
+    a.skeleton = bloodray.ModelSkeleton { bones:[bloodray.BoneInfo { name:"a" },bloodray.BoneInfo { name:"b" }],bindPose:[bloodray.Transform {},bloodray.Transform {}] }
+    let b = a.clone()
+    let animationA = bloodray.ModelAnimation { boneCount:2,keyframePoses:[[bloodray.Transform { translation:bloodray.Vector3 { x:0.08,y:0.0,z:0.0 } },bloodray.Transform { translation:bloodray.Vector3 { x:-0.08,y:0.0,z:0.0 } }]] }
+    let animationB = bloodray.ModelAnimation { boneCount:2,keyframePoses:[[bloodray.Transform { translation:bloodray.Vector3 { x:-0.07,y:0.05,z:0.0 },
+        rotation:bloodray.QuaternionFromAxisAngle(bloodray.Vector3 { x:0.0,y:0.0,z:1.0 },0.23),scale:bloodray.Vector3 { x:1.2,y:0.8,z:1.0 } },
+        bloodray.Transform { translation:bloodray.Vector3 { x:0.07,y:-0.05,z:0.0 } }]] }
+    bloodray.UpdateModelAnimation(mut a,animationA,0.0)
+    bloodray.UpdateModelAnimation(mut b,animationB,0.0)
+    let left = [bloodray.MatrixTranslate(-0.5,0.0,0.0)]
+    let right = [bloodray.MatrixTranslate(0.5,0.0,0.0)]
+    let material = bloodray.LoadMaterialDefault()
+    material.maps[0].color = bloodray.Color { r:80,g:160,b:240,a:255 }
+    provide { bloodray.Record(expectedRecorder),bloodray.Matrices(64,64) } {
+        bloodray.ClearBackground(bloodray.BLACK)
+        bloodray.DrawRectangle(0,0,64,64,bloodray.DARKGRAY)
+        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity())
+        bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+        bloodray.DrawMeshInstanced(a.meshes[0],material,left,1)
+        bloodray.DrawMeshInstanced(b.meshes[0],material,right,1)
+        bloodray.DrawRectangle(30,0,4,64,bloodray.RED)
+    }
+    let expected = expectedRecorder.take().replay()
+    let .Some(skin) = owner.upload_skinned_mesh(source,2) else { return 125 }
+    let .Some(foreign) = other.upload_skinned_mesh(source,2) else { ResidentSkin.close(move skin); return 126 }
+    provide { bloodray.Record(r),bloodray.Matrices(64,64) } {
+        if DrawResidentSkinnedMesh(skin,material,a.boneMatrices,left) { ResidentSkin.close(move foreign); ResidentSkin.close(move skin); return 127 }
+        bloodray.BeginDrawing()
+        if DrawResidentSkinnedMesh(foreign,material,a.boneMatrices,left) || DrawResidentSkinnedMesh(skin,material,[],left) ||
+            DrawResidentSkinnedMesh(skin,material,[bloodray.MatrixScale(0.0,1.0,1.0),bloodray.MatrixIdentity()],left) {
+            ResidentSkin.close(move foreign); ResidentSkin.close(move skin); return 128
+        }
+        ResidentSkin.close(move foreign)
+        bloodray.ClearBackground(bloodray.BLACK)
+        bloodray.DrawRectangle(0,0,64,64,bloodray.DARKGRAY)
+        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity())
+        bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+        if !DrawResidentSkinnedMesh(skin,material,a.boneMatrices,left) || !DrawResidentSkinnedMesh(skin,material,b.boneMatrices,right) {
+            ResidentSkin.close(move skin); return 129
+        }
+        ResidentSkin.close(move skin)
+        bloodray.DrawRectangle(30,0,4,64,bloodray.RED)
+        let frame = r.take()
+        if !frame.valid() { return 130 }
+        let reference = frame.replay()
+        for y in 0i32..64 { for x in 0i32..64 { if reference.get_pixel(x,y) != expected.get_pixel(x,y) { return 131 } } }
+        let .Some(prepared) = owner.prepare(frame.clone()) else { return 132 }
+        let offscreen = owner.offscreen(prepared,0)
+        PreparedFrame.close(move prepared)
+        let .Some(recording) = move offscreen else { return 133 }
+        let .Some(fallback) = Submission.read(Recording.submit(move recording)) else { return 134 }
+        for y in 0i32..64 { for x in 0i32..64 { if fallback.get_pixel(x,y) != expected.get_pixel(x,y) { return 135 } } }
+        r.submit(move frame)
+        bloodray.EndDrawing()
+    }
+    let .Some(image) = bloodray.Desktop.capture() else { return 136 }
+    for y in 0i32..64 { for x in 0i32..64 { if image.get_pixel(x,y) != expected.get_pixel(x,y) { return 137 } } }
+    bloodray.BeginDrawing(); r.repeat(); bloodray.EndDrawing()
+    let .Some(repeated) = bloodray.Desktop.capture() else { return 138 }
+    for y in 0i32..64 { for x in 0i32..64 { if repeated.get_pixel(x,y) != expected.get_pixel(x,y) { return 139 } } }
     0
 }

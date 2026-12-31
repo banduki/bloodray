@@ -1,0 +1,55 @@
+namespace bloodray
+
+test "lazy skin snapshots replay like CPU animation and materialize transactionally" {
+    let source = Mesh { vertices:[Vector3 { x:-0.5,y:-0.5,z:0.0 },Vector3 { x:0.5,y:-0.5,z:0.0 },Vector3 { x:0.0,y:0.5,z:0.0 }],
+        normals:[Vector3 { x:0.0,y:0.0,z:1.0 },Vector3 { x:0.0,y:0.0,z:1.0 },Vector3 { x:0.0,y:0.0,z:1.0 }],
+        boneIndices:[[0u8,0,0,0],[1u8,0,0,0],[0u8,1,0,0]],
+        boneWeights:[Vector4 { x:1.0,y:0.0,z:0.0,w:0.0 },Vector4 { x:1.0,y:0.0,z:0.0,w:0.0 },Vector4 { x:0.3,y:0.5,z:0.0,w:0.0 }] }
+    let model = LoadModelFromMesh(source.clone())
+    model.skeleton = ModelSkeleton { bones:[BoneInfo { name:"a" },BoneInfo { name:"b" }],bindPose:[Transform {},Transform {}] }
+    let anim = ModelAnimation { boneCount:2,keyframePoses:[[Transform { translation:Vector3 { x:0.1,y:0.0,z:0.0 } },Transform { translation:Vector3 { x:-0.1,y:0.0,z:0.0 } }]] }
+    UpdateModelAnimation(mut model,anim,0.0)
+    let normals:Vec<Matrix> = []
+    for bone in model.boneMatrices { normals.push(MatrixTranspose(MatrixInvert(bone))) }
+    let influences:Vec<SkinInfluence> = [SkinInfluence { ids:[0,0,0,0],weights:[1.0,0.0,0.0,0.0] },
+        SkinInfluence { ids:[1,0,0,0],weights:[1.0,0.0,0.0,0.0] },SkinInfluence { ids:[0,1,0,0],weights:[0.3,0.5,0.0,0.0] }]
+    let snapshot = SkinSnapshot { influences,bones:model.boneMatrices.clone(),normals }
+    let vertices:Vec<ClipVertex> = []
+    for i in 0u64..3 {
+        let p = source.vertices[i]
+        vertices.push(ClipVertex { position:Vector4 { x:p.x,y:p.y,z:p.z,w:1.0 },normal:source.normals[i],color:WHITE })
+    }
+    let style = LoadMaterialDefault()
+    style.program.vertex.matrix_instances = true
+    let lazy = Frame.new(32,32)
+    lazy.clear(BLACK); lazy.bind(style)
+    lazy.array(VertexDraw { vertices,transforms:[MatrixIdentity()],resident:1,skin:.Some(snapshot) },MatrixIdentity(),RasterState {})
+    assert lazy.valid()
+    let recorder = Recorder.new(32,32)
+    defer Recorder.close(move recorder)
+    provide { Record(recorder),Matrices(32,32) } {
+        ClearBackground(BLACK); rlSetMatrixProjection(MatrixIdentity()); rlSetMatrixModelview(MatrixIdentity())
+        DrawMeshInstanced(model.meshes[0],LoadMaterialDefault(),[MatrixIdentity()],1)
+    }
+    let expected = recorder.take().replay()
+    let actual = lazy.replay()
+    for y in 0i32..32 { for x in 0i32..32 { assert actual.get_pixel(x,y) == expected.get_pixel(x,y) } }
+    let resolved = lazy.clone()
+    assert resolved.materialize_skins() && resolved.batches[0].skin is .None
+    let materialized = resolved.replay()
+    for y in 0i32..32 { for x in 0i32..32 { assert materialized.get_pixel(x,y) == expected.get_pixel(x,y) } }
+    let invalid = lazy.clone()
+    let .Some(broken) = invalid.batches[0].skin.clone() else { assert false; return }
+    broken.influences[0].ids[0] = 9
+    invalid.batches[0].skin = .Some(move broken)
+    assert !invalid.valid() && !invalid.materialize_skins()
+    let overflow = lazy.clone()
+    let .Some(extreme) = overflow.batches[0].skin.clone() else { assert false; return }
+    extreme.bones[0] = MatrixScale(2.0,1.0,1.0)
+    extreme.bones[1] = MatrixScale(2.0,1.0,1.0)
+    overflow.batches[0].skin = .Some(move extreme)
+    overflow.vertices[1].position.x = f32.from_bits(0x7f7fffff)
+    let original = overflow.vertices[0].position.x
+    assert overflow.valid() && !overflow.materialize_skins()
+    assert overflow.vertices[0].position.x == original && overflow.batches[0].skin is .Some(_)
+}

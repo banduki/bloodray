@@ -8,7 +8,7 @@ pub linear struct PreparedFrame {
     priv frame:bloodray.Frame
 }
 pub fn Renderer.prepare(owner:view Renderer,move f:bloodray.Frame) -> Option<PreparedFrame> needs { Metal } {
-    if f.reuse || !f.valid() { return .None }
+    if f.reuse || !f.materialize_skins() { return .None }
     let g = owner.bindings
     let vertices:Option<Obj> = .None
     if !f.vertices.is_empty() {

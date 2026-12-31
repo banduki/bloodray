@@ -1,0 +1,38 @@
+namespace bloodray
+
+// Immutable per-draw skin data. The software backend evaluates it lazily;
+// a native backend can use the same snapshot to schedule GPU skinning.
+@repr(C) @derive(Copy)
+pub struct SkinInfluence { ids:[u32;4],weights:[f32;4] }
+pub struct SkinSnapshot { influences:Vec<SkinInfluence>,bones:Vec<Matrix>,normals:Vec<Matrix> }
+pub fn SkinSnapshot.valid(s:SkinSnapshot,count:u64) -> bool {
+    if s.influences.len() != count || s.bones.is_empty() || s.bones.len() > 256 || s.normals.len() != s.bones.len() { return false }
+    for matrix in s.bones { for value in MatrixToFloatV(matrix) { if !value.is_finite() { return false } } }
+    for matrix in s.normals { for value in MatrixToFloatV(matrix) { if !value.is_finite() { return false } } }
+    for influence in s.influences {
+        for j in 0u64..4 {
+            let w = influence.weights[j]
+            if !w.is_finite() || w < 0.0 || (w > 0.0 && influence.ids[j].to_u64() >= s.bones.len()) { return false }
+        }
+    }
+    true
+}
+fn SkinSnapshot.vertex(s:SkinSnapshot,index:u64,v:ClipVertex) -> Option<ClipVertex> {
+    if index >= s.influences.len() { return .None }
+    let influence = s.influences[index]
+    let source = Vector3 { x:v.position.x,y:v.position.y,z:v.position.z }
+    let position = Vector3Zero()
+    let normal = Vector3Zero()
+    for j in 0u64..4 {
+        let weight = influence.weights[j]
+        if weight <= 0.0 { continue }
+        let bone = influence.ids[j].to_u64()
+        if bone >= s.bones.len() || bone >= s.normals.len() { return .None }
+        position = Vector3Add(position,Vector3Scale(Vector3Transform(source,s.bones[bone]),weight))
+        normal = Vector3Add(normal,Vector3Scale(mesh_normal(v.normal,s.normals[bone]),weight))
+    }
+    normal = normal.normalize()
+    if !position.x.is_finite() || !position.y.is_finite() || !position.z.is_finite() ||
+        !normal.x.is_finite() || !normal.y.is_finite() || !normal.z.is_finite() { return .None }
+    .Some(ClipVertex { position:Vector4 { x:position.x,y:position.y,z:position.z,w:1.0 },normal,..v })
+}

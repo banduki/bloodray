@@ -13,7 +13,10 @@ pub linear struct ResidentMesh {
 }
 // The desktop host owns each retained binding until its recorded frame is
 // replaced. Metal command buffers keep the same objects alive in flight.
-pub service ResidentDrawing { fn retain(mesh:view ResidentMesh) -> u64 }
+pub service ResidentDrawing {
+    fn retain(mesh:view ResidentMesh) -> u64
+    fn retain_skin(skin:view ResidentSkin,palette:[f32]) -> u64
+}
 pub fn DrawResidentMesh(mesh:view ResidentMesh,material:bloodray.Material,transforms:[bloodray.Matrix]) -> bool needs { ResidentDrawing,bloodray.Drawing,bloodray.RenderState } {
     if transforms.is_empty() || transforms.len() > 1048576 || !material.program.valid() || material.program.vertex.normal_scale != 0.0 { return false }
     for transform in transforms { for value in bloodray.MatrixToFloatV(transform) { if !value.is_finite() { return false } } }
@@ -41,6 +44,10 @@ priv fn release_resident_bindings(bindings:[ResidentBinding]) needs { AppKit } {
     for item in bindings {
         AppKit.release(item.vertices)
         if item.indices is .Some(indices) { AppKit.release(indices) }
+        if item.skin is .Some(skin) {
+            AppKit.release(skin.source); AppKit.release(skin.influences)
+            AppKit.release(skin.palette); AppKit.release(skin.pipeline)
+        }
     }
 }
 priv fn resident_indices(device:Obj,indices:[u32]) -> Option<(Obj,u64)> needs { Metal } {

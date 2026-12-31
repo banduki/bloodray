@@ -6,6 +6,7 @@ pub struct Batch {
     colors:Vec<Color> = []
     transforms:Vec<Matrix> = []
     resident:u64 = 0
+    skin:Option<SkinSnapshot> = .None
     raster:RasterState = RasterState { image_blend:true }
     first: u64
     count: u64
@@ -55,9 +56,10 @@ priv fn batch(mut f: Frame,m: Matrix,n: u64,lines: bool,depth: bool,raster:Raste
 pub fn Frame.array(mut f:Frame,draw:VertexDraw,matrix:Matrix,raster:RasterState) {
     let n = draw.vertices.len()
     if n == 0 || n%3 != 0 || (!draw.transforms.is_empty() && !draw.colors.is_empty()) || (draw.resident != 0 && draw.transforms.is_empty()) { return }
+    if draw.skin is .Some(skin) { if draw.resident == 0 || !skin.valid(n) { return } }
     assert !f.reuse && f.instances is .None
     if !draw.transforms.is_empty() {
-        f.batches.push(Batch { revision:f.revision,material:f.material.clone(),first:f.vertices.len(),count:n,matrix,lines:false,depth:true,raster,transforms:draw.transforms.clone(),resident:draw.resident })
+        f.batches.push(Batch { revision:f.revision,material:f.material.clone(),first:f.vertices.len(),count:n,matrix,lines:false,depth:true,raster,transforms:draw.transforms.clone(),resident:draw.resident,skin:draw.skin.clone() })
     } else if draw.colors.is_empty() { batch(mut f,matrix,n,false,true,raster) }
     else {
         f.batches.push(Batch { revision:f.revision,material:f.material.clone(),first:f.vertices.len(),count:n,matrix,lines:false,depth:true,raster,colors:draw.colors.clone() })
@@ -106,6 +108,28 @@ pub fn Frame.rectangle(mut f: Frame,x: i32,y: i32,w: i32,h: i32,c: Color) {
     f.triangle(a,Vector2 { x: b.x,y: a.y },b,c,c,c)
     f.triangle(a,b,Vector2 { x: a.x,y: b.y },c,c,c)
 }
+// Materialize lazy skin snapshots when a backend cannot consume them natively.
+pub fn Frame.materialize_skins(mut f:Frame) -> bool {
+    if !f.valid() { return false }
+    let hasSkin = false
+    for batch in f.batches { if batch.skin is .Some(_) { hasSkin = true; break } }
+    if !hasSkin { return true }
+    let vertices = f.vertices.clone()
+    for i in 0..f.batches.len() {
+        let batch = f.batches[i].clone()
+        if batch.skin is .Some(skin) {
+            for j in 0..batch.count {
+                let at = batch.first+j
+                let .Some(vertex) = skin.vertex(j,vertices[at]) else { return false }
+                vertices[at] = vertex
+            }
+        }
+    }
+    f.vertices = move vertices
+    for i in 0..f.batches.len() { f.batches[i].skin = .None }
+    true
+}
+
 pub fn Frame.replay(f: Frame) -> Image {
     f.interpret(Program {})
 }
@@ -137,6 +161,7 @@ priv fn render_batch(f:Frame,b:Batch,p:Program,matrix:Matrix,mut img:Image,sx:f3
                 let clip = Vec.new<ClipVertex>()
                 for k in i..i+n {
                     let v = f.vertices[k]
+                    if b.skin is .Some(skin) { let .Some(skinned) = skin.vertex(k-b.first,v) else { return }; v = skinned }
                     let position = if b.transforms.is_empty() { v.position } else { QuaternionTransform(v.position,b.transforms[instance]) }
                     clip.push(ClipVertex { position: QuaternionTransform(p.vertex.run(Vector4 { y:position.y+v.normal.y*p.vertex.normal_scale,..position }),matrix),color:if b.colors.is_empty() { v.color } else { b.colors[instance] },..v })
                 }
@@ -361,6 +386,7 @@ pub fn Frame.valid(f:Frame) -> bool {
         if !b.colors.is_empty() && !b.transforms.is_empty() { return false }
         if !b.transforms.is_empty() && (b.material is .None || b.material is .Some(style) && !style.program.vertex.matrix_instances) { return false }
         if b.resident != 0 && b.transforms.is_empty() { return false }
+        if b.skin is .Some(skin) { if b.resident == 0 || !skin.valid(b.count) { return false } }
         if b.first != cursor || b.count == 0 || b.count%stride != 0 ||
             b.count > f.vertices.len()-cursor || (b.lines && !b.depth) { return false }
         if !b.depth && b.matrix != MatrixOrtho(0.0,f.width.to_f64(),f.height.to_f64(),0.0,-1.0,1.0) {

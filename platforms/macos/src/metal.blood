@@ -81,6 +81,9 @@ extern service Metal {
     @objc("newBufferWithBytes:length:options:") fn buffer(gpu:Obj,@ptr data:[bloodray.ClipVertex],bytes:u64,options:u64) -> Option<Obj>
     @objc("newBufferWithBytes:length:options:") fn indices(gpu:Obj,@ptr data:[u16],bytes:u64,options:u64) -> Option<Obj>
     @objc("newBufferWithBytes:length:options:") fn indices32(gpu:Obj,@ptr data:[u32],bytes:u64,options:u64) -> Option<Obj>
+    @objc("newBufferWithBytes:length:options:") fn influences(gpu:Obj,@ptr data:[bloodray.SkinInfluence],bytes:u64,options:u64) -> Option<Obj>
+    @objc("newBufferWithBytes:length:options:") fn floats(gpu:Obj,@ptr data:[f32],bytes:u64,options:u64) -> Option<Obj>
+    @objc("setBytes:length:atIndex:") fn compute_constant(encoder:Obj,@ptr data:[u32],bytes:u64,index:u64)
     @objc("newBufferWithLength:options:") fn allocate(gpu:Obj,bytes:u64,options:u64) -> Option<Obj>
     @objc("setVertexBuffer:offset:atIndex:") fn vertices(enc:Obj,buf:Obj,offset:u64,slot:u64)
     @objc("setFragmentBytes:length:atIndex:") fn lod(enc:Obj,@ptr data:[f32],bytes:u64,slot:u64)
@@ -318,7 +321,9 @@ priv fn encode_indexed(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,
     .Some(cmd)
 }
 @derive(Copy)
-priv struct ResidentBinding { token:u64,vertices:Obj,indices:Option<Obj>,index_kind:u64,count:u64 }
+priv struct ResidentCompute { source:Obj,influences:Obj,palette:Obj,pipeline:Obj,bones:u64 }
+@derive(Copy)
+priv struct ResidentBinding { token:u64,vertices:Obj,indices:Option<Obj>,index_kind:u64,count:u64,skin:Option<ResidentCompute> = .None }
 priv fn encode_resident(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf:Option<Obj>,bindings:[ResidentBinding]) -> Option<Obj> needs { AppKit,Metal,Device } {
     let .Some(cmd) = Metal.command(g.queue) else { return .None }
     if !encode_surface_indexed(g,frame,slot,target,depth,buf,cmd,.None,false,.None,0,bindings) { return .None }
@@ -334,6 +339,25 @@ priv fn encode_surface(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,
 }
 priv fn encode_surface_indexed(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf:Option<Obj>,cmd:Obj,
     pass_options:Option<bloodray.Pass>,preserve_depth:bool,indices:Option<Obj>,indexKind:u64,bindings:[ResidentBinding]) -> bool needs { AppKit,Metal,Device } {
+    let bindingTable = Map.new<u64,ResidentBinding>()
+    let used = Set.new<u64>()
+    for batch in frame.batches { if batch.resident != 0 { let _new = used.insert(batch.resident) } }
+    for binding in bindings {
+        bindingTable.insert(binding.token,binding)
+        if binding.skin is .Some(skin) {
+            if used.contains(binding.token) {
+                let .Some(kernel) = Metal.kernel(cmd) else { return false }
+                Metal.select_kernel(kernel,skin.pipeline)
+                Metal.output(kernel,skin.source,0,0)
+                Metal.output(kernel,skin.influences,0,1)
+                Metal.output(kernel,skin.palette,0,2)
+                Metal.output(kernel,binding.vertices,0,3)
+                Metal.compute_constant(kernel,[binding.count.to_u32(),skin.bones.to_u32()],8,4)
+                Metal.dispatch(kernel,Grid { x:(binding.count+63)/64 },Grid { x:64 })
+                Metal.end(kernel)
+            }
+        }
+    }
     if !g.precomputed && frame.instances is .Some(_) {
         let .Some(kernel) = Metal.kernel(cmd) else { return false }
         Metal.select_kernel(kernel,g.compute)
@@ -397,8 +421,7 @@ priv fn encode_surface_indexed(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,de
             let indexBuffer = indices
             let kind = indexKind
             if b.resident != 0 {
-                let selected:Option<ResidentBinding> = .None
-                for item in bindings { if item.token == b.resident { selected = .Some(item); break } }
+                let selected = bindingTable.lookup(b.resident)
                 if selected is .Some(source) {
                     if source.count != b.count { Metal.end(enc); return false }
                     if boundVertices != source.vertices.raw { Metal.vertices(enc,source.vertices,0,0); boundVertices = source.vertices.raw }
