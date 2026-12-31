@@ -335,3 +335,32 @@ priv fn resident_checks(owner:view Renderer) -> u8 needs { Metal,AppKit,Device }
     }
     0
 }
+
+priv fn skin_checks(owner:view Renderer) -> u8 needs { Metal,AppKit,Device,SkinMetal } {
+    let source = bloodray.Mesh { vertices:[bloodray.Vector3 { x:-0.04,y:-0.06,z:0.0 },bloodray.Vector3 { x:0.04,y:-0.06,z:0.0 },bloodray.Vector3 { x:0.0,y:0.06,z:0.0 }],
+        normals:[bloodray.Vector3 { x:0.0,y:0.0,z:1.0 },bloodray.Vector3 { x:0.0,y:0.0,z:1.0 },bloodray.Vector3 { x:0.0,y:0.0,z:1.0 }],
+        boneIndices:[[0u8,0,0,0],[1u8,0,0,0],[0u8,1,0,0]],
+        boneWeights:[bloodray.Vector4 { x:1.0,y:0.0,z:0.0,w:0.0 },bloodray.Vector4 { x:1.0,y:0.0,z:0.0,w:0.0 },bloodray.Vector4 { x:0.3,y:0.5,z:0.0,w:0.0 }] }
+    let model = bloodray.LoadModelFromMesh(source.clone())
+    model.skeleton = bloodray.ModelSkeleton { bones:[bloodray.BoneInfo { name:"left" },bloodray.BoneInfo { name:"right" }],bindPose:[bloodray.Transform {},bloodray.Transform {}] }
+    let anim = bloodray.ModelAnimation { boneCount:2,keyframePoses:[[bloodray.Transform { translation:bloodray.Vector3 { x:0.01,y:0.0,z:0.0 } },bloodray.Transform { translation:bloodray.Vector3 { x:-0.02,y:0.0,z:0.0 } }]] }
+    bloodray.UpdateModelAnimation(mut model,anim,0.0)
+    let transforms:Vec<bloodray.Matrix> = []
+    for i in 0i32..65 { transforms.push(bloodray.MatrixTranslate(-0.9+(i%13).to_f32()*0.15,-0.8+(i/13).to_f32()*0.4,0.0)) }
+    let recorder = bloodray.Recorder.new(128,64)
+    defer bloodray.Recorder.close(move recorder)
+    provide { bloodray.Record(recorder),bloodray.Matrices(128,64) } {
+        bloodray.ClearBackground(bloodray.BLACK)
+        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity())
+        bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+        bloodray.DrawMeshInstanced(model.meshes[0],bloodray.Material {},transforms,65)
+    }
+    let expected = recorder.take().replay()
+    let .Some(skin) = owner.upload_skinned_mesh(source,2) else { return 81 }
+    let work = owner.skinned_mesh_offscreen(skin,128,64,bloodray.MatrixIdentity(),bloodray.Material {},model.boneMatrices,transforms,bloodray.BLACK)
+    ResidentSkin.close(move skin)
+    let .Some(recording) = move work else { return 82 }
+    let .Some(actual) = Submission.read(Recording.submit(move recording)) else { return 83 }
+    for y in 0i32..64 { for x in 0i32..128 { if actual.get_pixel(x,y) != expected.get_pixel(x,y) { return 84 } } }
+    0
+}

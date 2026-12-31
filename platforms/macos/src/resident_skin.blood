@@ -1,0 +1,100 @@
+namespace mac
+
+@repr(C) @derive(Copy)
+priv struct SkinInfluence { ids:[u32;4],weights:[f32;4] }
+extern service SkinMetal {
+    @objc("newBufferWithBytes:length:options:") fn influences(device:Obj,@ptr data:[SkinInfluence],bytes:u64,options:u64) -> Option<Obj>
+    @objc("newBufferWithBytes:length:options:") fn floats(device:Obj,@ptr data:[f32],bytes:u64,options:u64) -> Option<Obj>
+    @objc("setBytes:length:atIndex:") fn constant(encoder:Obj,@ptr data:[u32],bytes:u64,index:u64)
+}
+pub linear struct ResidentSkin {
+    priv queue:Obj,device:Obj,vertices:Obj,influences:Obj,pipeline:Obj,count:u64,bones:u64
+}
+priv fn skin_source() -> str {
+    "#include <metal_stdlib>\nusing namespace metal;\nstruct V { packed_float4 pos; uchar4 color; packed_float2 uv; packed_float3 normal; };\nstruct I { uint4 ids; float4 weights; };\nkernel void skin(device const V *src [[buffer(0)]],device const I *inf [[buffer(1)]],device const float4x4 *mat [[buffer(2)]],device V *dst [[buffer(3)]],constant uint2 &limits [[buffer(4)]],uint id [[thread_position_in_grid]]) { if (id>=limits.x) return; V v=src[id]; I influence=inf[id]; float4 p=float4(0); float3 n=float3(0); for(uint j=0;j<4;j++){ float w=influence.weights[j]; if(w>0){ uint b=influence.ids[j]; p+=(mat[b]*float4(v.pos))*w; float3 nn=(mat[limits.y+b]*float4(float3(v.normal),0)).xyz; float len=length(nn); if(len>0) n+=(nn/len)*w; }} p.w=1.0f; v.pos=p; float len=length(n); v.normal=len>0 ? n/len : float3(0); dst[id]=v; }"
+}
+pub fn Renderer.upload_skinned_mesh(owner:view Renderer,mesh:bloodray.Mesh,boneCount:u64) -> Option<ResidentSkin> needs { AppKit,Metal,Device,SkinMetal } {
+    let n = mesh.vertices.len()
+    let elements = if mesh.indices.is_empty() { n } else { mesh.indices.len() }
+    if boneCount == 0 || boneCount > 256 || n == 0 || mesh.boneIndices.len() != n || mesh.boneWeights.len() != n ||
+        (!mesh.normals.is_empty() && mesh.normals.len() != n) || elements == 0 || elements%3 != 0 || elements > 8388608 { return .None }
+    let vertices = Vec.with_capacity<bloodray.ClipVertex>(elements)
+    let influences = Vec.with_capacity<SkinInfluence>(elements)
+    for i in 0..elements {
+        let k = if mesh.indices.is_empty() { i } else { mesh.indices[i].to_u64() }
+        if k >= n { return .None }
+        let p = mesh.vertices[k]
+        let normal = if mesh.normals.is_empty() { bloodray.Vector3Zero() } else { mesh.normals[k] }
+        let uv = if k < mesh.texcoords.len() { mesh.texcoords[k] } else { bloodray.Vector2Zero() }
+        let color = if k < mesh.colors.len() { mesh.colors[k] } else { bloodray.WHITE }
+        if !p.x.is_finite() || !p.y.is_finite() || !p.z.is_finite() || !normal.x.is_finite() || !normal.y.is_finite() || !normal.z.is_finite() || !uv.x.is_finite() || !uv.y.is_finite() { return .None }
+        let w = mesh.boneWeights[k]
+        let weights = [w.x,w.y,w.z,w.w]
+        let ids = [mesh.boneIndices[k][0].to_u32(),mesh.boneIndices[k][1].to_u32(),mesh.boneIndices[k][2].to_u32(),mesh.boneIndices[k][3].to_u32()]
+        for j in 0u64..4 { if !weights[j].is_finite() || weights[j] < 0.0 || (weights[j] > 0.0 && ids[j].to_u64() >= boneCount) { return .None } }
+        vertices.push(bloodray.ClipVertex { position:bloodray.Vector4 { x:p.x,y:p.y,z:p.z,w:1.0 },normal,uv,color })
+        influences.push(SkinInfluence { ids,weights })
+    }
+    let g = owner.bindings
+    let text = title_string(skin_source())
+    defer AppKit.release(text)
+    let .Some(library) = Device.compile(g.device,text,.None,0) else { return .None }
+    defer AppKit.release(library)
+    let .Some(function) = Metal.function(library,AppKit.string(AppKit.string_class(),c"skin")) else { return .None }
+    defer AppKit.release(function)
+    let .Some(pipeline) = Metal.compute(g.device,function,0) else { return .None }
+    defer AppKit.release(pipeline)
+    let .Some(vertexBuffer) = Metal.buffer(g.device,vertices,elements*std.mem.size_of<bloodray.ClipVertex>(),0) else { return .None }
+    defer AppKit.release(vertexBuffer)
+    let .Some(influenceBuffer) = SkinMetal.influences(g.device,influences,elements*std.mem.size_of<SkinInfluence>(),0) else { return .None }
+    .Some(ResidentSkin { queue:Metal.keep(g.queue),device:Metal.keep(g.device),vertices:Metal.keep(vertexBuffer),influences:influenceBuffer,pipeline:Metal.keep(pipeline),count:elements,bones:boneCount })
+}
+pub fn ResidentSkin.close(move skin:ResidentSkin) needs { AppKit } {
+    let ResidentSkin { queue,device,vertices,influences,pipeline,.. } = move skin
+    AppKit.release(vertices); AppKit.release(influences); AppKit.release(pipeline); AppKit.release(device); AppKit.release(queue)
+}
+pub fn Renderer.skinned_mesh_offscreen(owner:view Renderer,skin:view ResidentSkin,w:i32,h:i32,projection:bloodray.Matrix,
+    material:bloodray.Material,bones:[bloodray.Matrix],transforms:[bloodray.Matrix],clear:bloodray.Color) -> Option<Recording> needs { AppKit,Metal,Device,SkinMetal } {
+    if owner.bindings.queue.raw != skin.queue.raw || bones.len() != skin.bones || transforms.is_empty() || transforms.len() > 1048576 ||
+        w <= 0 || h <= 0 || w > 16384 || h > 16384 || !material.program.valid() || material.program.vertex.normal_scale != 0.0 { return .None }
+    let matrices:Vec<f32> = []
+    for bone in bones {
+        for value in bloodray.MatrixToFloatV(bone) { if !value.is_finite() { return .None }; matrices.push(value) }
+    }
+    for bone in bones {
+        if bloodray.MatrixDeterminant(bone).abs() < 0.00000001 { return .None }
+        let normal = bloodray.MatrixTranspose(bloodray.MatrixInvert(bone))
+        for value in bloodray.MatrixToFloatV(normal) { if !value.is_finite() { return .None }; matrices.push(value) }
+    }
+    for value in bloodray.MatrixToFloatV(projection) { if !value.is_finite() { return .None } }
+    for transform in transforms { for value in bloodray.MatrixToFloatV(transform) { if !value.is_finite() { return .None } } }
+    let .Some(palette) = SkinMetal.floats(skin.device,matrices,matrices.len()*4,0) else { return .None }
+    defer AppKit.release(palette)
+    let .Some(result) = Metal.allocate(skin.device,skin.count*std.mem.size_of<bloodray.ClipVertex>(),0) else { return .None }
+    defer AppKit.release(result)
+    let g = owner.bindings
+    let .Some(target) = attachment(g,w.to_u64(),h.to_u64(),false) else { return .None }
+    defer AppKit.release(target)
+    let .Some(depth) = attachment(g,w.to_u64(),h.to_u64(),true) else { return .None }
+    defer AppKit.release(depth)
+    let .Some(cmd) = Metal.command(g.queue) else { return .None }
+    let .Some(kernel) = Metal.kernel(cmd) else { return .None }
+    Metal.select_kernel(kernel,skin.pipeline)
+    Metal.output(kernel,skin.vertices,0,0)
+    Metal.output(kernel,skin.influences,0,1)
+    Metal.output(kernel,palette,0,2)
+    Metal.output(kernel,result,0,3)
+    SkinMetal.constant(kernel,[skin.count.to_u32(),skin.bones.to_u32()],8,4)
+    Metal.dispatch(kernel,Grid { x:(skin.count+63)/64 },Grid { x:64 })
+    Metal.end(kernel)
+    let frame = bloodray.Frame.new(w,h)
+    frame.clear(clear)
+    let style = material.clone()
+    style.program.vertex.matrix_instances = true
+    let instances:Vec<bloodray.Matrix> = []
+    for matrix in transforms { instances.push(matrix) }
+    frame.batches.push(bloodray.Batch { first:0,count:skin.count,matrix:projection,lines:false,depth:true,
+        material:.Some(move style),revision:1,transforms:move instances,raster:bloodray.RasterState {} })
+    if !encode_pass(g,frame,0,target,depth,.Some(result),cmd,.None) { return .None }
+    .Some(Recording { queue:Metal.keep(g.queue),slot:0,cmd:Metal.keep(cmd),target:Metal.keep(target),width:w.to_u64(),height:h.to_u64() })
+}

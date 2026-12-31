@@ -5,6 +5,7 @@ Package {
     ffi: Ffi {
         symbols: [
             "setTriangleFillMode:",
+            "setBytes:length:atIndex:",
             "setFragmentBytes:length:atIndex:",
             "blitCommandEncoder", "copyFromBuffer:sourceOffset:sourceBytesPerRow:sourceBytesPerImage:sourceSize:toTexture:destinationSlice:destinationLevel:destinationOrigin:", "copyFromTexture:sourceSlice:sourceLevel:sourceOrigin:sourceSize:toBuffer:destinationOffset:destinationBytesPerRow:destinationBytesPerImage:",
             "drawPrimitives:vertexStart:vertexCount:instanceCount:",
