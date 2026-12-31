@@ -62,12 +62,16 @@ pub fn animation_scene() -> bloodray.Frame {
 pub fn primitive_scene() -> bloodray.Frame {
     let recorder = bloodray.Recorder.new(64,64)
     defer bloodray.Recorder.close(move recorder)
-    provide { bloodray.Record(recorder),bloodray.Matrices(64,64) } {
+    provide { bloodray.Record(recorder),bloodray.Matrices(64,64),bloodray.TextureLibrary } {
         bloodray.ClearBackground(bloodray.BLACK)
         bloodray.BeginMode3D(bloodray.Camera3D { position:bloodray.Vector3 { x:5.0,y:5.0,z:8.0 },target:bloodray.Vector3Zero() })
         bloodray.DrawSphereEx(bloodray.Vector3 { x:-2.0,y:0.0,z:0.0 },0.8,8,12,bloodray.RED)
         bloodray.DrawCylinder(bloodray.Vector3Zero(),0.4,0.8,1.5,12,bloodray.GREEN)
         bloodray.DrawCapsule(bloodray.Vector3 { x:2.0,y:0.0,z:0.0 },bloodray.Vector3 { x:2.0,y:1.0,z:0.0 },0.5,4,12,bloodray.BLUE)
+        let texture = bloodray.LoadTextureFromImage(bloodray.GenImageColor(2,2,bloodray.WHITE))
+        let camera = bloodray.Camera3D { position:bloodray.Vector3 { x:5.0,y:5.0,z:8.0 },target:bloodray.Vector3Zero() }
+        bloodray.DrawBillboard(camera,texture,bloodray.Vector3 { x:0.0,y:2.0,z:0.0 },1.0,bloodray.GOLD)
+        bloodray.UnloadTexture(texture)
         bloodray.EndMode3D()
     }
     recorder.take()

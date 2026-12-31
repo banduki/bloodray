@@ -1,0 +1,19 @@
+namespace bloodray
+
+test "billboard centers the texture and retains its sampled pixels" {
+    let r = Recorder.new(32,32)
+    defer Recorder.close(move r)
+    provide { Record(r),Matrices(32,32),TextureLibrary } {
+        let camera = Camera3D { position:Vector3 { x:0.0,y:0.0,z:5.0 },target:Vector3Zero() }
+        let tex = LoadTextureFromImage(GenImageColor(4,2,RED))
+        DrawBillboard(camera,tex,Vector3Zero(),2.0,WHITE)
+        UnloadTexture(tex)
+        let frame = r.take()
+        assert frame.vertices.len() == 6
+        let first = frame.vertices[0]
+        assert first.position.x == -2.0 && first.position.y == -1.0 && first.uv == Vector2 { x:0.0,y:1.0 }
+        let .Some(style) = frame.batches[0].material else { assert false; return }
+        let .Some(sample) = style.program.fragment.texture else { assert false; return }
+        assert sample.sample(Vector2Zero()) == RED
+    }
+}

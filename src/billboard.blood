@@ -1,0 +1,38 @@
+namespace bloodray
+
+pub fn DrawBillboard(camera:Camera3D,texture:Texture2D,position:Vector3,scale:f32,tint:Color) needs { Drawing,RenderState,Textures } {
+    if texture.height == 0 { return }
+    let source = rect(0,0,texture.width,texture.height)
+    DrawBillboardRec(camera,texture,source,position,Vector2 { x:scale*(source.width/source.height).abs(),y:scale },tint)
+}
+pub fn DrawBillboardRec(camera:Camera3D,texture:Texture2D,source:Rectangle,position:Vector3,size:Vector2,tint:Color) needs { Drawing,RenderState,Textures } {
+    DrawBillboardPro(camera,texture,source,position,Vector3 { x:0.0,y:1.0,z:0.0 },size,size.scale(0.5),0.0,tint)
+}
+pub fn DrawBillboardPro(camera:Camera3D,texture:Texture2D,source:Rectangle,position:Vector3,up:Vector3,size:Vector2,origin:Vector2,rotation:f32,tint:Color) needs { Drawing,RenderState,Textures } {
+    if !IsTextureValid(texture) || !rotation.is_finite() || size.x == 0.0 || size.y == 0.0 { return }
+    let .Some(sample) = texture_snapshot(texture.id) else { return }
+    let section = source
+    let pivotPoint = origin
+    let right = GetCameraRight(camera).scale(size.x)
+    let vertical = up.scale(size.y)
+    if right.length_sqr() < 0.000000001 || vertical.length_sqr() < 0.000000001 { return }
+    if size.x < 0.0 { section.x -= size.x; section.width = -section.width; right = right.negate(); pivotPoint.x = -pivotPoint.x }
+    if size.y < 0.0 { section.y -= size.y; section.height = -section.height; vertical = vertical.negate(); pivotPoint.y = -pivotPoint.y }
+    let pivot = right.normalize().scale(pivotPoint.x).add(vertical.normalize().scale(pivotPoint.y))
+    let axis = right.cross_product(vertical)
+    let points = [Vector3Zero(),right,right.add(vertical),vertical]
+    let uv = [Vector2 { x:section.x/texture.width.to_f32(),y:(section.y+section.height)/texture.height.to_f32() },
+        Vector2 { x:(section.x+section.width)/texture.width.to_f32(),y:(section.y+section.height)/texture.height.to_f32() },
+        Vector2 { x:(section.x+section.width)/texture.width.to_f32(),y:section.y/texture.height.to_f32() },
+        Vector2 { x:section.x/texture.width.to_f32(),y:section.y/texture.height.to_f32() }]
+    let vertices = Vec.with_capacity<ClipVertex>(4)
+    for i in 0u64..4 {
+        let p = points[i].sub(pivot)
+        if rotation != 0.0 && axis.length_sqr() > 0.0 { p = Vector3RotateByAxisAngle(p,axis,rotation*0.017453293) }
+        p = p.add(position)
+        vertices.push(ClipVertex { position:Vector4 { x:p.x,y:p.y,z:p.z,w:1.0 },color:tint,uv:uv[i] })
+    }
+    let prior = bind_sprite(sample)
+    submit_geometry(vertices)
+    Drawing.restore(prior)
+}
