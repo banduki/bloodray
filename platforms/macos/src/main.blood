@@ -717,6 +717,8 @@ pub fn main() -> u8 fails { std.sys.IoError,std.NotFound } {
                 verify_storage(renderer)
                 verify_textures(renderer)?
                 provide { MetalPass(renderer) } { scenes.target_scene(); scenes.depth_scene() }
+                let resident_status = resident_checks(renderer)
+                if resident_status != 0 { return resident_status }
                 let pass_status = passes(renderer)
                 if pass_status != 0 { return pass_status }
                 for i in 0..8 {

@@ -293,3 +293,45 @@ priv fn passes(owner:view Renderer) -> u8 needs { AppKit,Metal,Device } {
     }
     0
 }
+
+priv fn resident_checks(owner:view Renderer) -> u8 needs { Metal,AppKit,Device } {
+    let source = bloodray.Mesh { vertices:[bloodray.Vector3 { x:-0.04,y:-0.06,z:0.0 },bloodray.Vector3 { x:0.04,y:-0.06,z:0.0 },bloodray.Vector3 { x:0.0,y:0.06,z:0.0 }],
+        colors:[bloodray.WHITE,bloodray.WHITE,bloodray.WHITE] }
+    let .Some(mesh) = owner.upload_mesh(source,true) else { return 70 }
+    if mesh.vertex_count() != 3 { ResidentMesh.close(move mesh); return 71 }
+    let .Some(other) = Renderer.open(bloodray.Program {},scenes.indexed_tower(),11) else { ResidentMesh.close(move mesh); return 79 }
+    defer Renderer.close(move other)
+    let transforms:Vec<bloodray.Matrix> = []
+    for i in 0i32..65 {
+        transforms.push(bloodray.MatrixTranslate(-0.9+(i%13).to_f32()*0.15,-0.8+(i/13).to_f32()*0.4,0.0))
+    }
+    if other.mesh_offscreen(mesh,128,64,bloodray.MatrixIdentity(),bloodray.Material {},transforms,bloodray.BLACK) is .Some(wrong) {
+        Recording.cancel(move wrong); ResidentMesh.close(move mesh); return 80
+    }
+    let .Some(original) = owner.mesh_offscreen(mesh,128,64,bloodray.MatrixIdentity(),bloodray.Material {},transforms,bloodray.BLACK) else {
+        ResidentMesh.close(move mesh); return 73
+    }
+    let replacement = bloodray.ClipVertex { position:bloodray.Vector4 { x:-0.04,y:-0.06,z:0.0,w:1.0 },color:bloodray.RED }
+    let other = bloodray.ClipVertex { position:bloodray.Vector4 { x:0.04,y:-0.06,z:0.0,w:1.0 },color:bloodray.RED }
+    let top = bloodray.ClipVertex { position:bloodray.Vector4 { x:0.0,y:0.06,z:0.0,w:1.0 },color:bloodray.RED }
+    if !mesh.update(0,[replacement,other,top]) || mesh.update(3,[top]) {
+        Recording.cancel(move original)
+        ResidentMesh.close(move mesh)
+        return 72
+    }
+    let .Some(updated) = owner.mesh_offscreen(mesh,128,64,bloodray.MatrixIdentity(),bloodray.Material {},transforms,bloodray.BLACK) else {
+        Recording.cancel(move original); ResidentMesh.close(move mesh); return 74
+    }
+    ResidentMesh.close(move mesh)
+    let .Some(before) = Submission.read(Recording.submit(move original)) else { Recording.cancel(move updated); return 75 }
+    let .Some(after) = Submission.read(Recording.submit(move updated)) else { return 76 }
+    let expected = scenes.matrix_instance_scene().replay()
+    for y in 0i32..64 {
+        for x in 0i32..128 {
+            let want = expected.get_pixel(x,y)
+            if before.get_pixel(x,y) != want { return 77 }
+            if after.get_pixel(x,y) != if want == bloodray.BLACK { bloodray.BLACK } else { bloodray.RED } { return 78 }
+        }
+    }
+    0
+}

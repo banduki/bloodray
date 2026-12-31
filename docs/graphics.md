@@ -152,3 +152,9 @@ The procedural cylinder and cone use eight height subdivisions, welded smooth si
 The torus and trefoil knot generators use a periodic parameter grid with welded normals. Two sizes and tessellations for each are compared with the pinned raylib build. The knot comparison permits an absolute difference of 0.0001 in each component because a near-zero normal component varies under floating-point cancellation. The Metal primitive scene includes both meshes.
 
 The 65-instance matrix scene crosses the 64-matrix inline upload boundary and compares its software replay with Metal under API validation. The positions and coverage match exactly in the uniform-color fixture. A gradient-color version differed by one channel value at 32 pixels due to interpolation rounding and remains a qualification case. Geometry is still uploaded for each recorded frame, and instance transforms are bounded by the inline Metal argument limit per draw.
+
+## Resident Metal mesh checkpoint
+
+The macOS renderer has an explicit `Renderer.upload_mesh` path that retains an expanded vertex buffer across `mesh_offscreen` recordings. `ResidentMesh` owns the buffer, queue and device references and is released with `ResidentMesh.close`. Dynamic updates replace the buffer using copy-on-write. Encoded commands retain their earlier buffers, allowing a mesh to be updated or closed before those commands are submitted. The validation run compares 65 instances with the software reference, verifies that the old and updated colors remain distinct after closing the mesh, rejects out-of-range writes, and rejects use with another renderer's queue.
+
+This explicit path currently renders offscreen and uses expanded triangles. It is not yet connected to the public `UploadMesh`, `UpdateMeshBuffer` or ordinary desktop drawing calls. GPU skinning, indexed resident buffers and direct Metal performance comparisons remain open.

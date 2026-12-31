@@ -1,0 +1,76 @@
+namespace mac
+
+// ResidentMesh owns its Metal vertex buffer and keeps the renderer queue and
+// device alive. Command buffers retain buffers already encoded for a draw.
+pub linear struct ResidentMesh {
+    priv queue:Obj
+    priv device:Obj
+    priv buffer:Obj
+    priv shadow:Vec<bloodray.ClipVertex>
+    priv dynamic:bool
+}
+pub fn Renderer.upload_mesh(owner:view Renderer,mesh:bloodray.Mesh,dynamic:bool) -> Option<ResidentMesh> needs { Metal } {
+    let n = if mesh.indices.is_empty() { mesh.vertices.len() } else { mesh.indices.len() }
+    if n == 0 || n%3 != 0 || n > 8388608 { return .None }
+    let vertices = Vec.with_capacity<bloodray.ClipVertex>(n)
+    for i in 0..n {
+        let index = if mesh.indices.is_empty() { i } else { mesh.indices[i].to_u64() }
+        if index >= mesh.vertices.len() { return .None }
+        let p = if mesh.animVertices.len() == mesh.vertices.len() { mesh.animVertices[index] } else { mesh.vertices[index] }
+        if !p.x.is_finite() || !p.y.is_finite() || !p.z.is_finite() { return .None }
+        let uv = if index < mesh.texcoords.len() { mesh.texcoords[index] } else { bloodray.Vector2Zero() }
+        let color = if index < mesh.colors.len() { mesh.colors[index] } else { bloodray.WHITE }
+        let normal = if index < mesh.normals.len() { mesh.normals[index] } else { bloodray.Vector3 { x:0.0,y:0.0,z:1.0 } }
+        if !uv.x.is_finite() || !uv.y.is_finite() || !normal.x.is_finite() || !normal.y.is_finite() || !normal.z.is_finite() { return .None }
+        vertices.push(bloodray.ClipVertex { position:bloodray.Vector4 { x:p.x,y:p.y,z:p.z,w:1.0 },uv,color,normal })
+    }
+    let g = owner.bindings
+    let .Some(buffer) = Metal.buffer(g.device,vertices,n*std.mem.size_of<bloodray.ClipVertex>(),0) else { return .None }
+    .Some(ResidentMesh { queue:Metal.keep(g.queue),device:Metal.keep(g.device),buffer,shadow:move vertices,dynamic })
+}
+pub fn ResidentMesh.close(move mesh:ResidentMesh) needs { AppKit } {
+    let ResidentMesh { queue,device,buffer,.. } = move mesh
+    AppKit.release(buffer)
+    AppKit.release(device)
+    AppKit.release(queue)
+}
+pub fn ResidentMesh.vertex_count(mesh:view ResidentMesh) -> u64 { mesh.shadow.len() }
+// Replace the affected range with copy-on-write storage. Pending recordings
+// keep their original buffer contents even if updated before submission.
+pub fn ResidentMesh.update(mut mesh:ResidentMesh,start:u64,vertices:[bloodray.ClipVertex]) -> bool needs { Metal,AppKit } {
+    if !mesh.dynamic || start > mesh.shadow.len() || vertices.len() > mesh.shadow.len()-start { return false }
+    if vertices.is_empty() { return true }
+    for v in vertices {
+        if !v.position.x.is_finite() || !v.position.y.is_finite() || !v.position.z.is_finite() || !v.position.w.is_finite() ||
+            !v.uv.x.is_finite() || !v.uv.y.is_finite() || !v.normal.x.is_finite() || !v.normal.y.is_finite() || !v.normal.z.is_finite() { return false }
+    }
+    let changed = mesh.shadow.clone()
+    for i in 0..vertices.len() { changed[start+i] = vertices[i] }
+    let .Some(buffer) = Metal.buffer(mesh.device,changed,changed.len()*std.mem.size_of<bloodray.ClipVertex>(),0) else { return false }
+    AppKit.release(mesh.buffer)
+    mesh.buffer = buffer
+    mesh.shadow = move changed
+    true
+}
+pub fn Renderer.mesh_offscreen(owner:view Renderer,mesh:view ResidentMesh,w:i32,h:i32,projection:bloodray.Matrix,
+    material:bloodray.Material,transforms:[bloodray.Matrix],clear:bloodray.Color) -> Option<Recording> needs { AppKit,Device,Metal } {
+    if owner.bindings.queue.raw != mesh.queue.raw || w <= 0 || h <= 0 || w > 16384 || h > 16384 || transforms.is_empty() || transforms.len() > 1048576 ||
+        !material.program.valid() || material.program.vertex.normal_scale != 0.0 { return .None }
+    for value in bloodray.MatrixToFloatV(projection) { if !value.is_finite() { return .None } }
+    for transform in transforms { for value in bloodray.MatrixToFloatV(transform) { if !value.is_finite() { return .None } } }
+    let g = owner.bindings
+    let .Some(target) = attachment(g,w.to_u64(),h.to_u64(),false) else { return .None }
+    defer AppKit.release(target)
+    let .Some(depth) = attachment(g,w.to_u64(),h.to_u64(),true) else { return .None }
+    defer AppKit.release(depth)
+    let frame = bloodray.Frame.new(w,h)
+    frame.clear(clear)
+    let style = material.clone()
+    style.program.vertex.matrix_instances = true
+    let matrices:Vec<bloodray.Matrix> = []
+    for matrix in transforms { matrices.push(matrix) }
+    frame.batches.push(bloodray.Batch { first:0,count:mesh.shadow.len(),matrix:projection,lines:false,depth:true,
+        material:.Some(move style),revision:1,transforms:move matrices,raster:bloodray.RasterState {} })
+    let .Some(cmd) = encode(g,frame,0,target,depth,.Some(mesh.buffer)) else { return .None }
+    .Some(Recording { queue:Metal.keep(g.queue),slot:0,cmd:Metal.keep(cmd),target:Metal.keep(target),width:w.to_u64(),height:h.to_u64() })
+}
