@@ -725,6 +725,10 @@ pub fn main() -> u8 fails { std.sys.IoError,std.NotFound } {
                 if resident_status != 0 { return resident_status }
         let resident_material_status = resident_material_checks(renderer)
         if resident_material_status != 0 { return resident_material_status }
+        let indexed_resident_status = indexed_resident_checks(renderer)
+        if indexed_resident_status != 0 { return indexed_resident_status }
+        let large_index_resident_status = large_index_resident_checks(renderer)
+        if large_index_resident_status != 0 { return large_index_resident_status }
                 let pass_status = passes(renderer)
                 if pass_status != 0 { return pass_status }
                 for i in 0..8 {

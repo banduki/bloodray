@@ -80,6 +80,7 @@ extern service Metal {
     @objc("setRenderPipelineState:") fn use(enc:Obj,pso:Obj)
     @objc("newBufferWithBytes:length:options:") fn buffer(gpu:Obj,@ptr data:[bloodray.ClipVertex],bytes:u64,options:u64) -> Option<Obj>
     @objc("newBufferWithBytes:length:options:") fn indices(gpu:Obj,@ptr data:[u16],bytes:u64,options:u64) -> Option<Obj>
+    @objc("newBufferWithBytes:length:options:") fn indices32(gpu:Obj,@ptr data:[u32],bytes:u64,options:u64) -> Option<Obj>
     @objc("newBufferWithLength:options:") fn allocate(gpu:Obj,bytes:u64,options:u64) -> Option<Obj>
     @objc("setVertexBuffer:offset:atIndex:") fn vertices(enc:Obj,buf:Obj,offset:u64,slot:u64)
     @objc("setFragmentBytes:length:atIndex:") fn lod(enc:Obj,@ptr data:[f32],bytes:u64,slot:u64)
@@ -311,12 +312,21 @@ priv fn encode(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf:Opti
     if !encode_pass(g,frame,slot,target,depth,buf,cmd,.None) { return .None }
     .Some(cmd)
 }
+priv fn encode_indexed(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf:Obj,indices:Obj,indexKind:u64) -> Option<Obj> needs { AppKit,Metal,Device } {
+    let .Some(cmd) = Metal.command(g.queue) else { return .None }
+    if !encode_surface_indexed(g,frame,slot,target,depth,.Some(buf),cmd,.None,false,.Some(indices),indexKind) { return .None }
+    .Some(cmd)
+}
 priv fn encode_pass(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf:Option<Obj>,cmd:Obj,
     pass_options:Option<bloodray.Pass>) -> bool needs { AppKit,Metal,Device } {
     encode_surface(g,frame,slot,target,depth,buf,cmd,pass_options,false)
 }
 priv fn encode_surface(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf:Option<Obj>,cmd:Obj,
     pass_options:Option<bloodray.Pass>,preserve_depth:bool) -> bool needs { AppKit,Metal,Device } {
+    encode_surface_indexed(g,frame,slot,target,depth,buf,cmd,pass_options,preserve_depth,.None,0)
+}
+priv fn encode_surface_indexed(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,buf:Option<Obj>,cmd:Obj,
+    pass_options:Option<bloodray.Pass>,preserve_depth:bool,indices:Option<Obj>,indexKind:u64) -> bool needs { AppKit,Metal,Device } {
     if !g.precomputed && frame.instances is .Some(_) {
         let .Some(kernel) = Metal.kernel(cmd) else { return false }
         Metal.select_kernel(kernel,g.compute)
@@ -376,7 +386,8 @@ priv fn encode_surface(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,
             let transform = b.matrix
             if b.material is .Some(style) && style.matrix is .Some(override) { transform = override }
             Metal.matrix(enc,bloodray.MatrixToFloatV(transform),64,1)
-            if !b.transforms.is_empty() { draw_matrix_instances(enc,b) }
+            if indices is .Some(indexBuffer) { draw_indexed_instances(enc,b,indexBuffer,indexKind) }
+            else if !b.transforms.is_empty() { draw_matrix_instances(enc,b) }
             else if b.colors.is_empty() { Metal.draw(enc,if b.lines { 1 } else if current.polygon == bloodray.POLYGON_POINT { 0 } else { 3 },b.first,b.count) }
             else { draw_instances(enc,b) }
         }
@@ -393,6 +404,22 @@ priv fn encode_surface(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,
     }
     Metal.end(enc)
     true
+}
+
+priv fn draw_indexed_instances(enc:Obj,b:bloodray.Batch,indices:Obj,indexKind:u64) needs { Metal } {
+    let values:[f32;1024] = [0.0;1024]
+    let start = 0u64
+    while start < b.transforms.len() {
+        let n = std.num.min(64u64,b.transforms.len()-start)
+        for i in 0..n {
+            let m = bloodray.MatrixToFloatV(b.transforms[start+i])
+            for j in 0u64..16 { values[16*i+j] = m[j] }
+        }
+        Metal.matrix(enc,values,n*64,2)
+        Metal.instances(enc,if b.raster.polygon == bloodray.POLYGON_POINT { 0 } else { 3 },b.count,indexKind,indices,0,n)
+        start += n
+    }
+    Metal.matrix(enc,[0.0,0.0,0.0,0.0],16,2)
 }
 
 priv fn configure_raster(enc:Obj,w:i32,h:i32,base:bloodray.Pass,state:bloodray.RasterState) -> bool needs { Metal } {

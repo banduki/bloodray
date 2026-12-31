@@ -7,15 +7,30 @@ pub linear struct ResidentMesh {
     priv device:Obj
     priv buffer:Obj
     priv shadow:Vec<bloodray.ClipVertex>
-    priv dynamic:bool
+    priv index_buffer:Option<Obj>
+    priv index_kind:u64
+    priv indices:Vec<u32>
 }
-pub fn Renderer.upload_mesh(owner:view Renderer,mesh:bloodray.Mesh,dynamic:bool) -> Option<ResidentMesh> needs { Metal } {
-    let n = if mesh.indices.is_empty() { mesh.vertices.len() } else { mesh.indices.len() }
-    if n == 0 || n%3 != 0 || n > 8388608 { return .None }
+priv fn resident_indices(device:Obj,indices:[u32]) -> Option<(Obj,u64)> needs { Metal } {
+    let small = true
+    for index in indices { if index > 65535 { small = false; break } }
+    if small {
+        let packed = Vec.with_capacity<u16>(indices.len())
+        for index in indices { packed.push(index.to_u16()) }
+        let .Some(buffer) = Metal.indices(device,packed,packed.len()*2,0) else { return .None }
+        .Some((buffer,0u64))
+    } else {
+        let .Some(buffer) = Metal.indices32(device,indices,indices.len()*4,0) else { return .None }
+        .Some((buffer,1u64))
+    }
+}
+pub fn Renderer.upload_mesh(owner:view Renderer,mesh:bloodray.Mesh,_dynamic:bool) -> Option<ResidentMesh> needs { Metal,AppKit } {
+    let n = mesh.vertices.len()
+    let count = if mesh.indices.is_empty() { n } else { mesh.indices.len() }
+    if n == 0 || n > 8388608 || count == 0 || count%3 != 0 || count > 8388608 { return .None }
+    for index in mesh.indices { if index.to_u64() >= n { return .None } }
     let vertices = Vec.with_capacity<bloodray.ClipVertex>(n)
-    for i in 0..n {
-        let index = if mesh.indices.is_empty() { i } else { mesh.indices[i].to_u64() }
-        if index >= mesh.vertices.len() { return .None }
+    for index in 0..n {
         let p = if mesh.animVertices.len() == mesh.vertices.len() { mesh.animVertices[index] } else { mesh.vertices[index] }
         if !p.x.is_finite() || !p.y.is_finite() || !p.z.is_finite() { return .None }
         let uv = if index < mesh.texcoords.len() { mesh.texcoords[index] } else { bloodray.Vector2Zero() }
@@ -26,11 +41,19 @@ pub fn Renderer.upload_mesh(owner:view Renderer,mesh:bloodray.Mesh,dynamic:bool)
     }
     let g = owner.bindings
     let .Some(buffer) = Metal.buffer(g.device,vertices,n*std.mem.size_of<bloodray.ClipVertex>(),0) else { return .None }
-    .Some(ResidentMesh { queue:Metal.keep(g.queue),device:Metal.keep(g.device),buffer,shadow:move vertices,dynamic })
+    let indexBuffer:Option<Obj> = .None
+    let indexKind = 0u64
+    if !mesh.indices.is_empty() {
+        let .Some((object,kind)) = resident_indices(g.device,mesh.indices) else { AppKit.release(buffer); return .None }
+        indexBuffer = .Some(object)
+        indexKind = kind
+    }
+    .Some(ResidentMesh { queue:Metal.keep(g.queue),device:Metal.keep(g.device),buffer,shadow:move vertices,index_buffer:indexBuffer,index_kind:indexKind,indices:mesh.indices.clone() })
 }
 pub fn ResidentMesh.close(move mesh:ResidentMesh) needs { AppKit } {
-    let ResidentMesh { queue,device,buffer,.. } = move mesh
+    let ResidentMesh { queue,device,buffer,index_buffer,.. } = move mesh
     AppKit.release(buffer)
+    if index_buffer is .Some(indices) { AppKit.release(indices) }
     AppKit.release(device)
     AppKit.release(queue)
 }
@@ -38,7 +61,7 @@ pub fn ResidentMesh.vertex_count(mesh:view ResidentMesh) -> u64 { mesh.shadow.le
 // Replace the affected range with copy-on-write storage. Pending recordings
 // keep their original buffer contents even if updated before submission.
 pub fn ResidentMesh.update(mut mesh:ResidentMesh,start:u64,vertices:[bloodray.ClipVertex]) -> bool needs { Metal,AppKit } {
-    if !mesh.dynamic || start > mesh.shadow.len() || vertices.len() > mesh.shadow.len()-start { return false }
+    if start > mesh.shadow.len() || vertices.len() > mesh.shadow.len()-start { return false }
     if vertices.is_empty() { return true }
     for v in vertices {
         if !v.position.x.is_finite() || !v.position.y.is_finite() || !v.position.z.is_finite() || !v.position.w.is_finite() ||
@@ -50,6 +73,21 @@ pub fn ResidentMesh.update(mut mesh:ResidentMesh,start:u64,vertices:[bloodray.Cl
     AppKit.release(mesh.buffer)
     mesh.buffer = buffer
     mesh.shadow = move changed
+    true
+}
+// Index updates are copy-on-write so recordings keep their original topology.
+pub fn ResidentMesh.update_indices(mut mesh:ResidentMesh,start:u64,indices:[u32]) -> bool needs { Metal,AppKit } {
+    if mesh.index_buffer is .None || start > mesh.indices.len() || indices.len() > mesh.indices.len()-start { return false }
+    if indices.is_empty() { return true }
+    for index in indices { if index.to_u64() >= mesh.shadow.len() { return false } }
+    let changed = mesh.indices.clone()
+    for i in 0..indices.len() { changed[start+i] = indices[i] }
+    let .Some((buffer,kind)) = resident_indices(mesh.device,changed) else { return false }
+    let .Some(old) = mesh.index_buffer else { AppKit.release(buffer); return false }
+    AppKit.release(old)
+    mesh.index_buffer = .Some(buffer)
+    mesh.index_kind = kind
+    mesh.indices = move changed
     true
 }
 pub fn Renderer.mesh_offscreen(owner:view Renderer,mesh:view ResidentMesh,w:i32,h:i32,projection:bloodray.Matrix,
@@ -70,8 +108,11 @@ pub fn Renderer.mesh_offscreen(owner:view Renderer,mesh:view ResidentMesh,w:i32,
     style.program.vertex.matrix_instances = true
     let matrices:Vec<bloodray.Matrix> = []
     for matrix in transforms { matrices.push(matrix) }
-    frame.batches.push(bloodray.Batch { first:0,count:mesh.shadow.len(),matrix:projection,lines:false,depth:true,
+    let count = if mesh.indices.is_empty() { mesh.shadow.len() } else { mesh.indices.len() }
+    frame.batches.push(bloodray.Batch { first:0,count,matrix:projection,lines:false,depth:true,
         material:.Some(move style),revision:1,transforms:move matrices,raster:bloodray.RasterState {} })
-    let .Some(cmd) = encode(g,frame,0,target,depth,.Some(mesh.buffer)) else { return .None }
+    let cmd = if mesh.index_buffer is .Some(indices) { encode_indexed(g,frame,0,target,depth,mesh.buffer,indices,mesh.index_kind) }
+        else { encode(g,frame,0,target,depth,.Some(mesh.buffer)) }
+    let .Some(cmd) = cmd else { return .None }
     .Some(Recording { queue:Metal.keep(g.queue),slot:0,cmd:Metal.keep(cmd),target:Metal.keep(target),width:w.to_u64(),height:h.to_u64() })
 }

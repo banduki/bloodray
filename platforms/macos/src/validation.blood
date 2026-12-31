@@ -390,3 +390,90 @@ priv fn resident_material_checks(owner:view Renderer) -> u8 needs { Metal,AppKit
     for y in 0i32..64 { for x in 0i32..128 { if actual.get_pixel(x,y) != expected.get_pixel(x,y) { return 88 } } }
     0
 }
+
+priv fn indexed_resident_checks(owner:view Renderer) -> u8 needs { Metal,AppKit,Device } {
+    let source = bloodray.Mesh { vertices:[bloodray.Vector3 { x:-0.05,y:-0.07,z:0.0 },bloodray.Vector3 { x:0.05,y:-0.07,z:0.0 },
+        bloodray.Vector3 { x:0.05,y:0.07,z:0.0 },bloodray.Vector3 { x:-0.05,y:0.07,z:0.0 }],indices:[0,1,2,0,2,3] }
+    let transforms:Vec<bloodray.Matrix> = []
+    for i in 0i32..65 { transforms.push(bloodray.MatrixTranslate(-0.9+(i%13).to_f32()*0.15,-0.8+(i/13).to_f32()*0.4,0.0)) }
+    let material = bloodray.LoadMaterialDefault()
+    material.maps[0].color = bloodray.Color { r:80,g:160,b:240,a:255 }
+    let recorder = bloodray.Recorder.new(128,64)
+    defer bloodray.Recorder.close(move recorder)
+    provide { bloodray.Record(recorder),bloodray.Matrices(128,64) } {
+        bloodray.ClearBackground(bloodray.BLACK)
+        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity())
+        bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+        bloodray.DrawMeshInstanced(source,material,transforms,65)
+    }
+    let expectedBefore = recorder.take().replay()
+    let changed = source.clone()
+    changed.indices = [0,1,2,0,1,2]
+    provide { bloodray.Record(recorder),bloodray.Matrices(128,64) } {
+        bloodray.ClearBackground(bloodray.BLACK)
+        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity())
+        bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+        bloodray.DrawMeshInstanced(changed,material,transforms,65)
+    }
+    let expectedAfter = recorder.take().replay()
+    let .Some(mesh) = owner.upload_mesh(source,false) else { return 89 }
+    if mesh.vertex_count() != 4 || mesh.index_kind != 0 { ResidentMesh.close(move mesh); return 90 }
+    let .Some(before) = owner.mesh_offscreen(mesh,128,64,bloodray.MatrixIdentity(),material,transforms,bloodray.BLACK) else { ResidentMesh.close(move mesh); return 91 }
+    let vertex = bloodray.ClipVertex { position:bloodray.Vector4 { x:-0.05,y:-0.07,z:0.0,w:1.0 },color:bloodray.WHITE }
+    if !mesh.update(0,[vertex]) || !mesh.update_indices(3,[0u32,1,2]) || mesh.update_indices(0,[4u32]) || mesh.update_indices(6,[0u32]) {
+        Recording.cancel(move before); ResidentMesh.close(move mesh); return 92
+    }
+    let .Some(after) = owner.mesh_offscreen(mesh,128,64,bloodray.MatrixIdentity(),material,transforms,bloodray.BLACK) else {
+        Recording.cancel(move before); ResidentMesh.close(move mesh); return 93
+    }
+    ResidentMesh.close(move mesh)
+    let .Some(oldImage) = Submission.read(Recording.submit(move before)) else { Recording.cancel(move after); return 94 }
+    let .Some(newImage) = Submission.read(Recording.submit(move after)) else { return 95 }
+    for y in 0i32..64 { for x in 0i32..128 {
+        if oldImage.get_pixel(x,y) != expectedBefore.get_pixel(x,y) || newImage.get_pixel(x,y) != expectedAfter.get_pixel(x,y) { return 96 }
+    } }
+    0
+}
+
+priv fn large_index_resident_checks(owner:view Renderer) -> u8 needs { Metal,AppKit,Device } {
+    let vertices = Vec.filled<bloodray.Vector3>(65537,bloodray.Vector3Zero())
+    vertices[0] = bloodray.Vector3 { x:-0.75,y:-0.75,z:0.0 }
+    vertices[1] = bloodray.Vector3 { x:0.75,y:-0.75,z:0.0 }
+    vertices[2] = bloodray.Vector3 { x:0.0,y:-0.25,z:0.0 }
+    vertices[65536] = bloodray.Vector3 { x:0.0,y:0.75,z:0.0 }
+    let source = bloodray.Mesh { vertices:move vertices,indices:[0,1,2] }
+    let transforms = [bloodray.MatrixIdentity()]
+    let material = bloodray.LoadMaterialDefault()
+    material.maps[0].color = bloodray.Color { r:80,g:160,b:240,a:255 }
+    let recorder = bloodray.Recorder.new(32,32)
+    defer bloodray.Recorder.close(move recorder)
+    provide { bloodray.Record(recorder),bloodray.Matrices(32,32) } {
+        bloodray.ClearBackground(bloodray.BLACK)
+        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity())
+        bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+        bloodray.DrawMeshInstanced(source,material,transforms,1)
+    }
+    let expectedBefore = recorder.take().replay()
+    let changed = source.clone()
+    changed.indices = [0,1,65536]
+    provide { bloodray.Record(recorder),bloodray.Matrices(32,32) } {
+        bloodray.ClearBackground(bloodray.BLACK)
+        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity())
+        bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+        bloodray.DrawMeshInstanced(changed,material,transforms,1)
+    }
+    let expectedAfter = recorder.take().replay()
+    let .Some(mesh) = owner.upload_mesh(source,false) else { return 97 }
+    if mesh.index_kind != 0 { ResidentMesh.close(move mesh); return 97 }
+    let .Some(before) = owner.mesh_offscreen(mesh,32,32,bloodray.MatrixIdentity(),material,transforms,bloodray.BLACK) else { ResidentMesh.close(move mesh); return 98 }
+    if !mesh.update_indices(2,[65536u32]) || mesh.index_kind != 1 { Recording.cancel(move before); ResidentMesh.close(move mesh); return 99 }
+    let work = owner.mesh_offscreen(mesh,32,32,bloodray.MatrixIdentity(),material,transforms,bloodray.BLACK)
+    ResidentMesh.close(move mesh)
+    let .Some(recording) = move work else { Recording.cancel(move before); return 98 }
+    let .Some(oldImage) = Submission.read(Recording.submit(move before)) else { Recording.cancel(move recording); return 99 }
+    let .Some(actual) = Submission.read(Recording.submit(move recording)) else { return 99 }
+    for y in 0i32..32 { for x in 0i32..32 {
+        if oldImage.get_pixel(x,y) != expectedBefore.get_pixel(x,y) || actual.get_pixel(x,y) != expectedAfter.get_pixel(x,y) { return 100 }
+    } }
+    0
+}
