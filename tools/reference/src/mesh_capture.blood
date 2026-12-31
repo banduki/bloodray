@@ -62,13 +62,14 @@ priv fn curved_mesh_capture() needs { MeshRef,NativeBench,std.Unsafe,std.sys.Std
     NativeBench.open(32,24,c"curved mesh capture")
     defer NativeBench.close()
     emit("namespace bloodray\n\n// Captured from raylib 6.2 with synthetic geometry.\n")?
-    for kind in 0i32..2 {
-        let m = if kind == 0 { MeshRef.sphere(2.0,3,4) } else if kind == 1 { MeshRef.hemi(2.0,3,4) } else if kind == 2 { MeshRef.cylinder(2.0,3.0,4) } else { MeshRef.cone(2.0,3.0,4) }
-        let name = if kind == 0 { "GenMeshSphere" } else if kind == 1 { "GenMeshHemiSphere" } else if kind == 2 { "GenMeshCylinder" } else { "GenMeshCone" }
-        let call = if kind < 2 { "2.0,3,4" } else { "2.0,3.0,4" }
+    for kind in 0i32..6 {
+        let m = if kind == 0 { MeshRef.sphere(2.0,3,4) } else if kind == 1 { MeshRef.hemi(2.0,3,4) } else if kind == 2 { MeshRef.cylinder(2.0,3.0,4) } else if kind == 3 { MeshRef.cone(2.0,3.0,4) } else if kind == 4 { MeshRef.cylinder(1.0,2.0,3) } else { MeshRef.cone(3.0,1.0,5) }
+        let name = if kind == 0 { "GenMeshSphere" } else if kind == 1 { "GenMeshHemiSphere" } else if kind == 2 || kind == 4 { "GenMeshCylinder" } else { "GenMeshCone" }
+        let call = if kind < 2 { "2.0,3,4" } else if kind < 4 { "2.0,3.0,4" } else if kind == 4 { "1.0,2.0,3" } else { "3.0,1.0,5" }
         let n = m.vertexCount
         let t = m.triangleCount
-        emit("test \"raylib 6.2 ${name}\" {\n    let mesh = ${name}(${call})\n    assert mesh.vertices.len() == ${n} && mesh_triangle_count(mesh) == ${t}\n")?
+        let label = if kind < 4 { "raylib 6.2 ${name}" } else { "native ${name} alternate" }
+        emit("test \"${label}\" {\n    let mesh = ${name}(${call})\n    assert mesh.vertices.len() == ${n} && mesh_triangle_count(mesh) == ${t}\n")?
         for i in 0i32..n {
             let p = m.vertices.add((3*i).to_u64())
             let q = m.normals.add((3*i).to_u64())

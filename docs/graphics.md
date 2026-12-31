@@ -146,3 +146,5 @@ The IQM v2 reader checks file size, table ranges, vertex attribute types, mesh-l
 IQM texture and material resolution, alternate vertex encodings, broader animation comparisons and GPU skinning remain open. The compatibility fixtures cover a single mesh and bone. Phase 8 remains in progress.
 
 The cubic map generator builds floor and ceiling faces for black cells and exposed wall faces for white cells. A generated two-color map matches raylib's captured positions, normals, UVs and triangle order. Adjacent white blocks and non-map colors have separate tests.
+
+The procedural cylinder and cone use eight height subdivisions, welded smooth side normals and separate caps. Four native reference cases compare every generated position, normal and UV at different sizes and slice counts. Their generated geometry also appears in the Metal primitive scene. Very small dimensions and zero-scale normal behavior need further qualification.

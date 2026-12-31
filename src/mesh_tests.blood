@@ -124,3 +124,15 @@ test "cubic maps omit internal walls and preserve floors" {
     let other = GenMeshCubicmap(map,Vector3One())
     assert other.vertices.len() == 30 && mesh_triangle_count(other) == 10
 }
+
+test "conical mesh generators provide closed surfaces and reject invalid segments" {
+    let cone = GenMeshCone(2.0,3.0,5)
+    let cylinder = GenMeshCylinder(2.0,3.0,5)
+    assert mesh_triangle_count(cone) == 85 && mesh_triangle_count(cylinder) == 90
+    let a = GetMeshBoundingBox(cone)
+    let b = GetMeshBoundingBox(cylinder)
+    assert a.min.y.abs() < 0.00001 && (a.max.y-3.0).abs() < 0.00001
+    assert b.min.y.abs() < 0.00001 && (b.max.y-3.0).abs() < 0.00001
+    assert GenMeshCone(1.0,1.0,2).vertices.is_empty()
+    assert GenMeshCylinder(1.0,1.0,40001).vertices.is_empty()
+}

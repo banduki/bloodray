@@ -1,0 +1,71 @@
+namespace bloodray
+
+priv fn conical_mesh(radius:f32,height:f32,slices:i32,cone:bool) -> Mesh {
+    if slices < 3 || slices > 40000 || !radius.is_finite() || !height.is_finite() { return Mesh {} }
+    let stride = slices+1
+    let total = (stride*9).to_u64()
+    let points = Vec.filled<Vector3>(total,Vector3Zero())
+    let normals = Vec.filled<Vector3>(total,Vector3Zero())
+    let map = Vec.filled<u64>(total,0)
+    for ring in 0i32..9 {
+        let t = ring.to_f32()/8.0
+        let r = if cone { 1.0-t } else { 1.0f32 }
+        for slice in 0i32..stride {
+            let angle = slice.to_f32()/slices.to_f32()*6.283185307179586
+            let i = (ring*stride+slice).to_u64()
+            points[i] = Vector3 { x:r*angle.sin(),y:r*angle.cos(),z:t }
+            map[i] = if (cone && ring == 8) || slice == slices { (ring*stride).to_u64() } else { i }
+        }
+    }
+    for ring in 0i32..8 {
+        for slice in 0i32..slices {
+            let i = (ring*stride+slice).to_u64()
+            for tri in [[i+stride.to_u64(),i+1,i],[i+stride.to_u64(),i+stride.to_u64()+1,i+1]] {
+                let a = map[tri[0]]; let b = map[tri[1]]; let c = map[tri[2]]
+                let x = points[a]; let y = points[b]; let z = points[c]
+                normals[a] = normals[a].add(y.sub(x).cross_product(z.sub(x)))
+                normals[b] = normals[b].add(z.sub(y).cross_product(x.sub(y)))
+                normals[c] = normals[c].add(x.sub(z).cross_product(y.sub(z)))
+            }
+        }
+    }
+    let mesh = Mesh {}
+    for ring in 0i32..8 {
+        for slice in 0i32..slices {
+            let i = (ring*stride+slice).to_u64()
+            for tri in [[i+stride.to_u64(),i+1,i],[i+stride.to_u64(),i+stride.to_u64()+1,i+1]] {
+                for id in tri {
+                    let v = points[id]
+                    let n = normals[map[id]].normalize()
+                    let sx = if radius == 0.0 { 0.0f32 } else { n.x/radius }
+                    let sy = if radius == 0.0 { 0.0f32 } else { n.y/radius }
+                    let sz = if height == 0.0 { 0.0f32 } else { n.z/height }
+                    let pos = if cone { Vector3 { x:-v.y*radius,y:v.z*height,z:-v.x*radius } } else { Vector3 { x:v.x*radius,y:v.z*height,z:-v.y*radius } }
+                    let normal = if cone { Vector3 { x:-sy,y:sz,z:-sx }.normalize() } else { Vector3 { x:sx,y:sz,z:-sy }.normalize() }
+                    let uv = Vector2 { x:(id/stride.to_u64()).to_f32()/8.0,y:(id%stride.to_u64()).to_f32()/slices.to_f32() }
+                    add_vertex(mut mesh,pos,normal,uv)
+                }
+            }
+        }
+    }
+    for cap in 0i32..(if cone { 1 } else { 2 }) {
+        let top = !cone && cap == 0
+        let n = if top { Vector3 { x:0.0,y:1.0,z:0.0 } } else { Vector3 { x:0.0,y:-1.0,z:0.0 } }
+        let uv = if top { Vector2Zero() } else { Vector2 { x:0.95,y:0.95 } }
+        let center = Vector3 { x:0.0,y:if top { height } else { 0.0 },z:0.0 }
+        for i in 0i32..slices {
+            let a = i.to_f32()*6.283185307179586/slices.to_f32()
+            let b = (i+1).to_f32()*6.283185307179586/slices.to_f32()
+            let first = if cone { Vector3 { x:-radius*a.cos(),y:0.0,z:-radius*a.sin() } }
+                else if top { Vector3 { x:-radius*a.sin(),y:height,z:-radius*a.cos() } }
+                else { Vector3 { x:radius*a.sin(),y:0.0,z:-radius*a.cos() } }
+            let second = if cone { Vector3 { x:-radius*b.cos(),y:0.0,z:-radius*b.sin() } }
+                else if top { Vector3 { x:-radius*b.sin(),y:height,z:-radius*b.cos() } }
+                else { Vector3 { x:radius*b.sin(),y:0.0,z:-radius*b.cos() } }
+            add_vertex(mut mesh,center,n,uv); add_vertex(mut mesh,first,n,uv); add_vertex(mut mesh,second,n,uv)
+        }
+    }
+    mesh
+}
+pub fn GenMeshCylinder(radius:f32,height:f32,slices:i32) -> Mesh { conical_mesh(radius,height,slices,false) }
+pub fn GenMeshCone(radius:f32,height:f32,slices:i32) -> Mesh { conical_mesh(radius,height,slices,true) }
