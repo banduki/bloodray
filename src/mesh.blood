@@ -1,0 +1,39 @@
+namespace bloodray
+
+// CPU mesh data stays owned by the mesh until uploaded or transferred.
+pub struct Mesh {
+    vertices:Vec<Vector3> = []
+    texcoords:Vec<Vector2> = []
+    normals:Vec<Vector3> = []
+    colors:Vec<Color> = []
+    indices:Vec<u32> = []
+}
+
+pub fn GetMeshBoundingBox(mesh:Mesh) -> BoundingBox {
+    if mesh.vertices.is_empty() { return BoundingBox { min:Vector3Zero(),max:Vector3Zero() } }
+    let lo = mesh.vertices[0]
+    let hi = lo
+    for v in mesh.vertices {
+        lo = Vector3 { x:std.num.min(lo.x,v.x),y:std.num.min(lo.y,v.y),z:std.num.min(lo.z,v.z) }
+        hi = Vector3 { x:std.num.max(hi.x,v.x),y:std.num.max(hi.y,v.y),z:std.num.max(hi.z,v.z) }
+    }
+    BoundingBox { min:lo,max:hi }
+}
+
+pub fn UnloadMesh(move mesh:Mesh) {}
+
+pub fn GetRayCollisionMesh(ray:Ray,mesh:Mesh,transform:Matrix) -> RayCollision {
+    let best = RayCollision {}
+    let count = if mesh.indices.is_empty() { mesh.vertices.len() } else { mesh.indices.len() }
+    for triangle in 0..count/3 {
+        let i = triangle*3
+        let a = if mesh.indices.is_empty() { i } else { mesh.indices[i].to_u64() }
+        let b = if mesh.indices.is_empty() { i+1 } else { mesh.indices[i+1].to_u64() }
+        let c = if mesh.indices.is_empty() { i+2 } else { mesh.indices[i+2].to_u64() }
+        if a >= mesh.vertices.len() || b >= mesh.vertices.len() || c >= mesh.vertices.len() { continue }
+        let hit = GetRayCollisionTriangle(ray,Vector3Transform(mesh.vertices[a],transform),
+            Vector3Transform(mesh.vertices[b],transform),Vector3Transform(mesh.vertices[c],transform))
+        if hit.hit && (!best.hit || hit.distance < best.distance) { best = hit }
+    }
+    best
+}

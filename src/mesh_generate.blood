@@ -1,0 +1,68 @@
+namespace bloodray
+
+pub fn mesh_triangle_count(m:Mesh) -> i32 {
+    (if m.indices.is_empty() { m.vertices.len()/3 } else { m.indices.len()/3 }).to_i32()
+}
+priv fn add_vertex(mut mesh:Mesh,p:Vector3,n:Vector3,uv:Vector2) {
+    mesh.vertices.push(p)
+    mesh.normals.push(n)
+    mesh.texcoords.push(uv)
+}
+pub fn GenMeshCube(width:f32,height:f32,length:f32) -> Mesh {
+    if !width.is_finite() || !height.is_finite() || !length.is_finite() { return Mesh {} }
+    let x = width*0.5
+    let y = height*0.5
+    let z = length*0.5
+    let points:[Vector3;24] = [
+        Vector3 { x:-x,y:-y,z },Vector3 { x,y:-y,z },Vector3 { x,y,z },Vector3 { x:-x,y,z },
+        Vector3 { x:-x,y:-y,z:-z },Vector3 { x:-x,y,z:-z },Vector3 { x,y,z:-z },Vector3 { x,y:-y,z:-z },
+        Vector3 { x:-x,y,z:-z },Vector3 { x:-x,y,z },Vector3 { x,y,z },Vector3 { x,y,z:-z },
+        Vector3 { x:-x,y:-y,z:-z },Vector3 { x,y:-y,z:-z },Vector3 { x,y:-y,z },Vector3 { x:-x,y:-y,z },
+        Vector3 { x,y:-y,z:-z },Vector3 { x,y,z:-z },Vector3 { x,y,z },Vector3 { x,y:-y,z },
+        Vector3 { x:-x,y:-y,z:-z },Vector3 { x:-x,y:-y,z },Vector3 { x:-x,y,z },Vector3 { x:-x,y,z:-z }]
+    let normals = [Vector3 { x:0.0,y:0.0,z:1.0 },Vector3 { x:0.0,y:0.0,z:-1.0 },
+        Vector3 { x:0.0,y:1.0,z:0.0 },Vector3 { x:0.0,y:-1.0,z:0.0 },
+        Vector3 { x:1.0,y:0.0,z:0.0 },Vector3 { x:-1.0,y:0.0,z:0.0 }]
+    let uv:[Vector2;24] = [Vector2 { x:0.0,y:0.0 },Vector2 { x:1.0,y:0.0 },Vector2 { x:1.0,y:1.0 },Vector2 { x:0.0,y:1.0 },
+        Vector2 { x:1.0,y:0.0 },Vector2 { x:1.0,y:1.0 },Vector2 { x:0.0,y:1.0 },Vector2 { x:0.0,y:0.0 },
+        Vector2 { x:0.0,y:1.0 },Vector2 { x:0.0,y:0.0 },Vector2 { x:1.0,y:0.0 },Vector2 { x:1.0,y:1.0 },
+        Vector2 { x:1.0,y:1.0 },Vector2 { x:0.0,y:1.0 },Vector2 { x:0.0,y:0.0 },Vector2 { x:1.0,y:0.0 },
+        Vector2 { x:1.0,y:0.0 },Vector2 { x:1.0,y:1.0 },Vector2 { x:0.0,y:1.0 },Vector2 { x:0.0,y:0.0 },
+        Vector2 { x:0.0,y:0.0 },Vector2 { x:1.0,y:0.0 },Vector2 { x:1.0,y:1.0 },Vector2 { x:0.0,y:1.0 }]
+    let m = Mesh {}
+    for i in 0u64..24 { add_vertex(mut m,points[i],normals[i/4],uv[i]) }
+    for face in 0u32..6 { for k in [0u32,1,2,0,2,3] { m.indices.push(face*4+k) } }
+    m
+}
+pub fn GenMeshPlane(width:f32,length:f32,resX:i32,resZ:i32) -> Mesh {
+    if resX <= 0 || resZ <= 0 || resX > 65534 || resZ > 65534 || (resX.to_i64()+1)*(resZ.to_i64()+1) > 65536 || !width.is_finite() || !length.is_finite() { return Mesh {} }
+    let m = Mesh {}
+    for j in 0i32..resZ+1 {
+        for i in 0i32..resX+1 {
+            let u = i.to_f32()/resX.to_f32()
+            let v = j.to_f32()/resZ.to_f32()
+            add_vertex(mut m,Vector3 { x:(u-0.5)*width,y:0.0,z:(v-0.5)*length },Vector3 { x:0.0,y:1.0,z:0.0 },Vector2 { x:u,y:v })
+        }
+    }
+    for j in 0i32..resZ {
+        for i in 0i32..resX {
+            let a = (j*(resX+1)+i).to_u32()
+            let b = a+(resX+1).to_u32()
+            for index in [b,a+1,a,b,b+1,a+1] { m.indices.push(index) }
+        }
+    }
+    m
+}
+pub fn GenMeshPoly(sides:i32,radius:f32) -> Mesh {
+    if sides < 3 || sides > 21845 || !radius.is_finite() { return Mesh {} }
+    let m = Mesh {}
+    let normal = Vector3 { x:0.0,y:1.0,z:0.0 }
+    for i in 0i32..sides {
+        let a = i.to_f32()*6.283185307179586/sides.to_f32()
+        let b = (i+1).to_f32()*6.283185307179586/sides.to_f32()
+        for p in [Vector3Zero(),Vector3 { x:a.sin()*radius,y:0.0,z:a.cos()*radius },Vector3 { x:b.sin()*radius,y:0.0,z:b.cos()*radius }] {
+            add_vertex(mut m,p,normal,Vector2Zero())
+        }
+    }
+    m
+}

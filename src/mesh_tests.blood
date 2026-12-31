@@ -1,0 +1,35 @@
+namespace bloodray
+
+test "mesh bounds account for signed coordinates and empty input" {
+    let empty = GetMeshBoundingBox(Mesh {})
+    assert empty.min == Vector3Zero() && empty.max == Vector3Zero()
+    let mesh = Mesh { vertices:[Vector3 { x:-3.0,y:4.0,z:2.0 },Vector3 { x:5.0,y:-2.0,z:9.0 }] }
+    let box = GetMeshBoundingBox(mesh)
+    assert box.min == Vector3 { x:-3.0,y:-2.0,z:2.0 }
+    assert box.max == Vector3 { x:5.0,y:4.0,z:9.0 }
+    UnloadMesh(move mesh)
+}
+
+test "mesh ray collision finds nearest transformed indexed triangle" {
+    let mesh = Mesh { vertices:[Vector3 { x:-1.0,y:-1.0,z:0.0 },Vector3 { x:1.0,y:-1.0,z:0.0 },
+        Vector3 { x:0.0,y:1.0,z:0.0 }],indices:[0,1,2,0,3,1] }
+    let ray = Ray { position:Vector3 { x:0.0,y:0.0,z:5.0 },direction:Vector3 { x:0.0,y:0.0,z:-1.0 } }
+    let hit = GetRayCollisionMesh(ray,mesh,MatrixTranslate(0.0,0.0,2.0))
+    assert hit.hit && hit.distance == 3.0 && hit.point.z == 2.0
+}
+
+priv fn mesh_vertex(m:Mesh,i:i32,expected:[f32;8]) {
+    let v = m.vertices[i.to_u64()]
+    let n = m.normals[i.to_u64()]
+    let uv = m.texcoords[i.to_u64()]
+    let got = [v.x,v.y,v.z,n.x,n.y,n.z,uv.x,uv.y]
+    for k in 0u64..8 { assert (got[k]-expected[k]).abs() < 0.00001 }
+}
+priv fn mesh_indices(m:Mesh,expected:[u16]) {
+    assert m.indices.len() == expected.len()
+    for i in 0..expected.len() { assert m.indices[i] == expected[i].to_u32() }
+}
+test "procedural mesh rejects excessive subdivisions" {
+    assert GenMeshPlane(1.0,1.0,65534,3).vertices.is_empty()
+    assert GenMeshPoly(2,1.0).vertices.is_empty()
+}
