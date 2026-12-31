@@ -1,0 +1,96 @@
+namespace bloodray
+
+priv fn triangle_binary() -> Vec<u8> {
+    let bytes = Vec.filled<u8>(42,0)
+    write_word(mut bytes,12,4,1.0f32.to_bits())
+    write_word(mut bytes,28,4,1.0f32.to_bits())
+    write_word(mut bytes,38,2,1)
+    write_word(mut bytes,40,2,2)
+    bytes
+}
+priv fn triangle_json(uri:str) -> str {
+    "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":42${uri}}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":6}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1}]}],\"nodes\":[{\"translation\":[2,3,4],\"children\":[1]},{\"mesh\":0,\"scale\":[2,2,2]}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}"
+}
+test "glTF external buffers, indexed vertices, hierarchy and malformed indices" {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            let data = triangle_binary()
+            assert SaveFileData("triangle.bin",data)
+            let json = triangle_json(",\"uri\":\"triangle.bin\"")
+            assert SaveFileText("triangle.gltf",json)
+            let model = LoadModel("triangle.gltf")
+            assert IsModelValid(model) && model.meshes.len() == 1
+            assert model.meshes[0].indices == [0u32,1,2]
+            assert model.meshes[0].vertices[1] == Vector3 { x:4.0,y:3.0,z:4.0 }
+            assert model.meshes[0].vertices[2] == Vector3 { x:2.0,y:5.0,z:4.0 }
+            UnloadModel(move model)
+            write_word(mut data,40,2,12)
+            assert SaveFileData("triangle.bin",data)
+            assert !IsModelValid(LoadModel("triangle.gltf"))
+        }
+    }
+}
+test "GLB and data URI buffers share the parser and reject truncation" {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            let data = triangle_binary()
+            let encoded = encode_base64(data)
+            let json = triangle_json(",\"uri\":\"data:application/octet-stream;base64,${encoded}\"")
+            assert IsModelValid(load_gltf_bytes("embedded.gltf",std.bytes.of_str(json)))
+            let doc = triangle_json("")
+            let bytes = std.bytes.of_str(doc)
+            while bytes.len()%4 != 0 { bytes.push(32) }
+            let bin = data.clone()
+            while bin.len()%4 != 0 { bin.push(0) }
+            let glb = Vec.filled<u8>(28+bytes.len()+bin.len(),0)
+            write_word(mut glb,0,4,0x46546c67)
+            write_word(mut glb,4,4,2)
+            let total = glb.len().to_u32()
+            write_word(mut glb,8,4,total)
+            write_word(mut glb,12,4,bytes.len().to_u32())
+            write_word(mut glb,16,4,0x4e4f534a)
+            glb.copy_from_slice(20,bytes,0,bytes.len())
+            let p = 20+bytes.len()
+            write_word(mut glb,p,4,bin.len().to_u32())
+            write_word(mut glb,p+4,4,0x004e4942)
+            glb.copy_from_slice(p+8,bin,0,bin.len())
+            assert IsModelValid(load_gltf_bytes("triangle.glb",glb))
+            assert !IsModelValid(load_gltf_bytes("triangle.glb",glb.view_range(0,glb.len()-1)))
+        }
+    }
+}
+
+test "glTF rejects unsupported required extensions and cyclic hierarchies" {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            let data = encode_base64(triangle_binary())
+            let good = triangle_json(",\"uri\":\"data:application/octet-stream;base64,${data}\"")
+            let required = std.text.replace(good,"\"asset\":{", "\"extensionsRequired\":[\"KHR_draco_mesh_compression\"],\"asset\":{")
+            assert !IsModelValid(load_gltf_bytes("a.gltf",std.bytes.of_str(required)))
+            let cyclic = std.text.replace(good,"\"mesh\":0,\"scale\"", "\"children\":[0],\"mesh\":0,\"scale\"")
+            assert !IsModelValid(load_gltf_bytes("a.gltf",std.bytes.of_str(cyclic)))
+            let wrong = std.text.replace(good,"\"version\":\"2.0\"", "\"version\":\"1.0\"")
+            assert !IsModelValid(load_gltf_bytes("a.gltf",std.bytes.of_str(wrong)))
+        }
+    }
+}
+
+test "glTF loads texture image, material factors and sampler state" {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            let bytes = triangle_binary()
+            assert SaveFileData("tri.bin",bytes)
+            assert ExportImage(GenImageColor(2,2,RED),"red.png")
+            let base = triangle_json(",\"uri\":\"tri.bin\"")
+            let fixture = std.text.replace(base,"\"meshes\":[", "\"images\":[{\"uri\":\"red.png\"}],\"samplers\":[{\"magFilter\":9728,\"wrapS\":33071}],\"textures\":[{\"source\":0,\"sampler\":0}],\"materials\":[{\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.5,1,1,1],\"baseColorTexture\":{\"index\":0},\"metallicFactor\":0.2,\"roughnessFactor\":0.8}}],\"meshes\":[")
+            fixture = std.text.replace(fixture,"\"indices\":1", "\"material\":0,\"indices\":1")
+            let model = load_gltf_bytes("tri.gltf",std.bytes.of_str(fixture))
+            assert IsModelValid(model) && model.materials.len() == 2 && model.meshMaterial[0] == 1
+            assert model.materials[1].maps[0].color == Color { r:127,g:255,b:255 }
+            assert model.materials[1].maps[1].value == 0.2 && model.materials[1].maps[3].value == 0.8
+            let .Some(sample) = model.materials[1].program.fragment.texture else { assert false; return }
+            assert sample.sample(Vector2Zero()) == RED
+            assert sample.sampler.mag_filter == RL_TEXTURE_FILTER_NEAREST && sample.sampler.wrap_s == RL_TEXTURE_WRAP_CLAMP
+        }
+    }
+}

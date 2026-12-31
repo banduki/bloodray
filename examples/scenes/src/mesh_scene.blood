@@ -14,3 +14,27 @@ pub fn mesh_scene() -> bloodray.Frame {
     }
     r.take()
 }
+
+pub fn gltf_scene() -> bloodray.Frame {
+    let r = bloodray.Recorder.new(64,64)
+    defer bloodray.Recorder.close(move r)
+    provide { std.sys.MemFs() } {
+        provide { bloodray.FileAccess(bloodray.FileContext {}),bloodray.Record(r),bloodray.Matrices(64,64) } {
+            let binary = Vec.filled<u8>(36,0)
+            binary[14] = 128
+            binary[15] = 63
+            binary[30] = 128
+            binary[31] = 63
+            let encoded = bloodray.encode_base64(binary)
+            let json = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":36,\"uri\":\"data:application/octet-stream;base64,${encoded}\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}],\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}]}"
+            let model = bloodray.load_gltf_bytes("sample.gltf",std.bytes.of_str(json))
+            assert bloodray.IsModelValid(model)
+            bloodray.ClearBackground(bloodray.BLACK)
+            bloodray.BeginMode3D(bloodray.Camera3D { position:bloodray.Vector3 { x:2.0,y:2.0,z:4.0 },target:bloodray.Vector3Zero() })
+            bloodray.DrawModel(model,bloodray.Vector3Zero(),1.0,bloodray.WHITE)
+            bloodray.EndMode3D()
+            bloodray.UnloadModel(move model)
+        }
+    }
+    r.take()
+}

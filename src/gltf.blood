@@ -1,0 +1,353 @@
+namespace bloodray
+
+@derive(Copy)
+struct GltfView { buffer:u64,offset:u64,length:u64,stride:u64 }
+@derive(Copy)
+struct GltfAccessor { view:u64,offset:u64,count:u64,components:u64,kind:u64,normalized:bool }
+struct GltfData { buffers:Vec<Vec<u8>> = [],views:Vec<GltfView> = [],accessors:Vec<GltfAccessor> = [] }
+priv fn gltf_bytes(g:GltfData,index:u64,element:u64) -> Option<(u64,u64,u64)> {
+    if index >= g.accessors.len() { return .None }
+    let a = g.accessors[index]
+    if a.view >= g.views.len() || element >= a.count { return .None }
+    let v = g.views[a.view]
+    if v.buffer >= g.buffers.len() { return .None }
+    let size = if a.kind == 5120 || a.kind == 5121 { 1u64 } else if a.kind == 5122 || a.kind == 5123 { 2u64 } else if a.kind == 5125 || a.kind == 5126 { 4u64 } else { return .None }
+    let width = size*a.components
+    let stride = if v.stride == 0 { width } else { v.stride }
+    if stride < width || element > 67108864 || a.offset > v.length || width > v.length-a.offset || element > (v.length-a.offset-width)/stride { return .None }
+    let p = v.offset+a.offset+element*stride
+    if p > g.buffers[v.buffer].len() || width > g.buffers[v.buffer].len()-p { return .None }
+    .Some((v.buffer,p,size))
+}
+priv fn gltf_value(g:GltfData,accessor:u64,element:u64,channel:u64) -> Option<f32> {
+    if accessor >= g.accessors.len() || channel >= g.accessors[accessor].components { return .None }
+    let .Some((b,p,stride)) = gltf_bytes(g,accessor,element) else { return .None }
+    let a = g.accessors[accessor]
+    let word = read_word(g.buffers[b],p+channel*stride,stride)
+    if a.kind == 5126 {
+        let v = f32.from_bits(word)
+        if !v.is_finite() { return .None }
+        return .Some(v)
+    }
+    let signed = a.kind == 5120 || a.kind == 5122
+    let max = if stride == 1 { 255i64 } else if stride == 2 { 65535i64 } else { 4294967295i64 }
+    let n = if signed && word.to_i64() > max/2 { word.to_i64()-max-1 } else { word.to_i64() }
+    if !a.normalized { return .Some(n.to_f32()) }
+    if signed { return .Some(std.num.max(-1.0,n.to_f32()/(max/2).to_f32())) }
+    .Some(n.to_f32()/max.to_f32())
+}
+priv fn gltf_index(g:GltfData,accessor:u64,element:u64) -> Option<u32> {
+    if accessor >= g.accessors.len() { return .None }
+    let a = g.accessors[accessor]
+    if a.components != 1 || (a.kind != 5121 && a.kind != 5123 && a.kind != 5125) || a.normalized { return .None }
+    let .Some((b,p,size)) = gltf_bytes(g,accessor,element) else { return .None }
+    .Some(read_word(g.buffers[b],p,size))
+}
+priv fn gltf_vec3(g:GltfData,id:u64,i:u64) -> Option<Vector3> {
+    if id >= g.accessors.len() || g.accessors[id].components != 3 { return .None }
+    let .Some(x) = gltf_value(g,id,i,0) else { return .None }
+    let .Some(y) = gltf_value(g,id,i,1) else { return .None }
+    let .Some(z) = gltf_value(g,id,i,2) else { return .None }
+    .Some(Vector3 { x,y,z })
+}
+priv fn gltf_vec2(g:GltfData,id:u64,i:u64) -> Option<Vector2> {
+    if id >= g.accessors.len() || g.accessors[id].components != 2 { return .None }
+    let .Some(x) = gltf_value(g,id,i,0) else { return .None }
+    let .Some(y) = gltf_value(g,id,i,1) else { return .None }
+    .Some(Vector2 { x,y })
+}
+
+priv fn gltf_data(root:std.json.Cursor,path:str,binary:[u8]) -> Option<GltfData> needs { FileHooks,std.sys.Fs } fails { std.json.Bad } {
+    let data = GltfData {}
+    let parent = path[0..path.len()-file_name(path).len()]
+    let .Some(buffers) = root.get_field("buffers")? else { return .None }
+    let cursor = buffers
+    while cursor.next_elem()? is .Some(item) {
+        if data.buffers.len() >= 64 { return .None }
+        let length = item.u64_or("byteLength",0)?
+        if length == 0 || length > 268435456 { return .None }
+        let uri = item.str_or("uri","")?
+        let bytes:Vec<u8> = []
+        if uri.is_empty() && data.buffers.is_empty() { bytes = binary.to_vec() }
+        else if uri.starts_with("data:application/octet-stream;base64,") || uri.starts_with("data:application/gltf-buffer;base64,") {
+            let .Ok(comma) = try std.text.find(uri,",") else { return .None }
+            let .Some(decoded) = decode_base64(uri[comma+1..uri.len()]) else { return .None }
+            bytes = move decoded
+        } else {
+            if uri.is_empty() || uri != file_name(uri) { return .None }
+            let .Some(loaded) = LoadFileData("${parent}${uri}") else { return .None }
+            bytes = move loaded
+        }
+        if bytes.len() < length || bytes.len() > 268435456 { return .None }
+        data.buffers.push(move bytes)
+    }
+    if root.get_field("bufferViews")? is .Some(views) {
+        let iterator = views
+        while iterator.next_elem()? is .Some(item) {
+            if data.views.len() >= 65536 { return .None }
+            let buffer = item.u64_or("buffer",0)?
+            let offset = item.u64_or("byteOffset",0)?
+            let length = item.u64_or("byteLength",0)?
+            let stride = item.u64_or("byteStride",0)?
+            if buffer >= data.buffers.len() || offset > data.buffers[buffer].len() || length > data.buffers[buffer].len()-offset || stride > 252 { return .None }
+            data.views.push(GltfView { buffer,offset,length,stride })
+        }
+    }
+    if root.get_field("accessors")? is .Some(accessors) {
+        let iterator = accessors
+        while iterator.next_elem()? is .Some(item) {
+            if data.accessors.len() >= 65536 || item.get_field("sparse")? is .Some(_) { return .None }
+            let kind = item.u64_or("componentType",0)?
+            let count = item.u64_or("count",0)?
+            let view = item.u64_or("bufferView",65536)?
+            let offset = item.u64_or("byteOffset",0)?
+            let normalized = item.bool_or("normalized",false)?
+            let type = item.str_or("type","")?
+            let components = if type == "SCALAR" { 1u64 } else if type == "VEC2" { 2u64 } else if type == "VEC3" { 3u64 } else if type == "VEC4" { 4u64 } else if type == "MAT4" { 16u64 } else { return .None }
+            if count == 0 || count > 8388608 || view >= data.views.len() { return .None }
+            data.accessors.push(GltfAccessor { view,offset,count,components,kind,normalized })
+            if gltf_bytes(data,data.accessors.len()-1,count-1) is .None { return .None }
+        }
+    }
+    .Some(move data)
+}
+priv fn gltf_mesh(data:GltfData,primitive:std.json.Cursor) -> Option<Mesh> fails { std.json.Bad } {
+    if primitive.u64_or("mode",4)? != 4 { return .None }
+    let attributes = primitive.field("attributes")?
+    let positions = attributes.u64_or("POSITION",65536)?
+    if positions >= data.accessors.len() || data.accessors[positions].kind != 5126 || data.accessors[positions].components != 3 { return .None }
+    let n = data.accessors[positions].count
+    let norm = attributes.u64_or("NORMAL",65536)?
+    let uv = attributes.u64_or("TEXCOORD_0",65536)?
+    if (norm != 65536 && (norm >= data.accessors.len() || data.accessors[norm].count != n)) ||
+        (uv != 65536 && (uv >= data.accessors.len() || data.accessors[uv].count != n)) { return .None }
+    let mesh = Mesh {}
+    for i in 0..n {
+        let .Some(p) = gltf_vec3(data,positions,i) else { return .None }
+        mesh.vertices.push(p)
+        if norm != 65536 { let .Some(v) = gltf_vec3(data,norm,i) else { return .None }; mesh.normals.push(v) }
+        if uv != 65536 { let .Some(v) = gltf_vec2(data,uv,i) else { return .None }; mesh.texcoords.push(v) }
+    }
+    let indices = primitive.u64_or("indices",65536)?
+    if indices != 65536 {
+        if indices >= data.accessors.len() || data.accessors[indices].count%3 != 0 { return .None }
+        for i in 0..data.accessors[indices].count {
+            let .Some(index) = gltf_index(data,indices,i) else { return .None }
+            if index.to_u64() >= n { return .None }
+            mesh.indices.push(index)
+        }
+    } else if n%3 != 0 { return .None }
+    .Some(move mesh)
+}
+
+priv fn gltf_components(obj:std.json.Cursor,key:str,defaults:[f32;4],count:u64) -> [f32;4] fails { std.json.Bad } {
+    let values = defaults
+    if obj.get_field(key)? is .Some(array) {
+        for i in 0..count { values[i] = array.index(i)?.as_f64()?.to_f32() }
+    }
+    values
+}
+priv fn gltf_transform(node:std.json.Cursor) -> Matrix fails { std.json.Bad } {
+    if node.get_field("matrix")? is .Some(array) {
+        let m:[f32;16] = [0.0;16]
+        for i in 0u64..16 { m[i] = array.index(i)?.as_f64()?.to_f32() }
+        return from_array(m)
+    }
+    let t = gltf_components(node,"translation",[0.0,0.0,0.0,0.0],3)?
+    let s = gltf_components(node,"scale",[1.0,1.0,1.0,0.0],3)?
+    let r = gltf_components(node,"rotation",[0.0,0.0,0.0,1.0],4)?
+    MatrixMultiply(MatrixMultiply(MatrixScale(s[0],s[1],s[2]),QuaternionToMatrix(Vector4 { x:r[0],y:r[1],z:r[2],w:r[3] })),MatrixTranslate(t[0],t[1],t[2]))
+}
+struct GltfBuild { templates:Vec<Mesh> = [],materials:Vec<Material> = [LoadMaterialDefault()],materialIds:Vec<i32> = [],offsets:Vec<u64> = [],model:Model = Model {} }
+priv fn gltf_node(root:std.json.Cursor,index:u64,parent:Matrix,depth:i32,mut build:GltfBuild) -> bool fails { std.json.Bad } {
+    if depth > 64 || build.model.meshes.len() > 65536 { return false }
+    let node = root.field("nodes")?.index(index)?
+    let local = gltf_transform(node)?
+    let world = MatrixMultiply(local,parent)
+    let id = node.u64_or("mesh",65536)?
+    if id != 65536 {
+        if id+1 >= build.offsets.len() { return false }
+        let normal = MatrixTranspose(MatrixInvert(world))
+        for i in build.offsets[id]..build.offsets[id+1] {
+            let mesh = build.templates[i].clone()
+            for j in 0..mesh.vertices.len() { mesh.vertices[j] = Vector3Transform(mesh.vertices[j],world) }
+            for j in 0..mesh.normals.len() { mesh.normals[j] = mesh_normal(mesh.normals[j],normal) }
+            build.model.meshes.push(move mesh)
+            build.model.meshMaterial.push(build.materialIds[i])
+        }
+    }
+    if node.get_field("children")? is .Some(children) {
+        let cursor = children
+        while cursor.next_elem()? is .Some(child) {
+            if !gltf_node(root,child.as_u64()?,world,depth+1,mut build)? { return false }
+        }
+    }
+    true
+}
+priv fn read_gltf(root:std.json.Cursor,path:str,binary:[u8]) -> Option<Model> needs { FileHooks,std.sys.Fs } fails { std.json.Bad } {
+    let asset = root.field("asset")?
+    if asset.str_or("version","")? != "2.0" { return .None }
+    if root.get_field("extensionsRequired")? is .Some(required) {
+        let cursor = required
+        if cursor.next_elem()? is .Some(_) { return .None }
+    }
+    let .Some(data) = gltf_data(root,path,binary)? else { return .None }
+    let .Some(images) = gltf_images(root,data,path)? else { return .None }
+    let .Some(textures) = gltf_textures(root,images)? else { return .None }
+    let build = GltfBuild {}
+    if root.get_field("materials")? is .Some(materials) {
+        let cursor = materials
+        while cursor.next_elem()? is .Some(item) {
+            let style = LoadMaterialDefault()
+            if item.get_field("pbrMetallicRoughness")? is .Some(pbr) {
+                let color = gltf_components(pbr,"baseColorFactor",[1.0,1.0,1.0,1.0],4)?
+                style.maps[0].color = Color { r:unit(color[0]),g:unit(color[1]),b:unit(color[2]),a:unit(color[3]) }
+                if pbr.get_field("baseColorTexture")? is .Some(tex) {
+                    let index = tex.u64_or("index",65536)?
+                    if index >= textures.len() || tex.u64_or("texCoord",0)? != 0 { return .None }
+                    style.program.fragment.texture = .Some(textures[index].clone())
+                    style.base_texture = true
+                }
+                style.maps[1].value = pbr.f64_or("metallicFactor",1.0)?.to_f32()
+                style.maps[3].value = pbr.f64_or("roughnessFactor",1.0)?.to_f32()
+            }
+            build.materials.push(move style)
+        }
+    }
+    let .Some(meshes) = root.get_field("meshes")? else { return .None }
+    let cursor = meshes
+    while cursor.next_elem()? is .Some(item) {
+        if build.offsets.len() >= 65536 { return .None }
+        build.offsets.push(build.templates.len())
+        let primitives = item.field("primitives")?
+        let parts = primitives
+        while parts.next_elem()? is .Some(primitive) {
+            let .Some(mesh) = gltf_mesh(data,primitive)? else { return .None }
+            let material = primitive.u64_or("material",65536)?
+            if material != 65536 && material+1 >= build.materials.len() { return .None }
+            build.materialIds.push(if material == 65536 { 0 } else { (material+1).to_i32() })
+            build.templates.push(move mesh)
+        }
+    }
+    build.offsets.push(build.templates.len())
+    if root.get_field("scenes")? is .Some(scenes) {
+        let index = root.u64_or("scene",0)?
+        let scene = scenes.index(index)?
+        if scene.get_field("nodes")? is .Some(nodes) {
+            let cursor = nodes
+            while cursor.next_elem()? is .Some(node) {
+                if !gltf_node(root,node.as_u64()?,MatrixIdentity(),0,mut build)? { return .None }
+            }
+        }
+    } else if root.get_field("nodes")? is .Some(nodes) {
+        let parents = Set.new<u64>()
+        let scan = nodes
+        let count = 0u64
+        while scan.next_elem()? is .Some(node) {
+            count += 1
+            if count > 65536 { return .None }
+            if node.get_field("children")? is .Some(children) {
+                let childCursor = children
+                while childCursor.next_elem()? is .Some(child) { let _new = parents.insert(child.as_u64()?) }
+            }
+        }
+        for index in 0..count {
+            if !parents.contains(index) && !gltf_node(root,index,MatrixIdentity(),0,mut build)? { return .None }
+        }
+    } else {
+        for i in 0..build.templates.len() { build.model.meshes.push(build.templates[i].clone()); build.model.meshMaterial.push(build.materialIds[i]) }
+    }
+    build.model.materials = move build.materials
+    if !IsModelValid(build.model) { return .None }
+    .Some(move build.model)
+}
+pub fn load_gltf_bytes(path:str,bytes:[u8]) -> Model needs { FileHooks,std.sys.Fs } {
+    if bytes.len() < 4 || bytes.len() > 268435456 { return Model {} }
+    let json = bytes
+    let bin:[u8] = []
+    if read_word(bytes,0,4) == 0x46546c67 {
+        if bytes.len() < 20 || read_word(bytes,4,4) != 2 || read_word(bytes,8,4).to_u64() != bytes.len() || read_word(bytes,16,4) != 0x4e4f534a { return Model {} }
+        let length = read_word(bytes,12,4).to_u64()
+        if length > bytes.len()-20 || length%4 != 0 { return Model {} }
+        json = bytes[20..20+length]
+        let pos = 20+length
+        if pos < bytes.len() {
+            if pos+8 > bytes.len() || read_word(bytes,pos+4,4) != 0x004e4942 { return Model {} }
+            let size = read_word(bytes,pos,4).to_u64()
+            if size%4 != 0 || pos+8+size != bytes.len() { return Model {} }
+            bin = bytes[pos+8..bytes.len()]
+        }
+    }
+    let cursor = std.json.Cursor.new(json)
+    let parsed:Option<Option<Model>> = try read_gltf(cursor,path,bin)
+    if parsed is .Some(.Some(model)) { return model.clone() }
+    Model {}
+}
+
+priv fn gltf_images(root:std.json.Cursor,data:GltfData,path:str) -> Option<Vec<Image>> needs { FileHooks,std.sys.Fs } fails { std.json.Bad } {
+    let images:Vec<Image> = []
+    let .Some(array) = root.get_field("images")? else { return .Some(move images) }
+    let iter = array
+    let parent = path[0..path.len()-file_name(path).len()]
+    while iter.next_elem()? is .Some(item) {
+        if images.len() >= 4096 { return .None }
+        let uri = item.str_or("uri","")?
+        let mime = item.str_or("mimeType","")?
+        let contents:Vec<u8> = []
+        let kind = ""
+        if !uri.is_empty() {
+            if uri.starts_with("data:image/") {
+                let .Ok(comma) = try std.text.find(uri,",") else { return .None }
+                let header = uri[0..comma]
+                if !header.ends_with(";base64") { return .None }
+                if header.starts_with("data:image/png;") { kind = ".png" }
+                else if header.starts_with("data:image/jpeg;") { kind = ".jpg" }
+                else { return .None }
+                let .Some(bytes) = decode_base64(uri[comma+1..uri.len()]) else { return .None }
+                contents = move bytes
+            } else {
+                if uri != file_name(uri) { return .None }
+                kind = file_extension(uri)
+                let .Some(bytes) = LoadFileData("${parent}${uri}") else { return .None }
+                contents = move bytes
+            }
+        } else {
+            let index = item.u64_or("bufferView",65536)?
+            if index >= data.views.len() { return .None }
+            let view = data.views[index]
+            contents = data.buffers[view.buffer].slice(view.offset,view.offset+view.length)
+            kind = if mime == "image/png" { ".png" } else if mime == "image/jpeg" { ".jpg" } else { return .None }
+        }
+        let img = LoadImageFromMemory(kind,contents)
+        if !IsImageValid(img) { return .None }
+        images.push(move img)
+    }
+    .Some(move images)
+}
+priv fn gltf_textures(root:std.json.Cursor,images:[Image]) -> Option<Vec<TextureSample>> fails { std.json.Bad } {
+    let samplers:Vec<SamplerState> = []
+    if root.get_field("samplers")? is .Some(array) {
+        let iter = array
+        while iter.next_elem()? is .Some(item) {
+            let sampler = SamplerState { min_filter:RL_TEXTURE_FILTER_LINEAR,mag_filter:RL_TEXTURE_FILTER_LINEAR }
+            let mag = item.u64_or("magFilter",9729)?.to_i32()
+            let min = item.u64_or("minFilter",9987)?.to_i32()
+            let wrapS = item.u64_or("wrapS",10497)?.to_i32()
+            let wrapT = item.u64_or("wrapT",10497)?.to_i32()
+            if !sampler.set(RL_TEXTURE_MAG_FILTER,mag) || !sampler.set(RL_TEXTURE_MIN_FILTER,min) ||
+                !sampler.set(RL_TEXTURE_WRAP_S,wrapS) || !sampler.set(RL_TEXTURE_WRAP_T,wrapT) { return .None }
+            samplers.push(sampler)
+        }
+    }
+    let textures:Vec<TextureSample> = []
+    let .Some(array) = root.get_field("textures")? else { return .Some(move textures) }
+    let iter = array
+    while iter.next_elem()? is .Some(item) {
+        let source = item.u64_or("source",65536)?
+        let index = item.u64_or("sampler",65536)?
+        if source >= images.len() || (index != 65536 && index >= samplers.len()) { return .None }
+        let sampler = if index == 65536 { SamplerState { mag_filter:RL_TEXTURE_FILTER_LINEAR,min_filter:RL_TEXTURE_FILTER_MIP_LINEAR } } else { samplers[index] }
+        textures.push(TextureSample { image:images[source].clone(),sampler })
+    }
+    .Some(move textures)
+}

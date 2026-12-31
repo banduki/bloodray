@@ -1,0 +1,8 @@
+namespace scenes
+
+test "imported glTF triangle appears in recorded scene" {
+    let img = gltf_scene().replay()
+    let lit = 0u64
+    for c in img.pixels() { if c != bloodray.BLACK { lit += 1 } }
+    assert lit > 0
+}

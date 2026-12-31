@@ -95,6 +95,10 @@ pub fn load_obj(text:str,materials:[Material],names:[str]) -> Model {
 }
 
 pub fn LoadModel(path:str) -> Model needs { FileHooks,std.sys.Fs } {
+    if has_extension(path,".gltf;.glb") {
+        let .Some(bytes) = LoadFileData(path) else { return Model {} }
+        return load_gltf_bytes(path,bytes)
+    }
     if !has_extension(path,".obj") { return Model {} }
     let .Some(text) = LoadFileText(path) else { return Model {} }
     let materials = obj_materials(text,path)

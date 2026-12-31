@@ -1,0 +1,41 @@
+namespace reference
+
+priv fn gltf_capture() needs { MediaRef,NativeBench,std.sys.Fs,std.sys.Clock,std.Unsafe,std.mem.Arena,std.sys.Stdio } fails { std.sys.IoError,std.Malformed } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(32,24,c"glTF capture")
+    defer NativeBench.close()
+    let id = std.sys.Clock.now()
+    let root = ".bloodray-gltf-${id}"
+    std.sys.Fs.create_dir_mode(root,448)?
+    let tri = Vec.filled<u8>(42,0)
+    little(mut tri,12,0x3f800000)
+    little(mut tri,28,0x3f800000)
+    tri[38] = 1
+    tri[40] = 2
+    std.sys.Fs.write("${root}/tri.bin",tri)?
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"uri\":\"tri.bin\",\"byteLength\":42}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":6}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,1,0]},{\"bufferView\":1,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1}]}],\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}"
+    let path = "${root}/tri.gltf"
+    std.sys.Fs.write(path,std.bytes.of_str(json))?
+    let model = MediaRef.model(std.ffi.CStr.from_str(path)?)
+    assert model.meshes == 1 && model.mesh_ptr != 0
+    let native = std.ffi.Ptr.from_raw<NativeMesh>(model.mesh_ptr).read()
+    let n = native.vertexCount
+    let t = native.triangleCount
+    emit("namespace bloodray\n\n// Generated from an original triangle by tools/reference --gltf.\ntest \"native glTF triangle\" {\n    provide { std.sys.MemFs() } {\n        provide { FileAccess(FileContext {}) } {\n            assert SaveFileData(\"tri.bin\",triangle_binary())\n            let model = load_gltf_bytes(\"tri.gltf\",std.bytes.of_str(\"${quoted_json(json)}\"))\n            assert IsModelValid(model) && model.meshes.len() == 1\n            let mesh = model.meshes[0]\n            assert mesh.vertices.len() == ${n} && mesh_triangle_count(mesh) == ${t}\n")?
+    for i in 0i32..n {
+        let p = native.vertices.add((i*3).to_u64())
+        let x = p.read(); let y = p.add(1).read(); let z = p.add(2).read()
+        emit("            assert mesh.vertices[${i}] == Vector3 { x:${x},y:${y},z:${z} }\n")?
+    }
+    if native.indices != 0 {
+        let ptr = std.ffi.Ptr.from_raw<u16>(native.indices)
+        emit("            mesh_indices(mesh,[")?
+        for i in 0i32..t*3 { let v = ptr.add(i.to_u64()).read(); emit("${v},")? }
+        emit("])\n")?
+    }
+    emit("        }\n    }\n}\n")?
+    MediaRef.drop_model(model)
+    std.sys.Fs.remove_tree(root)?
+}
+priv fn quoted_json(s:str) -> str { std.text.replace(s,"\"","\\\"") }
