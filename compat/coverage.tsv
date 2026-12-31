@@ -539,7 +539,7 @@ IsMaterialValid	src/material_api.blood	untested	untested	untested	untested	untes
 UnloadMaterial	src/material_api.blood	untested	untested	untested	untested	untested	untested
 SetMaterialTexture	src/material_api.blood	untested	untested	untested	untested	untested	untested
 SetModelMeshMaterial	src/model.blood	untested	untested	untested	untested	untested	untested
-LoadModelAnimations	-	untested	untested	untested	untested	untested	untested
+LoadModelAnimations	src/gltf_animation.blood	fixture	untested	untested	untested	untested	untested
 UpdateModelAnimation	src/animation.blood	fixture	untested	untested	untested	untested	untested
 UpdateModelAnimationEx	src/animation.blood	fixture	untested	untested	untested	untested	untested
 UnloadModelAnimations	src/animation.blood	untested	untested	untested	untested	untested	untested

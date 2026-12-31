@@ -1,0 +1,176 @@
+namespace bloodray
+
+@derive(Copy)
+struct GltfChannel { joint:u64,path:i32,input:u64,output:u64,mode:i32 }
+priv fn gltf_channel_sample(data:GltfData,c:GltfChannel,time:f32) -> Option<Vector4> {
+    let n = data.accessors[c.input].count
+    let lo = 0u64
+    let hi = n
+    while lo < hi {
+        let mid = (lo+hi)/2
+        let .Some(t) = gltf_value(data,c.input,mid,0) else { return .None }
+        if t <= time { lo = mid+1 } else { hi = mid }
+    }
+    let a = if lo == 0 { 0u64 } else { lo-1 }
+    let b = std.num.min(a+1,n-1)
+    let .Some(ta) = gltf_value(data,c.input,a,0) else { return .None }
+    let .Some(tb) = gltf_value(data,c.input,b,0) else { return .None }
+    let fraction = if a == b || c.mode == 1 { 0.0f32 } else { Clamp((time-ta)/(tb-ta),0.0,1.0) }
+    let x:[f32;4] = [0.0,0.0,0.0,if c.path == 1 { 1.0 } else { 0.0 }]
+    let y = x
+    let components = if c.path == 1 { 4u64 } else { 3u64 }
+    for k in 0..components {
+        let ai = if c.mode == 2 { 3*a+1 } else { a }
+        let bi = if c.mode == 2 { 3*b+1 } else { b }
+        let .Some(v) = gltf_value(data,c.output,ai,k) else { return .None }
+        let .Some(w) = gltf_value(data,c.output,bi,k) else { return .None }
+        if c.mode == 2 && a != b {
+            let .Some(outgoing) = gltf_value(data,c.output,3*a+2,k) else { return .None }
+            let .Some(incoming) = gltf_value(data,c.output,3*b,k) else { return .None }
+            let t = fraction
+            let t2 = t*t
+            let t3 = t2*t
+            x[k] = (2.0*t3-3.0*t2+1.0)*v+(t3-2.0*t2+t)*(tb-ta)*outgoing+(-2.0*t3+3.0*t2)*w+(t3-t2)*(tb-ta)*incoming
+            y[k] = x[k]
+        } else { x[k] = v; y[k] = w }
+    }
+    let a4 = Vector4 { x:x[0],y:x[1],z:x[2],w:x[3] }
+    let b4 = Vector4 { x:y[0],y:y[1],z:y[2],w:y[3] }
+    .Some(if c.path == 1 && c.mode == 2 { QuaternionNormalize(a4) } else if c.path == 1 { QuaternionSlerp(a4,b4,fraction) } else { a4.lerp(b4,fraction) })
+}
+priv fn gltf_animation_set(root:std.json.Cursor,data:GltfData,mut count:i32) -> Vec<ModelAnimation> fails { std.json.Bad } {
+    let out:Vec<ModelAnimation> = []
+    let asset = root.field("asset")?
+    if asset.str_or("version","")? != "2.0" { return out }
+    if root.get_field("extensionsRequired")? is .Some(required) {
+        let c = required
+        if c.next_elem()? is .Some(_) { return out }
+    }
+    let .Some(skins) = root.get_field("skins")? else { return out }
+    let skin = skins.index(0)?
+    let .Some(skeleton) = gltf_skin(root,data)? else { return out }
+    if skeleton.bones.is_empty() { return out }
+    let joints = skin.field("joints")?
+    let jointIds:Vec<u64> = []
+    let jointCursor = joints
+    while jointCursor.next_elem()? is .Some(joint) { jointIds.push(joint.as_u64()?) }
+    let nodes = root.field("nodes")?
+    let parents:Vec<i32> = []
+    let nodeCursor = nodes
+    while nodeCursor.next_elem()? is .Some(_) { parents.push(-1) }
+    for i in 0..parents.len() {
+        let node = nodes.index(i)?
+        if node.get_field("children")? is .Some(children) {
+            let childCursor = children
+            while childCursor.next_elem()? is .Some(child) {
+                let id = child.as_u64()?
+                if id >= parents.len() || parents[id] >= 0 { return [] }
+                parents[id] = i.to_i32()
+            }
+        }
+    }
+    let .Some(animations) = root.get_field("animations")? else { return out }
+    let iter = animations
+    while iter.next_elem()? is .Some(source) {
+        if out.len() >= 1024 { return [] }
+        let channels:Vec<GltfChannel> = []
+        let samplers = source.field("samplers")?
+        let channelCursor = source.field("channels")?
+        let duration = 0.0f32
+        while channelCursor.next_elem()? is .Some(channel) {
+            let target = channel.field("target")?
+            let node = target.u64_or("node",65536)?
+            let joint = 65536u64
+            for i in 0..jointIds.len() { if jointIds[i] == node { joint = i; break } }
+            if joint == 65536 { continue }
+            let key = target.str_or("path","")?
+            let path = if key == "translation" { 0i32 } else if key == "rotation" { 1i32 } else if key == "scale" { 2i32 } else { return [] }
+            let sampler = samplers.index(channel.u64_or("sampler",65536)?)?
+            let input = sampler.u64_or("input",65536)?
+            let output = sampler.u64_or("output",65536)?
+            let interpolation = sampler.str_or("interpolation","LINEAR")?
+            let mode = if interpolation == "LINEAR" { 0i32 } else if interpolation == "STEP" { 1i32 } else if interpolation == "CUBICSPLINE" { 2i32 } else { return [] }
+            if input >= data.accessors.len() || output >= data.accessors.len() { return [] }
+            let t = data.accessors[input]
+            let v = data.accessors[output]
+            if t.kind != 5126 || t.components != 1 || t.count*(if mode == 2 { 3u64 } else { 1u64 }) != v.count || v.kind != 5126 || v.components != (if path == 1 { 4u64 } else { 3u64 }) { return [] }
+            let previous = -1.0f32
+            for i in 0..t.count {
+                let .Some(value) = gltf_value(data,input,i,0) else { return [] }
+                if value < 0.0 || (i > 0 && value <= previous) { return [] }
+                previous = value
+            }
+            duration = std.num.max(duration,previous)
+            channels.push(GltfChannel { joint,path,input,output,mode })
+        }
+        if duration > 3600.0 || channels.is_empty() { return [] }
+        let frames = (duration*60.0).to_i32()+1
+        if frames.to_i64()*jointIds.len().to_i64() > 1000000 { return [] }
+        let anim = ModelAnimation { name:source.str_or("name","")?.clone(),boneCount:jointIds.len().to_i32() }
+        for f in 0i32..frames {
+            let local:Vec<Transform> = []
+            for j in 0..jointIds.len() {
+                let node = nodes.index(jointIds[j])?
+                let mat = gltf_transform(node)?
+                let translation = Vector3Zero()
+                let rotation = Vector4 { x:0.0,y:0.0,z:0.0,w:1.0 }
+                let scale = Vector3One()
+                MatrixDecompose(mat,mut translation,mut rotation,mut scale)
+                local.push(Transform { translation,rotation,scale })
+            }
+            for channel in channels {
+                let .Some(v) = gltf_channel_sample(data,channel,f.to_f32()/60.0) else { return [] }
+                if channel.path == 0 { local[channel.joint].translation = Vector3 { x:v.x,y:v.y,z:v.z } }
+                else if channel.path == 1 { local[channel.joint].rotation = v }
+                else { local[channel.joint].scale = Vector3 { x:v.x,y:v.y,z:v.z } }
+            }
+            let world:Vec<Transform> = []
+            for j in 0..jointIds.len() {
+                let matrix = transform_matrix(local[j])
+                let parent = parents[jointIds[j]]
+                let depth = 0u64
+                while parent >= 0 {
+                    depth += 1
+                    if depth > parents.len() { return [] }
+                    let found = 65536u64
+                    for k in 0..jointIds.len() { if jointIds[k] == parent.to_u64() { found = k; break } }
+                    matrix = MatrixMultiply(matrix,if found == 65536 { gltf_transform(nodes.index(parent.to_u64())?)? } else { transform_matrix(local[found]) })
+                    parent = parents[parent.to_u64()]
+                }
+                let t = Vector3Zero()
+                let q = Vector4 { x:0.0,y:0.0,z:0.0,w:1.0 }
+                let s = Vector3One()
+                MatrixDecompose(matrix,mut t,mut q,mut s)
+                world.push(Transform { translation:t,rotation:q,scale:s })
+            }
+            anim.keyframePoses.push(move world)
+        }
+        out.push(move anim)
+    }
+    count = out.len().to_i32()
+    out
+}
+pub fn LoadModelAnimations(path:str,mut animCount:i32) -> Vec<ModelAnimation> needs { FileHooks,std.sys.Fs } {
+    animCount = 0
+    if !has_extension(path,".gltf;.glb") { return [] }
+    let .Some(bytes) = LoadFileData(path) else { return [] }
+    if bytes.len() < 4 || bytes.len() > 268435456 { return [] }
+    let json:[u8] = bytes
+    let bin:[u8] = []
+    if read_word(bytes,0,4) == 0x46546c67 {
+        if bytes.len() < 20 || read_word(bytes,4,4) != 2 || read_word(bytes,8,4).to_u64() != bytes.len() || read_word(bytes,16,4) != 0x4e4f534a { return [] }
+        let n = read_word(bytes,12,4).to_u64()
+        if n > bytes.len()-20 || n%4 != 0 { return [] }
+        json = bytes[20..20+n]
+        let at = 20+n
+        if at < bytes.len() {
+            if at+8 > bytes.len() || read_word(bytes,at+4,4) != 0x004e4942 || at+8+read_word(bytes,at,4).to_u64() != bytes.len() { return [] }
+            bin = bytes[at+8..bytes.len()]
+        }
+    }
+    let root = std.json.Cursor.new(json)
+    let metadata:Option<Option<GltfData>> = try gltf_data(root,path,bin)
+    let .Some(.Some(data)) = metadata else { return [] }
+    let result:Option<Vec<ModelAnimation>> = try gltf_animation_set(root,data,mut animCount)
+    result ?? []
+}

@@ -59,3 +59,36 @@ priv fn animation_capture() needs { AnimationRef,std.Unsafe,std.sys.Stdio } fail
     }
     emit("}\n")?
 }
+
+extern service AnimationFileRef {
+    fn load(path:std.ffi.CStr,mut count:i32) -> Option<std.ffi.Ptr<NativeAnimation>> = "LoadModelAnimations"
+    fn unload(ptr:std.ffi.Ptr<NativeAnimation>,count:i32) = "UnloadModelAnimations"
+}
+priv fn animation_file_capture() needs { AnimationFileRef,NativeBench,std.sys.Fs,std.sys.Clock,std.Unsafe,std.mem.Arena,std.sys.Stdio } fails { std.sys.IoError,std.Malformed } {
+    NativeBench.log_level(7)
+    let id = std.sys.Clock.now()
+    let root = ".bloodray-motion-${id}"
+    std.sys.Fs.create_dir_mode(root,448)?
+    let data = Vec.filled<u8>(32,0)
+    little(mut data,4,0x3f800000)
+    little(mut data,20,0x40000000)
+    std.sys.Fs.write("${root}/motion.bin",data)?
+    let doc = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"uri\":\"motion.bin\",\"byteLength\":32}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":8},{\"buffer\":0,\"byteOffset\":8,\"byteLength\":24}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":2,\"type\":\"SCALAR\"},{\"bufferView\":1,\"componentType\":5126,\"count\":2,\"type\":\"VEC3\"}],\"nodes\":[{\"name\":\"root\"}],\"skins\":[{\"joints\":[0]}],\"animations\":[{\"name\":\"walk\",\"samplers\":[{\"input\":0,\"output\":1}],\"channels\":[{\"sampler\":0,\"target\":{\"node\":0,\"path\":\"translation\"}}]}]}"
+    let path = "${root}/motion.gltf"
+    std.sys.Fs.write(path,std.bytes.of_str(doc))?
+    let count = 0i32
+    let .Some(ptr) = AnimationFileRef.load(std.ffi.CStr.from_str(path)?,mut count) else { assert false; return }
+    let a = ptr.read()
+    let frames = a.frameCount
+    let bones = a.boneCount
+    emit("namespace bloodray\n\n// Original synthetic glTF animation captured against raylib 6.2.\ntest \"raylib 6.2 LoadModelAnimations\" {\n    let a = load_motion_fixture()\n    assert a.keyframePoses.len() == ${frames} && a.boneCount == ${bones}\n")?
+    let table = std.ffi.Ptr.from_raw<u64>(a.poses)
+    for index in [0u64,15,30,45,60] {
+        let pose = std.ffi.Ptr.from_raw<NativeTransform>(table.add(index).read()).read()
+        let x = pose.translation.x
+        emit("    assert (a.keyframePoses[${index}][0].translation.x-${x}).abs() < 0.00001\n")?
+    }
+    emit("}\n")?
+    AnimationFileRef.unload(ptr,count)
+    std.sys.Fs.remove_tree(root)?
+}

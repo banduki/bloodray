@@ -94,3 +94,98 @@ test "glTF loads texture image, material factors and sampler state" {
         }
     }
 }
+
+test "glTF imports weighted skin and bind hierarchy" {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            let data = Vec.filled<u8>(96,0)
+            write_word(mut data,12,4,1.0f32.to_bits())
+            write_word(mut data,28,4,1.0f32.to_bits())
+            data[40] = 1
+            data[44] = 1
+            for i in 0u64..3 { write_word(mut data,48+16*i,4,1.0f32.to_bits()) }
+            let encoded = encode_base64(data)
+            let json = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"uri\":\"data:application/octet-stream;base64,${encoded}\",\"byteLength\":96}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":12},{\"buffer\":0,\"byteOffset\":48,\"byteLength\":48}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5121,\"count\":3,\"type\":\"VEC4\"},{\"bufferView\":2,\"componentType\":5126,\"count\":3,\"type\":\"VEC4\"}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"JOINTS_0\":1,\"WEIGHTS_0\":2}}]}],\"nodes\":[{\"mesh\":0,\"skin\":0},{\"name\":\"root\",\"children\":[2]},{\"name\":\"tip\",\"translation\":[0,1,0]}],\"skins\":[{\"joints\":[1,2]}],\"scenes\":[{\"nodes\":[0,1]}]}"
+            let model = load_gltf_bytes("skin.gltf",std.bytes.of_str(json))
+            assert IsModelValid(model) && model.skeleton.bones.len() == 2
+            assert model.skeleton.bones[1].parent == 0 && model.skeleton.bindPose[1].translation.y == 1.0
+            assert model.meshes[0].boneIndices[1][0] == 1 && model.meshes[0].boneWeights[1].x == 1.0
+            let anim = ModelAnimation { boneCount:2,keyframePoses:[[Transform {},Transform { translation:Vector3 { x:0.0,y:2.0,z:0.0 } }]] }
+            UpdateModelAnimation(mut model,anim,0.0)
+            assert model.meshes[0].animVertices[1] == Vector3 { x:1.0,y:1.0,z:0.0 }
+            data.resize_u8(128,0)
+            write_word(mut data,100,4,1.0f32.to_bits())
+            write_word(mut data,108,4,1.0f32.to_bits())
+            write_word(mut data,120,4,3.0f32.to_bits())
+            let animated = std.text.replace(json,encoded,encode_base64(data))
+            animated = std.text.replace(animated,"\"byteLength\":96", "\"byteLength\":128")
+            animated = std.text.replace(animated,"\"byteOffset\":48,\"byteLength\":48}", "\"byteOffset\":48,\"byteLength\":48},{\"buffer\":0,\"byteOffset\":96,\"byteLength\":8},{\"buffer\":0,\"byteOffset\":104,\"byteLength\":24}")
+            animated = std.text.replace(animated,"\"count\":3,\"type\":\"VEC4\"}],\"meshes\"", "\"count\":3,\"type\":\"VEC4\"},{\"bufferView\":3,\"componentType\":5126,\"count\":2,\"type\":\"SCALAR\"},{\"bufferView\":4,\"componentType\":5126,\"count\":2,\"type\":\"VEC3\"}],\"meshes\"")
+            animated = std.text.replace(animated,"\"skins\":[", "\"animations\":[{\"samplers\":[{\"input\":3,\"output\":4}],\"channels\":[{\"sampler\":0,\"target\":{\"node\":2,\"path\":\"translation\"}}]}],\"skins\":[")
+            assert SaveFileText("animated.gltf",animated)
+            let imported = LoadModel("animated.gltf")
+            let animCount = 0i32
+            let importedAnimations = LoadModelAnimations("animated.gltf",mut animCount)
+            assert IsModelValid(imported) && animCount == 1 && IsModelAnimationValid(imported,importedAnimations[0])
+            UpdateModelAnimation(mut imported,importedAnimations[0],30.0)
+            assert (imported.meshes[0].animVertices[1].y-1.0).abs() < 0.0001
+            data[40] = 9
+            let invalid = std.text.replace(json,encoded,encode_base64(data.view_range(0,96)))
+            assert !IsModelValid(load_gltf_bytes("skin.gltf",std.bytes.of_str(invalid)))
+        }
+    }
+}
+
+test "glTF animation loader samples channels at 60 Hz" {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            let data = Vec.filled<u8>(32,0)
+            write_word(mut data,4,4,1.0f32.to_bits())
+            write_word(mut data,20,4,2.0f32.to_bits())
+            let encoded = encode_base64(data)
+            let json = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"uri\":\"data:application/octet-stream;base64,${encoded}\",\"byteLength\":32}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":8},{\"buffer\":0,\"byteOffset\":8,\"byteLength\":24}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":2,\"type\":\"SCALAR\"},{\"bufferView\":1,\"componentType\":5126,\"count\":2,\"type\":\"VEC3\"}],\"nodes\":[{\"name\":\"root\"}],\"skins\":[{\"joints\":[0]}],\"animations\":[{\"name\":\"walk\",\"samplers\":[{\"input\":0,\"output\":1}],\"channels\":[{\"sampler\":0,\"target\":{\"node\":0,\"path\":\"translation\"}}]}]}"
+            assert SaveFileText("motion.gltf",json)
+            let count = 0i32
+            let anim = LoadModelAnimations("motion.gltf",mut count)
+            assert count == 1 && anim[0].name == "walk" && anim[0].keyframePoses.len() == 61
+            assert anim[0].keyframePoses[30][0].translation.x == 1.0
+            assert anim[0].keyframePoses[60][0].translation.x == 2.0
+            UnloadModelAnimations(move anim,count)
+            let step = std.text.replace(json,"\"input\":0,\"output\":1", "\"input\":0,\"output\":1,\"interpolation\":\"STEP\"")
+            assert SaveFileText("step.gltf",step)
+            let sampled = LoadModelAnimations("step.gltf",mut count)
+            assert count == 1 && sampled[0].keyframePoses[30][0].translation.x == 0.0
+            assert sampled[0].keyframePoses[60][0].translation.x == 2.0
+        }
+    }
+}
+
+priv fn load_motion_fixture() -> ModelAnimation {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            let data = Vec.filled<u8>(32,0)
+            write_word(mut data,4,4,1.0f32.to_bits())
+            write_word(mut data,20,4,2.0f32.to_bits())
+            let encoded = encode_base64(data)
+            let json = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"uri\":\"data:application/octet-stream;base64,${encoded}\",\"byteLength\":32}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":8},{\"buffer\":0,\"byteOffset\":8,\"byteLength\":24}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":2,\"type\":\"SCALAR\"},{\"bufferView\":1,\"componentType\":5126,\"count\":2,\"type\":\"VEC3\"}],\"nodes\":[{\"name\":\"root\"}],\"skins\":[{\"joints\":[0]}],\"animations\":[{\"name\":\"walk\",\"samplers\":[{\"input\":0,\"output\":1}],\"channels\":[{\"sampler\":0,\"target\":{\"node\":0,\"path\":\"translation\"}}]}]}"
+            assert SaveFileText("motion.gltf",json)
+            let count = 0i32
+            let animations = LoadModelAnimations("motion.gltf",mut count)
+            assert count == 1
+            animations[0].clone()
+        }
+    }
+}
+
+test "glTF cubic spline uses scaled tangents and normalizes rotations" {
+    let data = Vec.filled<u8>(80,0)
+    write_word(mut data,4,4,2.0f32.to_bits())
+    // Out tangent of the first key and value of the second key.
+    write_word(mut data,32,4,1.0f32.to_bits())
+    write_word(mut data,56,4,2.0f32.to_bits())
+    let parsed = GltfData { buffers:[move data],views:[GltfView { buffer:0,offset:0,length:8,stride:0 },GltfView { buffer:0,offset:8,length:72,stride:0 }],
+        accessors:[GltfAccessor { view:0,offset:0,count:2,components:1,kind:5126,normalized:false },GltfAccessor { view:1,offset:0,count:6,components:3,kind:5126,normalized:false }] }
+    let c = GltfChannel { joint:0,path:0,input:0,output:1,mode:2 }
+    let .Some(v) = gltf_channel_sample(parsed,c,1.0) else { assert false; return }
+    assert (v.x-1.25).abs() < 0.00001
+}

@@ -1,0 +1,12 @@
+namespace bloodray
+
+// Original synthetic glTF animation captured against raylib 6.2.
+test "raylib 6.2 LoadModelAnimations" {
+    let a = load_motion_fixture()
+    assert a.keyframePoses.len() == 61 && a.boneCount == 1
+    assert (a.keyframePoses[0][0].translation.x-0.0).abs() < 0.00001
+    assert (a.keyframePoses[15][0].translation.x-0.5).abs() < 0.00001
+    assert (a.keyframePoses[30][0].translation.x-1.0).abs() < 0.00001
+    assert (a.keyframePoses[45][0].translation.x-1.5).abs() < 0.00001
+    assert (a.keyframePoses[60][0].translation.x-2.0).abs() < 0.00001
+}

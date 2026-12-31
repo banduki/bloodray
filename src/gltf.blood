@@ -62,6 +62,7 @@ priv fn gltf_data(root:std.json.Cursor,path:str,binary:[u8]) -> Option<GltfData>
     let parent = path[0..path.len()-file_name(path).len()]
     let .Some(buffers) = root.get_field("buffers")? else { return .None }
     let cursor = buffers
+    let total = 0u64
     while cursor.next_elem()? is .Some(item) {
         if data.buffers.len() >= 64 { return .None }
         let length = item.u64_or("byteLength",0)?
@@ -78,7 +79,8 @@ priv fn gltf_data(root:std.json.Cursor,path:str,binary:[u8]) -> Option<GltfData>
             let .Some(loaded) = LoadFileData("${parent}${uri}") else { return .None }
             bytes = move loaded
         }
-        if bytes.len() < length || bytes.len() > 268435456 { return .None }
+        if bytes.len() < length || bytes.len() > 268435456 || total > 268435456-bytes.len() { return .None }
+        total += bytes.len()
         data.buffers.push(move bytes)
     }
     if root.get_field("bufferViews")? is .Some(views) {
@@ -119,12 +121,39 @@ priv fn gltf_mesh(data:GltfData,primitive:std.json.Cursor) -> Option<Mesh> fails
     let n = data.accessors[positions].count
     let norm = attributes.u64_or("NORMAL",65536)?
     let uv = attributes.u64_or("TEXCOORD_0",65536)?
+    let joints = attributes.u64_or("JOINTS_0",65536)?
+    let weights = attributes.u64_or("WEIGHTS_0",65536)?
+    if (joints == 65536) != (weights == 65536) { return .None }
+    if joints != 65536 {
+        if joints >= data.accessors.len() || weights >= data.accessors.len() { return .None }
+        let j = data.accessors[joints]
+        let w = data.accessors[weights]
+        if j.count != n || w.count != n || j.components != 4 || w.components != 4 ||
+            (j.kind != 5121 && j.kind != 5123) || j.normalized ||
+            (w.kind != 5126 && w.kind != 5121 && w.kind != 5123) { return .None }
+    }
     if (norm != 65536 && (norm >= data.accessors.len() || data.accessors[norm].count != n)) ||
         (uv != 65536 && (uv >= data.accessors.len() || data.accessors[uv].count != n)) { return .None }
     let mesh = Mesh {}
     for i in 0..n {
         let .Some(p) = gltf_vec3(data,positions,i) else { return .None }
         mesh.vertices.push(p)
+        if joints != 65536 {
+            let boneIds:[u8;4] = [0;4]
+            let boneWeights:[f32;4] = [0.0;4]
+            let total = 0.0f32
+            for k in 0u64..4 {
+                let .Some(j) = gltf_value(data,joints,i,k) else { return .None }
+                let .Some(w) = gltf_value(data,weights,i,k) else { return .None }
+                if j < 0.0 || j > 255.0 || w < 0.0 || w > 1.0 { return .None }
+                boneIds[k] = j.to_u8()
+                boneWeights[k] = w
+                total += w
+            }
+            if total <= 0.000001 { return .None }
+            mesh.boneIndices.push(boneIds)
+            mesh.boneWeights.push(Vector4 { x:boneWeights[0]/total,y:boneWeights[1]/total,z:boneWeights[2]/total,w:boneWeights[3]/total })
+        }
         if norm != 65536 { let .Some(v) = gltf_vec3(data,norm,i) else { return .None }; mesh.normals.push(v) }
         if uv != 65536 { let .Some(v) = gltf_vec2(data,uv,i) else { return .None }; mesh.texcoords.push(v) }
     }
@@ -164,12 +193,20 @@ priv fn gltf_node(root:std.json.Cursor,index:u64,parent:Matrix,depth:i32,mut bui
     let node = root.field("nodes")?.index(index)?
     let local = gltf_transform(node)?
     let world = MatrixMultiply(local,parent)
+    let skin = node.u64_or("skin",65536)?
+    if skin != 65536 && (skin != 0 || build.model.skeleton.bones.is_empty()) { return false }
     let id = node.u64_or("mesh",65536)?
     if id != 65536 {
         if id+1 >= build.offsets.len() { return false }
         let normal = MatrixTranspose(MatrixInvert(world))
         for i in build.offsets[id]..build.offsets[id+1] {
             let mesh = build.templates[i].clone()
+            if !mesh.boneIndices.is_empty() && skin == 65536 { return false }
+            for j in 0..mesh.boneIndices.len() {
+                let weights = mesh.boneWeights[j]
+                let values = [weights.x,weights.y,weights.z,weights.w]
+                for k in 0u64..4 { if values[k] > 0.0 && mesh.boneIndices[j][k].to_u64() >= build.model.skeleton.bones.len() { return false } }
+            }
             for j in 0..mesh.vertices.len() { mesh.vertices[j] = Vector3Transform(mesh.vertices[j],world) }
             for j in 0..mesh.normals.len() { mesh.normals[j] = mesh_normal(mesh.normals[j],normal) }
             build.model.meshes.push(move mesh)
@@ -194,7 +231,9 @@ priv fn read_gltf(root:std.json.Cursor,path:str,binary:[u8]) -> Option<Model> ne
     let .Some(data) = gltf_data(root,path,binary)? else { return .None }
     let .Some(images) = gltf_images(root,data,path)? else { return .None }
     let .Some(textures) = gltf_textures(root,images)? else { return .None }
+    let .Some(skeleton) = gltf_skin(root,data)? else { return .None }
     let build = GltfBuild {}
+    build.model.skeleton = move skeleton
     if root.get_field("materials")? is .Some(materials) {
         let cursor = materials
         while cursor.next_elem()? is .Some(item) {
@@ -350,4 +389,82 @@ priv fn gltf_textures(root:std.json.Cursor,images:[Image]) -> Option<Vec<Texture
         textures.push(TextureSample { image:images[source].clone(),sampler })
     }
     .Some(move textures)
+}
+
+priv fn gltf_skin(root:std.json.Cursor,data:GltfData) -> Option<ModelSkeleton> fails { std.json.Bad } {
+    let skeleton = ModelSkeleton {}
+    let .Some(skins) = root.get_field("skins")? else { return .Some(move skeleton) }
+    let iterator = skins
+    let .Some(skin) = iterator.next_elem()? else { return .Some(move skeleton) }
+    if iterator.next_elem()? is .Some(_) { return .None }
+    let nodes = root.field("nodes")?
+    let scan = nodes
+    let parents:Vec<i32> = []
+    while scan.next_elem()? is .Some(_) {
+        if parents.len() >= 65536 { return .None }
+        parents.push(-1)
+    }
+    for i in 0..parents.len() {
+        let node = nodes.index(i)?
+        if node.get_field("children")? is .Some(children) {
+            let iter = children
+            while iter.next_elem()? is .Some(child) {
+                let id = child.as_u64()?
+                if id >= parents.len() || parents[id] != -1 || id == i { return .None }
+                parents[id] = i.to_i32()
+            }
+        }
+    }
+    let joints = skin.field("joints")?
+    let iter = joints
+    let ids:Vec<u64> = []
+    let seen = Set.new<u64>()
+    while iter.next_elem()? is .Some(joint) {
+        let id = joint.as_u64()?
+        if ids.len() >= 256 || id >= parents.len() || !seen.insert(id) { return .None }
+        ids.push(id)
+    }
+    if ids.is_empty() { return .None }
+    let bindIndex = skin.u64_or("inverseBindMatrices",65536)?
+    if bindIndex != 65536 && (bindIndex >= data.accessors.len() || data.accessors[bindIndex].count != ids.len() ||
+        data.accessors[bindIndex].components != 16 || data.accessors[bindIndex].kind != 5126) { return .None }
+    for i in 0..ids.len() {
+        let id = ids[i]
+        let node = nodes.index(id)?
+        let bone = BoneInfo { name:node.str_or("name","")?.clone(),parent:-1 }
+        let cursor = parents[id]
+        let depth = 0i32
+        while cursor >= 0 {
+            depth += 1
+            if depth > parents.len().to_i32() { return .None }
+            for j in 0..ids.len() { if ids[j] == cursor.to_u64() { bone.parent = j.to_i32(); break } }
+            if bone.parent >= 0 { break }
+            cursor = parents[cursor.to_u64()]
+        }
+        let matrix = MatrixIdentity()
+        if bindIndex != 65536 {
+            let m:[f32;16] = [0.0;16]
+            for k in 0u64..16 { let .Some(value) = gltf_value(data,bindIndex,i,k) else { return .None }; m[k] = value }
+            let inverse = from_array(m)
+            if MatrixDeterminant(inverse).abs() < 0.00000001 { return .None }
+            matrix = MatrixInvert(inverse)
+        } else {
+            matrix = gltf_transform(node)?
+            cursor = parents[id]
+            depth = 0
+            while cursor >= 0 {
+                depth += 1
+                if depth > parents.len().to_i32() { return .None }
+                matrix = MatrixMultiply(matrix,gltf_transform(nodes.index(cursor.to_u64())?)?)
+                cursor = parents[cursor.to_u64()]
+            }
+        }
+        let translation = Vector3Zero()
+        let rotation = Vector4 { x:0.0,y:0.0,z:0.0,w:1.0 }
+        let scale = Vector3One()
+        MatrixDecompose(matrix,mut translation,mut rotation,mut scale)
+        skeleton.bones.push(move bone)
+        skeleton.bindPose.push(Transform { translation,rotation,scale })
+    }
+    .Some(move skeleton)
 }
