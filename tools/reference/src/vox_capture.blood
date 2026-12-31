@@ -1,0 +1,64 @@
+namespace reference
+
+priv fn vox_capture() needs { MediaRef,NativeBench,std.sys.Fs,std.sys.Clock,std.Unsafe,std.mem.Arena,std.sys.Stdio } fails { std.sys.IoError,std.Malformed } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(32,24,c"VOX capture")
+    defer NativeBench.close()
+    let id = std.sys.Clock.now()
+    let root = ".bloodray-vox-${id}"
+    std.sys.Fs.create_dir_mode(root,448)?
+    for kind in 0i32..2 {
+    let data:Vec<u8> = [86,79,88,32,150,0,0,0,77,65,73,78,0,0,0,0,44,0,0,0,
+        83,73,90,69,12,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,
+        88,89,90,73,8,0,0,0,0,0,0,0,1,0,0,0,0,0,0,1]
+    if kind == 1 {
+        little(mut data,32,2)
+        little(mut data,48,12)
+        little(mut data,56,2)
+        for b in [1u8,0,0,1] { data.push(b) }
+    }
+    little(mut data,16,if kind == 0 { 1080 } else { 1084 })
+    let chunk:Vec<u8> = [82,71,66,65,0,4,0,0,0,0,0,0]
+    for b in chunk { data.push(b) }
+    for i in 0u64..256 {
+        data.push(if i == 0 { 255 } else { 0 })
+        data.push(0)
+        data.push(0)
+        data.push(255)
+    }
+    let path = "${root}/unit.vox"
+    std.sys.Fs.write(path,data)?
+    let model = MediaRef.model(std.ffi.CStr.from_str(path)?)
+    assert model.meshes == 1 && model.mesh_ptr != 0
+    let mesh = std.ffi.Ptr.from_raw<NativeMesh>(model.mesh_ptr).read()
+    let n = mesh.vertexCount
+    let t = mesh.triangleCount
+    let colors = mesh.colors
+    let uvs = mesh.uv.raw()
+    let name = if kind == 0 { "unit_vox" } else { "adjacent_vox" }
+    if kind == 0 { emit("namespace bloodray\n\n// Captured from hand-authored MagicaVoxel files.\n")? }
+    emit("test \"native VOX ${name}\" {\n    let model = load_vox(${name}())\n    assert IsModelValid(model) && model.meshes.len() == 1\n    let mesh = model.meshes[0]\n    assert mesh.vertices.len() == ${n} && mesh_triangle_count(mesh) == ${t}\n")?
+    if colors != 0 {
+        let ptr = std.ffi.Ptr.from_raw<u8>(colors)
+        let r = ptr.read(); let g = ptr.add(1).read(); let b = ptr.add(2).read(); let a = ptr.add(3).read()
+        emit("    assert mesh.colors.len() == ${n} && mesh.colors[0] == Color { r:${r},g:${g},b:${b},a:${a} }\n")?
+    }
+    if mesh.indices != 0 {
+        let ptr = std.ffi.Ptr.from_raw<u16>(mesh.indices)
+        emit("    mesh_indices(mesh,[")?
+        for i in 0i32..t*3 { let v = ptr.add(i.to_u64()).read(); emit("${v},")? }
+        emit("])\n")?
+    }
+    for i in 0i32..n {
+        let p = mesh.vertices.add((3*i).to_u64())
+        let x = p.read(); let y = p.add(1).read(); let z = p.add(2).read()
+        let q = mesh.normals.add((3*i).to_u64())
+        let nx = q.read(); let ny = q.add(1).read(); let nz = q.add(2).read()
+        emit("    vox_vertex(mesh,${i},${x},${y},${z},${nx},${ny},${nz})\n")?
+    }
+    emit("}\n")?
+    MediaRef.drop_model(model)
+    }
+    std.sys.Fs.remove_tree(root)?
+}

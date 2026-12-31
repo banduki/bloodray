@@ -531,7 +531,7 @@ GenMeshCylinder	-	untested	untested	untested	untested	untested	untested
 GenMeshCone	-	untested	untested	untested	untested	untested	untested
 GenMeshTorus	-	untested	untested	untested	untested	untested	untested
 GenMeshKnot	-	untested	untested	untested	untested	untested	untested
-GenMeshHeightmap	-	untested	untested	untested	untested	untested	untested
+GenMeshHeightmap	src/mesh_maps.blood	fixture	untested	untested	untested	untested	untested
 GenMeshCubicmap	-	untested	untested	untested	untested	untested	untested
 LoadMaterials	src/mtl.blood	untested	untested	untested	untested	untested	untested
 LoadMaterialDefault	src/material_api.blood	untested	untested	untested	untested	untested	untested

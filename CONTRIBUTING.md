@@ -155,6 +155,8 @@ root="$PWD"
 (cd tools/reference && blood run -- --outlines) | diff -q src/outline_reference_tests.blood -
 (cd tools/reference && blood run -- --mesh) | diff -q src/mesh_reference_tests.blood -
 (cd tools/reference && blood run -- --curved-mesh) | diff -q src/curved_reference_tests.blood -
+(cd tools/reference && blood run -- --map-mesh) | diff -q src/map_reference_tests.blood -
+(cd tools/reference && blood run -- --vox) | diff -q src/vox_reference_tests.blood -
 (cd tools/reference && blood run -- --models) | diff -q src/model_reference_tests.blood -
 (cd tools/reference && blood run -- --obj) | diff -q src/obj_reference_tests.blood -
 (cd tools/reference && blood run -- --gltf) | diff -q src/gltf_reference_tests.blood -

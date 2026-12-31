@@ -14,6 +14,8 @@ extern service MeshRef {
     fn hemi(r:f32,rings:i32,slices:i32) -> NativeMesh = "GenMeshHemiSphere"
     fn cylinder(r:f32,h:f32,slices:i32) -> NativeMesh = "GenMeshCylinder"
     fn cone(r:f32,h:f32,slices:i32) -> NativeMesh = "GenMeshCone"
+    fn heightmap(move image:Image,move size:Vector3) -> NativeMesh = "GenMeshHeightmap"
+    fn cubicmap(move image:Image,move size:Vector3) -> NativeMesh = "GenMeshCubicmap"
     fn unload(move mesh:NativeMesh) = "UnloadMesh"
 }
 priv fn mesh_capture() needs { MeshRef,NativeBench,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
@@ -84,5 +86,36 @@ priv fn curved_mesh_capture() needs { MeshRef,NativeBench,std.Unsafe,std.sys.Std
         }
         emit("}\n")?
         MeshRef.unload(m)
+    }
+}
+
+priv fn map_mesh_capture() needs { MeshRef,Raster,NativeBench,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(32,24,c"map mesh capture")
+    defer NativeBench.close()
+    emit("namespace bloodray\n\n// Generated from synthetic images by tools/reference --map-mesh.\n")?
+    for kind in 0i32..1 {
+        let image = Raster.create(3,2,Color { r:0,g:0,b:0,a:255 })
+        Raster.pixel(mut image,1,0,Color { r:255,g:255,b:255,a:255 })
+        Raster.pixel(mut image,2,1,Color { r:255,g:255,b:255,a:255 })
+        let size = Vector3 { x:4.0,y:3.0,z:2.0 }
+        let mesh = if kind == 0 { MeshRef.heightmap(image,size) } else { MeshRef.cubicmap(image,size) }
+        let name = if kind == 0 { "GenMeshHeightmap" } else { "GenMeshCubicmap" }
+        let n = mesh.vertexCount
+        let triangles = mesh.triangleCount
+        emit("test \"raylib 6.2 ${name}\" {\n    let image = GenImageColor(3,2,BLACK)\n    image.set_pixel(1,0,WHITE)\n    image.set_pixel(2,1,WHITE)\n    let mesh = ${name}(image,Vector3 { x:4.0,y:3.0,z:2.0 })\n    assert mesh.vertices.len() == ${n} && mesh_triangle_count(mesh) == ${triangles}\n")?
+        for i in 0i32..n {
+            let p = mesh.vertices.add((3*i).to_u64())
+            let q = mesh.normals.add((3*i).to_u64())
+            let uv = mesh.uv.add((2*i).to_u64())
+            let x = p.read(); let y = p.add(1).read(); let z = p.add(2).read()
+            let a = q.read(); let b = q.add(1).read(); let c = q.add(2).read()
+            let u = uv.read(); let v = uv.add(1).read()
+            emit("    mesh_vertex(mesh,${i},[${x},${y},${z},${a},${b},${c},${u},${v}])\n")?
+        }
+        emit("}\n")?
+        MeshRef.unload(mesh)
+        Raster.unload(image)
     }
 }

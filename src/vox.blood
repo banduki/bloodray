@@ -1,0 +1,107 @@
+namespace bloodray
+
+@derive(Copy)
+struct Voxel { x:u8,y:u8,z:u8,color:u8 }
+struct VoxelVolume { width:i32,height:i32,depth:i32,items:Vec<Voxel> = [] }
+priv fn vox_slot(v:VoxelVolume,x:i32,y:i32,z:i32) -> u64 { (z*v.height*v.width+y*v.width+x).to_u64() }
+priv fn vox_filled(v:VoxelVolume,grid:[u8],x:i32,y:i32,z:i32) -> bool {
+    x >= 0 && y >= 0 && z >= 0 && x < v.width && y < v.height && z < v.depth && grid[vox_slot(v,x,y,z)] != 0
+}
+priv fn voxel_face(mut mesh:Mesh,p:[Vector3;4],c:Color) -> bool {
+    if mesh.vertices.len()+4 > 65535 { return false }
+    let base = mesh.vertices.len().to_u32()
+    let n = p[2].sub(p[0]).cross_product(p[1].sub(p[0])).normalize()
+    for v in p {
+        add_vertex(mut mesh,v,n,Vector2Zero())
+        mesh.colors.push(c)
+    }
+    for i in [0u32,2,1,0,3,2] { mesh.indices.push(base+i) }
+    true
+}
+priv fn voxel_mesh(v:VoxelVolume,palette:[Color]) -> Option<Mesh> {
+    let grid = Vec.filled<u8>((v.width.to_u64()*v.height.to_u64())*v.depth.to_u64(),0)
+    for item in v.items {
+        if item.x.to_i32() >= v.width || item.y.to_i32() >= v.height || item.z.to_i32() >= v.depth || item.color == 0 { return .None }
+        let id = vox_slot(v,item.x.to_i32(),item.y.to_i32(),item.z.to_i32())
+        if grid[id] != 0 { return .None }
+        grid[id] = item.color
+    }
+    let out = Mesh {}
+    for item in v.items {
+        let x = item.x.to_i32()
+        let y = item.y.to_i32()
+        let z = item.z.to_i32()
+        let x0 = x.to_f32()*0.25
+        let x1 = x0+0.25
+        let y0 = z.to_f32()*0.25
+        let y1 = y0+0.25
+        let z1 = (16-y).to_f32()*0.25
+        let z0 = z1-0.25
+        let p = [Vector3 { x:x0,y:y0,z:z0 },Vector3 { x:x0,y:y1,z:z0 },Vector3 { x:x0,y:y1,z:z1 },Vector3 { x:x0,y:y0,z:z1 },
+            Vector3 { x:x1,y:y0,z:z1 },Vector3 { x:x1,y:y1,z:z1 },Vector3 { x:x1,y:y1,z:z0 },Vector3 { x:x1,y:y0,z:z0 }]
+        let color = palette[item.color.to_u64()-1]
+        let faces:[[u64;4];6] = [[0,1,2,3],[4,5,6,7],[0,3,4,7],[2,1,6,5],[7,6,1,0],[3,2,5,4]]
+        let neighbors:[[i32;3];6] = [[-1,0,0],[1,0,0],[0,0,-1],[0,0,1],[0,1,0],[0,-1,0]]
+        for side in 0u64..6 {
+            let q = neighbors[side]
+            if vox_filled(v,grid,x+q[0],y+q[1],z+q[2]) { continue }
+            let f = faces[side]
+            if !voxel_face(mut out,[p[f[0]],p[f[1]],p[f[2]],p[f[3]]],color) { return .None }
+        }
+    }
+    .Some(move out)
+}
+pub fn load_vox(data:[u8]) -> Model {
+    if data.len() < 20 || be32(data,0) != 0x564f5820 || read_word(data,4,4) < 150 || be32(data,8) != 0x4d41494e { return Model {} }
+    let mainLength = read_word(data,12,4).to_u64()
+    let children = read_word(data,16,4).to_u64()
+    if mainLength > data.len()-20 || children > data.len()-20-mainLength || 20+mainLength+children != data.len() { return Model {} }
+    let cursor = 20+mainLength
+    let volumes:Vec<VoxelVolume> = []
+    let width = 0i32
+    let height = 0i32
+    let depth = 0i32
+    let palette = Vec.filled<Color>(256,BLANK)
+    while cursor < data.len() {
+        if cursor+12 > data.len() { return Model {} }
+        let tag = be32(data,cursor)
+        let size = read_word(data,cursor+4,4).to_u64()
+        let nested = read_word(data,cursor+8,4).to_u64()
+        let start = cursor+12
+        if size > data.len()-start || nested > data.len()-start-size { return Model {} }
+        if tag == 0x53495a45 {
+            if size != 12 || width != 0 { return Model {} }
+            let x = read_word(data,start,4)
+            let y = read_word(data,start+4,4)
+            let z = read_word(data,start+8,4)
+            if x == 0 || y == 0 || z == 0 || x > 256 || y > 256 || z > 256 { return Model {} }
+            width = x.to_i32(); height = y.to_i32(); depth = z.to_i32()
+        } else if tag == 0x58595a49 {
+            if size < 4 || width == 0 || volumes.len() >= 256 { return Model {} }
+            let count = read_word(data,start,4).to_u64()
+            if count > 1000000 || size != 4+4*count { return Model {} }
+            let volume = VoxelVolume { width,height,depth }
+            for i in 0..count {
+                let at = start+4+4*i
+                volume.items.push(Voxel { x:data[at],y:data[at+1],z:data[at+2],color:data[at+3] })
+            }
+            volumes.push(move volume)
+            width = 0; height = 0; depth = 0
+        } else if tag == 0x52474241 {
+            if size != 1024 { return Model {} }
+            for i in 0u64..256 {
+                let at = start+4*i
+                palette[i] = Color { r:data[at],g:data[at+1],b:data[at+2],a:data[at+3] }
+            }
+        }
+        // Nested scene graph chunks require transform support. Preserve bounds
+        // and skip their child bytes rather than interpreting them as siblings.
+        cursor = start+size+nested
+    }
+    let model = Model { materials:[LoadMaterialDefault()] }
+    for volume in volumes {
+        let .Some(mesh) = voxel_mesh(volume,palette) else { return Model {} }
+        if !mesh.vertices.is_empty() { model.meshes.push(move mesh); model.meshMaterial.push(0) }
+    }
+    model
+}

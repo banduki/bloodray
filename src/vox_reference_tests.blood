@@ -1,0 +1,83 @@
+namespace bloodray
+
+// Captured from hand-authored MagicaVoxel files.
+test "native VOX unit_vox" {
+    let model = load_vox(unit_vox())
+    assert IsModelValid(model) && model.meshes.len() == 1
+    let mesh = model.meshes[0]
+    assert mesh.vertices.len() == 24 && mesh_triangle_count(mesh) == 12
+    assert mesh.colors.len() == 24 && mesh.colors[0] == Color { r:255,g:0,b:0,a:255 }
+    mesh_indices(mesh,[0,2,1,0,3,2,4,6,5,4,7,6,8,10,9,8,11,10,12,14,13,12,15,14,16,18,17,16,19,18,20,22,21,20,23,22,])
+    vox_vertex(mesh,0,0.0,0.0,3.75,-1.0,0.0,0.0)
+    vox_vertex(mesh,1,0.0,0.25,3.75,-1.0,0.0,0.0)
+    vox_vertex(mesh,2,0.0,0.25,4.0,-1.0,0.0,0.0)
+    vox_vertex(mesh,3,0.0,0.0,4.0,-1.0,0.0,0.0)
+    vox_vertex(mesh,4,0.25,0.0,4.0,1.0,0.0,0.0)
+    vox_vertex(mesh,5,0.25,0.25,4.0,1.0,0.0,0.0)
+    vox_vertex(mesh,6,0.25,0.25,3.75,1.0,0.0,0.0)
+    vox_vertex(mesh,7,0.25,0.0,3.75,1.0,0.0,0.0)
+    vox_vertex(mesh,8,0.0,0.0,3.75,0.0,-1.0,0.0)
+    vox_vertex(mesh,9,0.0,0.0,4.0,0.0,-1.0,0.0)
+    vox_vertex(mesh,10,0.25,0.0,4.0,0.0,-1.0,0.0)
+    vox_vertex(mesh,11,0.25,0.0,3.75,0.0,-1.0,0.0)
+    vox_vertex(mesh,12,0.0,0.25,4.0,0.0,1.0,0.0)
+    vox_vertex(mesh,13,0.0,0.25,3.75,0.0,1.0,0.0)
+    vox_vertex(mesh,14,0.25,0.25,3.75,0.0,1.0,0.0)
+    vox_vertex(mesh,15,0.25,0.25,4.0,0.0,1.0,0.0)
+    vox_vertex(mesh,16,0.25,0.0,3.75,0.0,0.0,-1.0)
+    vox_vertex(mesh,17,0.25,0.25,3.75,0.0,0.0,-1.0)
+    vox_vertex(mesh,18,0.0,0.25,3.75,0.0,0.0,-1.0)
+    vox_vertex(mesh,19,0.0,0.0,3.75,0.0,0.0,-1.0)
+    vox_vertex(mesh,20,0.0,0.0,4.0,0.0,0.0,1.0)
+    vox_vertex(mesh,21,0.0,0.25,4.0,0.0,0.0,1.0)
+    vox_vertex(mesh,22,0.25,0.25,4.0,0.0,0.0,1.0)
+    vox_vertex(mesh,23,0.25,0.0,4.0,0.0,0.0,1.0)
+}
+test "native VOX adjacent_vox" {
+    let model = load_vox(adjacent_vox())
+    assert IsModelValid(model) && model.meshes.len() == 1
+    let mesh = model.meshes[0]
+    assert mesh.vertices.len() == 40 && mesh_triangle_count(mesh) == 20
+    assert mesh.colors.len() == 40 && mesh.colors[0] == Color { r:255,g:0,b:0,a:255 }
+    mesh_indices(mesh,[0,2,1,0,3,2,4,6,5,4,7,6,8,10,9,8,11,10,12,14,13,12,15,14,16,18,17,16,19,18,20,22,21,20,23,22,24,26,25,24,27,26,28,30,29,28,31,30,32,34,33,32,35,34,36,38,37,36,39,38,])
+    vox_vertex(mesh,0,0.0,0.0,3.75,-1.0,0.0,0.0)
+    vox_vertex(mesh,1,0.0,0.25,3.75,-1.0,0.0,0.0)
+    vox_vertex(mesh,2,0.0,0.25,4.0,-1.0,0.0,0.0)
+    vox_vertex(mesh,3,0.0,0.0,4.0,-1.0,0.0,0.0)
+    vox_vertex(mesh,4,0.0,0.0,3.75,0.0,-1.0,0.0)
+    vox_vertex(mesh,5,0.0,0.0,4.0,0.0,-1.0,0.0)
+    vox_vertex(mesh,6,0.25,0.0,4.0,0.0,-1.0,0.0)
+    vox_vertex(mesh,7,0.25,0.0,3.75,0.0,-1.0,0.0)
+    vox_vertex(mesh,8,0.0,0.25,4.0,0.0,1.0,0.0)
+    vox_vertex(mesh,9,0.0,0.25,3.75,0.0,1.0,0.0)
+    vox_vertex(mesh,10,0.25,0.25,3.75,0.0,1.0,0.0)
+    vox_vertex(mesh,11,0.25,0.25,4.0,0.0,1.0,0.0)
+    vox_vertex(mesh,12,0.25,0.0,3.75,0.0,0.0,-1.0)
+    vox_vertex(mesh,13,0.25,0.25,3.75,0.0,0.0,-1.0)
+    vox_vertex(mesh,14,0.0,0.25,3.75,0.0,0.0,-1.0)
+    vox_vertex(mesh,15,0.0,0.0,3.75,0.0,0.0,-1.0)
+    vox_vertex(mesh,16,0.0,0.0,4.0,0.0,0.0,1.0)
+    vox_vertex(mesh,17,0.0,0.25,4.0,0.0,0.0,1.0)
+    vox_vertex(mesh,18,0.25,0.25,4.0,0.0,0.0,1.0)
+    vox_vertex(mesh,19,0.25,0.0,4.0,0.0,0.0,1.0)
+    vox_vertex(mesh,20,0.5,0.0,4.0,1.0,0.0,0.0)
+    vox_vertex(mesh,21,0.5,0.25,4.0,1.0,0.0,0.0)
+    vox_vertex(mesh,22,0.5,0.25,3.75,1.0,0.0,0.0)
+    vox_vertex(mesh,23,0.5,0.0,3.75,1.0,0.0,0.0)
+    vox_vertex(mesh,24,0.25,0.0,3.75,0.0,-1.0,0.0)
+    vox_vertex(mesh,25,0.25,0.0,4.0,0.0,-1.0,0.0)
+    vox_vertex(mesh,26,0.5,0.0,4.0,0.0,-1.0,0.0)
+    vox_vertex(mesh,27,0.5,0.0,3.75,0.0,-1.0,0.0)
+    vox_vertex(mesh,28,0.25,0.25,4.0,0.0,1.0,0.0)
+    vox_vertex(mesh,29,0.25,0.25,3.75,0.0,1.0,0.0)
+    vox_vertex(mesh,30,0.5,0.25,3.75,0.0,1.0,0.0)
+    vox_vertex(mesh,31,0.5,0.25,4.0,0.0,1.0,0.0)
+    vox_vertex(mesh,32,0.5,0.0,3.75,0.0,0.0,-1.0)
+    vox_vertex(mesh,33,0.5,0.25,3.75,0.0,0.0,-1.0)
+    vox_vertex(mesh,34,0.25,0.25,3.75,0.0,0.0,-1.0)
+    vox_vertex(mesh,35,0.25,0.0,3.75,0.0,0.0,-1.0)
+    vox_vertex(mesh,36,0.25,0.0,4.0,0.0,0.0,1.0)
+    vox_vertex(mesh,37,0.25,0.25,4.0,0.0,0.0,1.0)
+    vox_vertex(mesh,38,0.5,0.25,4.0,0.0,0.0,1.0)
+    vox_vertex(mesh,39,0.5,0.0,4.0,0.0,0.0,1.0)
+}

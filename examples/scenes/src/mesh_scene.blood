@@ -76,3 +76,26 @@ pub fn primitive_scene() -> bloodray.Frame {
     }
     recorder.take()
 }
+
+pub fn voxel_scene() -> bloodray.Frame {
+    let r = bloodray.Recorder.new(64,64)
+    defer bloodray.Recorder.close(move r)
+    provide { bloodray.Record(r),bloodray.Matrices(64,64) } {
+        let data:Vec<u8> = [86,79,88,32,150,0,0,0,77,65,73,78,0,0,0,0,56,4,0,0,
+            83,73,90,69,12,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,
+            88,89,90,73,8,0,0,0,0,0,0,0,1,0,0,0,0,0,0,1,
+            82,71,66,65,0,4,0,0,0,0,0,0]
+        for i in 0u64..256 {
+            data.push(if i == 0 { 255 } else { 0 })
+            data.push(0); data.push(0); data.push(255)
+        }
+        let model = bloodray.load_vox(data)
+        assert bloodray.IsModelValid(model)
+        bloodray.ClearBackground(bloodray.BLACK)
+        bloodray.BeginMode3D(bloodray.Camera3D { position:bloodray.Vector3 { x:1.5,y:1.5,z:6.0 },target:bloodray.Vector3 { x:0.0,y:0.0,z:4.0 } })
+        bloodray.DrawModel(model,bloodray.Vector3Zero(),1.0,bloodray.WHITE)
+        bloodray.EndMode3D()
+        bloodray.UnloadModel(move model)
+    }
+    r.take()
+}

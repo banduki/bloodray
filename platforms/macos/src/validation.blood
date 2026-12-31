@@ -87,6 +87,9 @@ priv fn overlap(reverse:bool) -> bloodray.Frame {
 
 }
 priv fn verify(g:Gpu,p:bloodray.Program) -> u8 needs { AppKit,Device,Metal,std.Unsafe,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError } {
+    let voxel = scenes.voxel_scene()
+    let voxel_status = validate(g,voxel,.None,voxel.replay(),p)?
+    if voxel_status != 0 { return voxel_status }
     let primitives = scenes.primitive_scene()
     let primitives_status = validate(g,primitives,.None,primitives.replay(),p)?
     if primitives_status != 0 { return primitives_status }

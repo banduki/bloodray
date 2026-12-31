@@ -104,3 +104,11 @@ test "spherical mesh bounds, UV seams and invalid subdivisions" {
     assert GenMeshSphere(1.0,100000,100000).vertices.is_empty()
     assert GenMeshHemiSphere(-1.0,4,8).vertices[0] == Vector3Zero()
 }
+
+test "heightmap averages RGB and rejects invalid or undersized images" {
+    let image = GenImageColor(2,2,BLACK)
+    image.set_pixel(1,1,Color { r:255,g:0,b:0 })
+    let mesh = GenMeshHeightmap(image,Vector3 { x:1.0,y:3.0,z:1.0 })
+    assert mesh.vertices.len() == 6 && (mesh.vertices[5].y-1.0).abs() < 0.00001
+    assert GenMeshHeightmap(GenImageColor(1,1,BLACK),Vector3One()).vertices.is_empty()
+}

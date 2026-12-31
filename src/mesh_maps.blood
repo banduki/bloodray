@@ -1,0 +1,30 @@
+namespace bloodray
+
+priv fn heightmap_vertex(image:Image,size:Vector3,x:i32,z:i32) -> Vector3 {
+    let c = image.get_pixel(x,z)
+    let h = (c.r.to_f32()+c.g.to_f32()+c.b.to_f32())/765.0
+    Vector3 { x:x.to_f32()*size.x/(image.width()-1).to_f32(),y:h*size.y,z:z.to_f32()*size.z/(image.height()-1).to_f32() }
+}
+pub fn GenMeshHeightmap(image:Image,size:Vector3) -> Mesh {
+    if !IsImageValid(image) || image.width() < 2 || image.height() < 2 ||
+        (image.width()-1).to_i64()*(image.height()-1).to_i64() > 1398101 ||
+        !size.x.is_finite() || !size.y.is_finite() || !size.z.is_finite() { return Mesh {} }
+    let out = Mesh {}
+    for z in 0i32..image.height()-1 {
+        for x in 0i32..image.width()-1 {
+            let a = heightmap_vertex(image,size,x,z)
+            let b = heightmap_vertex(image,size,x,z+1)
+            let c = heightmap_vertex(image,size,x+1,z)
+            let d = heightmap_vertex(image,size,x+1,z+1)
+            let uvA = Vector2 { x:x.to_f32()/(image.width()-1).to_f32(),y:z.to_f32()/(image.height()-1).to_f32() }
+            let uvB = Vector2 { x:uvA.x,y:(z+1).to_f32()/(image.height()-1).to_f32() }
+            let uvC = Vector2 { x:(x+1).to_f32()/(image.width()-1).to_f32(),y:uvA.y }
+            let uvD = Vector2 { x:uvC.x,y:uvB.y }
+            let n0 = b.sub(a).cross_product(c.sub(a)).normalize()
+            let n1 = b.sub(c).cross_product(d.sub(c)).normalize()
+            add_vertex(mut out,a,n0,uvA); add_vertex(mut out,b,n0,uvB); add_vertex(mut out,c,n0,uvC)
+            add_vertex(mut out,c,n1,uvC); add_vertex(mut out,b,n1,uvB); add_vertex(mut out,d,n1,uvD)
+        }
+    }
+    out
+}

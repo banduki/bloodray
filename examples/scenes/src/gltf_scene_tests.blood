@@ -20,3 +20,10 @@ test "3D primitive gallery is visible" {
     for c in img.pixels() { if c != bloodray.BLACK { lit += 1 } }
     assert lit > 0
 }
+
+test "imported voxel scene produces colored pixels" {
+    let image = voxel_scene().replay()
+    let found = false
+    for pixel in image.pixels() { if pixel.r > 0 { found = true } }
+    assert found
+}

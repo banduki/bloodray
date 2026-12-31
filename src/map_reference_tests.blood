@@ -1,0 +1,22 @@
+namespace bloodray
+
+// Generated from synthetic images by tools/reference --map-mesh.
+test "raylib 6.2 GenMeshHeightmap" {
+    let image = GenImageColor(3,2,BLACK)
+    image.set_pixel(1,0,WHITE)
+    image.set_pixel(2,1,WHITE)
+    let mesh = GenMeshHeightmap(image,Vector3 { x:4.0,y:3.0,z:2.0 })
+    assert mesh.vertices.len() == 12 && mesh_triangle_count(mesh) == 4
+    mesh_vertex(mesh,0,[0.0,0.0,0.0,-0.8320503,0.5547002,0.0,0.0,0.0])
+    mesh_vertex(mesh,1,[0.0,0.0,2.0,-0.8320503,0.5547002,0.0,0.0,1.0])
+    mesh_vertex(mesh,2,[2.0,3.0,0.0,-0.8320503,0.5547002,0.0,0.5,0.0])
+    mesh_vertex(mesh,3,[2.0,3.0,0.0,0.0,0.5547002,0.8320503,0.5,0.0])
+    mesh_vertex(mesh,4,[0.0,0.0,2.0,0.0,0.5547002,0.8320503,0.0,1.0])
+    mesh_vertex(mesh,5,[2.0,0.0,2.0,0.0,0.5547002,0.8320503,0.5,1.0])
+    mesh_vertex(mesh,6,[2.0,3.0,0.0,0.6396022,0.42640144,0.6396022,0.5,0.0])
+    mesh_vertex(mesh,7,[2.0,0.0,2.0,0.6396022,0.42640144,0.6396022,0.5,1.0])
+    mesh_vertex(mesh,8,[4.0,0.0,0.0,0.6396022,0.42640144,0.6396022,1.0,0.0])
+    mesh_vertex(mesh,9,[4.0,0.0,0.0,-0.6396022,0.42640144,-0.6396022,1.0,0.0])
+    mesh_vertex(mesh,10,[2.0,0.0,2.0,-0.6396022,0.42640144,-0.6396022,0.5,1.0])
+    mesh_vertex(mesh,11,[4.0,3.0,2.0,-0.6396022,0.42640144,-0.6396022,1.0,1.0])
+}
