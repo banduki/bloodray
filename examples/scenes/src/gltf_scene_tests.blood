@@ -27,3 +27,13 @@ test "imported voxel scene produces colored pixels" {
     for pixel in image.pixels() { if pixel.r > 0 { found = true } }
     assert found
 }
+
+test "matrix instancing retains one mesh and all 65 transforms" {
+    let frame = matrix_instance_scene()
+    assert frame.valid() && frame.batches.len() == 1 && frame.vertices.len() == 3
+    assert frame.batches[0].transforms.len() == 65
+    let image = frame.replay()
+    let lit = 0u64
+    for c in image.pixels() { if c != bloodray.BLACK { lit += 1 } }
+    assert lit > 200
+}

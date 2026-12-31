@@ -2,7 +2,7 @@ namespace bloodray
 
 // Typed stage expressions. The fixed interface uses object coordinates,
 // linear float colors and one height value per instance.
-pub struct VertexShader { normal_scale:f32 = 0.0,scale: f32 = 1.0, lift: f32 = 0.0, ops:Vec<ScalarOp> = [] }
+pub struct VertexShader { matrix_instances:bool = false,normal_scale:f32 = 0.0,scale: f32 = 1.0, lift: f32 = 0.0, ops:Vec<ScalarOp> = [] }
 pub struct FragmentShader { diffuse:Color = WHITE,texture:Option<TextureSample> = .None,pattern:Option<Image> = .None, tint: Color = WHITE, ops:Vec<ColorOp> = [] }
 pub struct ComputeShader { base: f32 = 0.22, amplitude: f32 = 0.5, peak: f32 = 3.4, ops:Vec<ScalarOp> = [] }
 pub struct Program {

@@ -107,3 +107,24 @@ pub fn voxel_scene() -> bloodray.Frame {
     }
     r.take()
 }
+
+pub fn matrix_instance_scene() -> bloodray.Frame {
+    let recorder = bloodray.Recorder.new(128,64)
+    defer bloodray.Recorder.close(move recorder)
+    provide { bloodray.Record(recorder),bloodray.Matrices(128,64) } {
+        bloodray.ClearBackground(bloodray.BLACK)
+        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity())
+        bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+        let mesh = bloodray.Mesh { vertices:[bloodray.Vector3 { x:-0.04,y:-0.06,z:0.0 },bloodray.Vector3 { x:0.04,y:-0.06,z:0.0 },bloodray.Vector3 { x:0.0,y:0.06,z:0.0 }],
+            colors:[bloodray.WHITE,bloodray.WHITE,bloodray.WHITE] }
+        let transforms:Vec<bloodray.Matrix> = []
+        for i in 0i32..65 {
+            let x = -0.9+(i%13).to_f32()*0.15
+            let y = -0.8+(i/13).to_f32()*0.4
+            transforms.push(bloodray.MatrixTranslate(x,y,0.0))
+        }
+        bloodray.DrawMeshInstanced(mesh,bloodray.Material {},transforms,65)
+        bloodray.UnloadMesh(move mesh)
+    }
+    recorder.take()
+}

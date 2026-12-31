@@ -4,6 +4,7 @@ pub struct Batch {
     material:Option<Material> = .None
     revision:u64 = 0
     colors:Vec<Color> = []
+    transforms:Vec<Matrix> = []
     raster:RasterState = RasterState { image_blend:true }
     first: u64
     count: u64
@@ -43,7 +44,7 @@ priv fn batch(mut f: Frame,m: Matrix,n: u64,lines: bool,depth: bool,raster:Raste
     let size = f.batches.len()
     if size > 0 {
         let last = f.batches[size-1]
-        if last.revision == f.revision && last.colors.is_empty() && last.raster == raster && last.matrix == m && last.lines == lines && last.depth == depth {
+        if last.revision == f.revision && last.colors.is_empty() && last.transforms.is_empty() && last.raster == raster && last.matrix == m && last.lines == lines && last.depth == depth {
             f.batches[size-1].count += n
             return
         }
@@ -52,9 +53,11 @@ priv fn batch(mut f: Frame,m: Matrix,n: u64,lines: bool,depth: bool,raster:Raste
 }
 pub fn Frame.array(mut f:Frame,draw:VertexDraw,matrix:Matrix,raster:RasterState) {
     let n = draw.vertices.len()
-    if n == 0 || n%3 != 0 { return }
+    if n == 0 || n%3 != 0 || (!draw.transforms.is_empty() && !draw.colors.is_empty()) { return }
     assert !f.reuse && f.instances is .None
-    if draw.colors.is_empty() { batch(mut f,matrix,n,false,true,raster) }
+    if !draw.transforms.is_empty() {
+        f.batches.push(Batch { revision:f.revision,material:f.material.clone(),first:f.vertices.len(),count:n,matrix,lines:false,depth:true,raster,transforms:draw.transforms.clone() })
+    } else if draw.colors.is_empty() { batch(mut f,matrix,n,false,true,raster) }
     else {
         f.batches.push(Batch { revision:f.revision,material:f.material.clone(),first:f.vertices.len(),count:n,matrix,lines:false,depth:true,raster,colors:draw.colors.clone() })
     }
@@ -125,14 +128,16 @@ priv fn render_batch(f:Frame,b:Batch,p:Program,matrix:Matrix,mut img:Image,sx:f3
     let w = img.width()
     let h = img.height()
     let n: u64 = if b.lines { 2 } else { 3 }
-    for instance in 0..std.num.max(1u64,b.colors.len()) {
+    let instanceCount = std.num.max(1u64,std.num.max(b.colors.len(),b.transforms.len()))
+    for instance in 0..instanceCount {
         let i = b.first
         while i < b.first+b.count {
             if b.depth || b.material is .Some(_) {
                 let clip = Vec.new<ClipVertex>()
                 for k in i..i+n {
                     let v = f.vertices[k]
-                    clip.push(ClipVertex { position: QuaternionTransform(p.vertex.run(Vector4 { y:v.position.y+v.normal.y*p.vertex.normal_scale,..v.position }),matrix),color:if b.colors.is_empty() { v.color } else { b.colors[instance] },..v })
+                    let position = if b.transforms.is_empty() { v.position } else { QuaternionTransform(v.position,b.transforms[instance]) }
+                    clip.push(ClipVertex { position: QuaternionTransform(p.vertex.run(Vector4 { y:position.y+v.normal.y*p.vertex.normal_scale,..position }),matrix),color:if b.colors.is_empty() { v.color } else { b.colors[instance] },..v })
                 }
                 draw_region(mut img,clip,f.width,f.height,p.fragment,b.raster)
             } else {
@@ -351,7 +356,9 @@ pub fn Frame.valid(f:Frame) -> bool {
     for b in f.batches {
         let stride:u64 = if b.lines { 2 } else { 3 }
         if b.material is .Some(style) && !style.program.valid() { return false }
-        if !b.colors.is_empty() && (!b.depth || b.lines) { return false }
+        if (!b.colors.is_empty() || !b.transforms.is_empty()) && (!b.depth || b.lines) { return false }
+        if !b.colors.is_empty() && !b.transforms.is_empty() { return false }
+        if !b.transforms.is_empty() && (b.material is .None || b.material is .Some(style) && !style.program.vertex.matrix_instances) { return false }
         if b.first != cursor || b.count == 0 || b.count%stride != 0 ||
             b.count > f.vertices.len()-cursor || (b.lines && !b.depth) { return false }
         if !b.depth && b.matrix != MatrixOrtho(0.0,f.width.to_f64(),f.height.to_f64(),0.0,-1.0,1.0) {

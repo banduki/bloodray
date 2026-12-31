@@ -67,8 +67,8 @@ test "instanced mesh records all independent transformations" {
         let m = GenMeshPlane(2.0,2.0,1,1)
         DrawMeshInstanced(m,Material {},[MatrixIdentity(),MatrixTranslate(5.0,0.0,0.0)],2)
         let f = r.take()
-        assert f.vertices.len() == 12
-        assert f.vertices[6].position.x-f.vertices[0].position.x == 5.0
+        assert f.vertices.len() == 6 && f.batches.len() == 1 && f.batches[0].transforms.len() == 2
+        assert f.batches[0].transforms[1].m12 == 5.0
     }
 }
 
@@ -152,4 +152,19 @@ test "periodic mesh generation checks segment bounds and geometry" {
     for n in knot.normals { assert (n.length()-1.0).abs() < 0.0001 }
     assert GenMeshTorus(1.0,1.0,2,8).vertices.is_empty()
     assert GenMeshKnot(1.0,1.0,100000,100000).vertices.is_empty()
+}
+
+test "ordinary mesh draws never merge into an instanced batch" {
+    let recorder = Recorder.new(32,32)
+    defer Recorder.close(move recorder)
+    provide { Record(recorder),Matrices(32,32) } {
+        let mesh = GenMeshPlane(2.0,2.0,1,1)
+        DrawMeshInstanced(mesh,Material {},[MatrixIdentity(),MatrixTranslate(4.0,0.0,0.0)],2)
+        DrawMesh(mesh,Material {},MatrixIdentity())
+        DrawMeshInstanced(mesh,Material {},[MatrixTranslate(8.0,0.0,0.0)],1)
+        let frame = recorder.take()
+        assert frame.valid() && frame.batches.len() == 3
+        assert frame.batches[0].transforms.len() == 2 && frame.batches[1].transforms.is_empty() && frame.batches[2].transforms.len() == 1
+        assert frame.vertices.len() == 18
+    }
 }

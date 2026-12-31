@@ -138,6 +138,7 @@ pub fn VertexPool.attribute(p:VertexPool,index:u32,vertex:u32,instance:u32) -> O
     .Some(Vector4 { x:v[0],y:v[1],z:v[2],w:v[3] })
 }
 pub struct VertexDraw {
+    transforms:Vec<Matrix> = []
     vertices:Vec<ClipVertex> = []
     colors:Vec<Color> = []
 }

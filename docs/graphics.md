@@ -117,7 +117,7 @@ The `--outlines` generator builds a minimal original sfnt in Blood. One glyph is
 
 A generated cube renders through the model API. The 64×64 Metal validation scene matched software replay without mismatched pixels. The reference capture checks model validity and bounding boxes. An original OBJ triangle also compares positions, UVs and normals with raylib. The OBJ importer supports positive and negative indices, independent UV and normal indices, polygon fans, material groups and basic MTL colors, opacity and shininess.
 
-Mesh drawing currently expands indexed triangles into a recorded vertex stream and applies object transformations on the CPU. Instanced draws issue a draw for each transform. Persistent Metal mesh buffers and hardware instancing remain open. OBJ texture maps, richer MTL parameters and non-OBJ model loading remain open. The native capture test files contain generated geometry only.
+Mesh drawing currently expands indexed triangles into a recorded vertex stream and applies object transformations on the CPU. Instanced draws share one recorded vertex stream and submit per-instance matrices with Metal instanced draws in groups of up to 64. A custom vertex stage that depends on normals still uses separate draws. Persistent Metal mesh buffers remain open. OBJ texture maps, richer MTL parameters and non-OBJ model loading remain open. The native capture test files contain generated geometry only.
 
 ## Initial glTF and GLB loading
 
@@ -150,3 +150,5 @@ The cubic map generator builds floor and ceiling faces for black cells and expos
 The procedural cylinder and cone use eight height subdivisions, welded smooth side normals and separate caps. Four native reference cases compare every generated position, normal and UV at different sizes and slice counts. Their generated geometry also appears in the Metal primitive scene. Very small dimensions and zero-scale normal behavior need further qualification.
 
 The torus and trefoil knot generators use a periodic parameter grid with welded normals. Two sizes and tessellations for each are compared with the pinned raylib build. The knot comparison permits an absolute difference of 0.0001 in each component because a near-zero normal component varies under floating-point cancellation. The Metal primitive scene includes both meshes.
+
+The 65-instance matrix scene crosses the 64-matrix inline upload boundary and compares its software replay with Metal under API validation. The positions and coverage match exactly in the uniform-color fixture. A gradient-color version differed by one channel value at 32 pixels due to interpolation rounding and remains a qualification case. Geometry is still uploaded for each recorded frame, and instance transforms are bounded by the inline Metal argument limit per draw.

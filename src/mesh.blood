@@ -111,5 +111,33 @@ pub fn GenMeshTangents(mut mesh:Mesh) {
 
 pub fn DrawMeshInstanced(mesh:Mesh,material:Material,transforms:[Matrix],instances:i32) needs { Drawing,RenderState } {
     if instances <= 0 || instances.to_u64() > transforms.len() { return }
-    for i in 0..instances.to_u64() { DrawMesh(mesh,material,transforms[i]) }
+    // The custom normal-dependent stage requires a separate normal matrix per
+    // instance. Keep its existing per-draw behavior until that stage is bound.
+    if material.program.vertex.normal_scale != 0.0 {
+        for i in 0..instances.to_u64() { DrawMesh(mesh,material,transforms[i]) }
+        return
+    }
+    let count = if mesh.indices.is_empty() { mesh.vertices.len() } else { mesh.indices.len() }
+    if count%3 != 0 || count == 0 { return }
+    let vertices = Vec.with_capacity<ClipVertex>(count)
+    for i in 0..count {
+        let index = if mesh.indices.is_empty() { i } else { mesh.indices[i].to_u64() }
+        if index >= mesh.vertices.len() { return }
+        let p = if mesh.animVertices.len() == mesh.vertices.len() { mesh.animVertices[index] } else { mesh.vertices[index] }
+        let uv = if index < mesh.texcoords.len() { mesh.texcoords[index] } else { Vector2Zero() }
+        let color = if index < mesh.colors.len() { mesh.colors[index] } else { WHITE }
+        let normal = if index < mesh.normals.len() { mesh.normals[index] } else { Vector3 { x:0.0,y:0.0,z:1.0 } }
+        vertices.push(ClipVertex { position:Vector4 { x:p.x,y:p.y,z:p.z,w:1.0 },color,uv,normal })
+    }
+    let matrices:Vec<Matrix> = []
+    for i in 0..instances.to_u64() {
+        for value in MatrixToFloatV(transforms[i]) { if !value.is_finite() { return } }
+        matrices.push(transforms[i])
+    }
+    let prior = Drawing.material()
+    let style = material.clone()
+    style.program.vertex.matrix_instances = true
+    Drawing.bind(style)
+    submit_array(VertexDraw { vertices:move vertices,transforms:move matrices })
+    Drawing.restore(prior)
 }
