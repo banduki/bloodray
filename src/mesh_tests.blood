@@ -188,3 +188,18 @@ fn mesh_material_pixel(modelDraw:bool,instanced:bool) -> Color {
     }
     recorder.take().replay().get_pixel(8,8)
 }
+
+test "resident batches retain software replay and do not merge with ordinary draws" {
+    let frame = Frame.new(8,8)
+    frame.clear(BLACK)
+    let material = Material {}
+    material.program.vertex.matrix_instances = true
+    frame.bind(material)
+    let vertices = [ClipVertex { position:Vector4 { x:-0.9,y:-0.9,z:0.0,w:1.0 },color:WHITE },
+        ClipVertex { position:Vector4 { x:0.9,y:-0.9,z:0.0,w:1.0 },color:WHITE },
+        ClipVertex { position:Vector4 { x:0.0,y:0.9,z:0.0,w:1.0 },color:WHITE }]
+    frame.array(VertexDraw { vertices:vertices.to_vec(),transforms:[MatrixIdentity()],resident:7 },MatrixIdentity(),RasterState {})
+    frame.array(VertexDraw { vertices:vertices.to_vec() },MatrixIdentity(),RasterState {})
+    assert frame.valid() && frame.batches.len() == 2 && frame.batches[0].resident == 7 && frame.batches[1].resident == 0
+    assert frame.replay().get_pixel(4,4) == WHITE
+}

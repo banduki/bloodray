@@ -141,6 +141,7 @@ pub struct VertexDraw {
     transforms:Vec<Matrix> = []
     vertices:Vec<ClipVertex> = []
     colors:Vec<Color> = []
+    resident:u64 = 0
 }
 priv fn vertex_color(c:Vector4) -> Color {
     Color { r:byte((c.x*255.0).round()),g:byte((c.y*255.0).round()),
@@ -320,7 +321,7 @@ priv fn draw_array(offset:i32,count:i32,instances:i32,indexed:bool,indices:[u16]
     }
     submit_array(draw)
 }
-priv fn submit_array(draw:VertexDraw) needs { RenderState,Drawing } {
+pub fn submit_array(draw:VertexDraw) needs { RenderState,Drawing } {
     let w = rlGetFramebufferWidth()
     let h = rlGetFramebufferHeight()
     let raster = RenderState.raster()

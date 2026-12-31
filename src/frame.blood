@@ -5,6 +5,7 @@ pub struct Batch {
     revision:u64 = 0
     colors:Vec<Color> = []
     transforms:Vec<Matrix> = []
+    resident:u64 = 0
     raster:RasterState = RasterState { image_blend:true }
     first: u64
     count: u64
@@ -44,7 +45,7 @@ priv fn batch(mut f: Frame,m: Matrix,n: u64,lines: bool,depth: bool,raster:Raste
     let size = f.batches.len()
     if size > 0 {
         let last = f.batches[size-1]
-        if last.revision == f.revision && last.colors.is_empty() && last.transforms.is_empty() && last.raster == raster && last.matrix == m && last.lines == lines && last.depth == depth {
+        if last.resident == 0 && last.revision == f.revision && last.colors.is_empty() && last.transforms.is_empty() && last.raster == raster && last.matrix == m && last.lines == lines && last.depth == depth {
             f.batches[size-1].count += n
             return
         }
@@ -53,10 +54,10 @@ priv fn batch(mut f: Frame,m: Matrix,n: u64,lines: bool,depth: bool,raster:Raste
 }
 pub fn Frame.array(mut f:Frame,draw:VertexDraw,matrix:Matrix,raster:RasterState) {
     let n = draw.vertices.len()
-    if n == 0 || n%3 != 0 || (!draw.transforms.is_empty() && !draw.colors.is_empty()) { return }
+    if n == 0 || n%3 != 0 || (!draw.transforms.is_empty() && !draw.colors.is_empty()) || (draw.resident != 0 && draw.transforms.is_empty()) { return }
     assert !f.reuse && f.instances is .None
     if !draw.transforms.is_empty() {
-        f.batches.push(Batch { revision:f.revision,material:f.material.clone(),first:f.vertices.len(),count:n,matrix,lines:false,depth:true,raster,transforms:draw.transforms.clone() })
+        f.batches.push(Batch { revision:f.revision,material:f.material.clone(),first:f.vertices.len(),count:n,matrix,lines:false,depth:true,raster,transforms:draw.transforms.clone(),resident:draw.resident })
     } else if draw.colors.is_empty() { batch(mut f,matrix,n,false,true,raster) }
     else {
         f.batches.push(Batch { revision:f.revision,material:f.material.clone(),first:f.vertices.len(),count:n,matrix,lines:false,depth:true,raster,colors:draw.colors.clone() })
@@ -359,6 +360,7 @@ pub fn Frame.valid(f:Frame) -> bool {
         if (!b.colors.is_empty() || !b.transforms.is_empty()) && (!b.depth || b.lines) { return false }
         if !b.colors.is_empty() && !b.transforms.is_empty() { return false }
         if !b.transforms.is_empty() && (b.material is .None || b.material is .Some(style) && !style.program.vertex.matrix_instances) { return false }
+        if b.resident != 0 && b.transforms.is_empty() { return false }
         if b.first != cursor || b.count == 0 || b.count%stride != 0 ||
             b.count > f.vertices.len()-cursor || (b.lines && !b.depth) { return false }
         if !b.depth && b.matrix != MatrixOrtho(0.0,f.width.to_f64(),f.height.to_f64(),0.0,-1.0,1.0) {

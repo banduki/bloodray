@@ -11,6 +11,38 @@ pub linear struct ResidentMesh {
     priv index_kind:u64
     priv indices:Vec<u32>
 }
+// The desktop host owns each retained binding until its recorded frame is
+// replaced. Metal command buffers keep the same objects alive in flight.
+pub service ResidentDrawing { fn retain(mesh:view ResidentMesh) -> u64 }
+pub fn DrawResidentMesh(mesh:view ResidentMesh,material:bloodray.Material,transforms:[bloodray.Matrix]) -> bool needs { ResidentDrawing,bloodray.Drawing,bloodray.RenderState } {
+    if transforms.is_empty() || transforms.len() > 1048576 || !material.program.valid() || material.program.vertex.normal_scale != 0.0 { return false }
+    for transform in transforms { for value in bloodray.MatrixToFloatV(transform) { if !value.is_finite() { return false } } }
+    let count = if mesh.indices.is_empty() { mesh.shadow.len() } else { mesh.indices.len() }
+    let vertices = Vec.with_capacity<bloodray.ClipVertex>(count)
+    for i in 0..count {
+        let index = if mesh.indices.is_empty() { i } else { mesh.indices[i].to_u64() }
+        if index >= mesh.shadow.len() { return false }
+        vertices.push(mesh.shadow[index])
+    }
+    let matrices:Vec<bloodray.Matrix> = []
+    for transform in transforms { matrices.push(transform) }
+    let token = ResidentDrawing.retain(mesh)
+    if token == 0 { return false }
+    let style = material.clone()
+    if !style.maps.is_empty() { style.program.fragment.diffuse = bloodray.ColorTint(style.program.fragment.diffuse,style.maps[0].color) }
+    style.program.vertex.matrix_instances = true
+    let previous = bloodray.Drawing.material()
+    bloodray.Drawing.bind(style)
+    bloodray.submit_array(bloodray.VertexDraw { vertices:move vertices,transforms:move matrices,resident:token })
+    bloodray.Drawing.restore(previous)
+    true
+}
+priv fn release_resident_bindings(bindings:[ResidentBinding]) needs { AppKit } {
+    for item in bindings {
+        AppKit.release(item.vertices)
+        if item.indices is .Some(indices) { AppKit.release(indices) }
+    }
+}
 priv fn resident_indices(device:Obj,indices:[u32]) -> Option<(Obj,u64)> needs { Metal } {
     let small = true
     for index in indices { if index > 65535 { small = false; break } }

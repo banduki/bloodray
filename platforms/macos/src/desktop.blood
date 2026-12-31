@@ -164,7 +164,7 @@ fn snapshot(s:Session,g:Gpu) -> Option<bloodray.Image> needs { AppKit,Device,Met
     defer AppKit.release(target)
     let .Some(depth) = attachment(g,w,h,true) else { return .None }
     defer AppKit.release(depth)
-    let .Some(cmd) = encode(g,frame,s.slot,target,depth,s.resident) else { return .None }
+    let .Some(cmd) = encode_resident(g,frame,s.slot,target,depth,s.resident,s.resident_draws) else { return .None }
     Metal.commit(cmd)
     Metal.wait(cmd)
     if Metal.status(cmd) != 4 { return .None }

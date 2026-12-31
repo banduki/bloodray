@@ -234,6 +234,9 @@ priv struct Session {
     pending: [Option<Obj>;3] = [.None,.None,.None]
     slot: u64 = 0
     resident: Option<Obj> = .None
+    resident_pending:Vec<ResidentBinding> = []
+    resident_draws:Vec<ResidentBinding> = []
+    next_resident:u64 = 1
     commands: Option<bloodray.Frame> = .None
     depth: Option<Obj> = .None
     pixels_w: u64 = 0
@@ -371,17 +374,31 @@ priv fn release_window(state: view std.sync.Shared<std.sync.Mutex<Vec<Session>>>
             if item is .Some(cmd) { Metal.wait(cmd); AppKit.release(cmd) }
         }
         if last.resident is .Some(buffer) { AppKit.release(buffer) }
+        release_resident_bindings(last.resident_pending)
+        release_resident_bindings(last.resident_draws)
         if last.depth is .Some(d) { AppKit.release(d) }
         AppKit.close(win)
         AppKit.release(win)
     }
 }
 
-pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.WindowHost,bloodray.CameraControls,bloodray.Desktop needs { AppKit,Metal,Device,FoundationPaths,std.sys.Clock,std.sys.Stdio,std.sys.Fs } {
+pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.WindowHost,bloodray.CameraControls,bloodray.Desktop,ResidentDrawing needs { AppKit,Metal,Device,FoundationPaths,std.sys.Clock,std.sys.Stdio,std.sys.Fs } {
     let state: std.sync.Shared<std.sync.Mutex<Vec<Session>>> = std.sync.Shared.new_mutex<Vec<Session>>([])
     let config:std.cell.Cell<u32> = initial_config()
     let tape:std.sync.Shared<std.sync.Mutex<bloodray.EventRecorder>> = new_tape()
     defer release_window(state)
+    fn retain(mesh:view ResidentMesh) -> u64 {
+        if mesh.queue.raw != renderer.bindings.queue.raw { return 0 }
+        std.sync.Shared.with_mutex<Vec<Session>,u64>(state, |mut sessions:Vec<Session>| {
+            if sessions.is_empty() || !sessions[0].drawing || sessions[0].next_resident == std.u64.MAX || sessions[0].resident_pending.len() >= 65536 { return 0u64 }
+            let token = sessions[0].next_resident
+            sessions[0].next_resident += 1
+            let indices:Option<Obj> = if mesh.index_buffer is .Some(index) { .Some(Metal.keep(index)) } else { .None }
+            let count = if mesh.indices.is_empty() { mesh.shadow.len() } else { mesh.indices.len() }
+            sessions[0].resident_pending.push(ResidentBinding { token,vertices:Metal.keep(mesh.buffer),indices,index_kind:mesh.index_kind,count })
+            token
+        })
+    }
     fn capture() -> Option<bloodray.Image> { snapshot(session(state),renderer.bindings) }
     fn open_url(url:str) -> bool {
         let text = title_string(url)
@@ -640,9 +657,31 @@ pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.W
     }
 }
 
+// Resident batches keep a software copy for replay, but desktop submission
+// uploads only nonresident vertices. Batch offsets are rewritten for that buffer.
+priv fn compact_resident_frame(mut frame:bloodray.Frame,bindings:[ResidentBinding]) -> bool {
+    let packed:Vec<bloodray.ClipVertex> = []
+    for i in 0..frame.batches.len() {
+        let b = frame.batches[i].clone()
+        if b.resident != 0 {
+            let found = false
+            for source in bindings { if source.token == b.resident && source.count == b.count { found = true; break } }
+            if !found { return false }
+            b.first = 0
+        } else {
+            let first = b.first
+            b.first = packed.len()
+            for j in first..first+b.count { packed.push(frame.vertices[j]) }
+        }
+        frame.batches[i] = move b
+    }
+    frame.vertices = move packed
+    true
+}
 priv fn present(mut s:Session,g:Gpu,move f:bloodray.Frame) -> bool needs { Metal,AppKit,Device } {
     if !f.valid() { return false }
     if !f.reuse {
+        if !compact_resident_frame(mut f,s.resident_pending) { return false }
         let next:Option<Obj> = .None
         if !f.vertices.is_empty() {
             let .Some(buffer) = Metal.buffer(g.device,f.vertices,f.vertices.len()*std.mem.size_of<bloodray.ClipVertex>(),0) else { return false }
@@ -650,8 +689,13 @@ priv fn present(mut s:Session,g:Gpu,move f:bloodray.Frame) -> bool needs { Metal
         }
         if s.resident is .Some(old) { AppKit.release(old) }
         s.resident = next
+        release_resident_bindings(s.resident_draws)
+        s.resident_draws = std.mem.take(mut s.resident_pending)
         f.vertices = []
         s.commands = .Some(move f)
+    } else if !s.resident_pending.is_empty() {
+        release_resident_bindings(s.resident_pending)
+        s.resident_pending = []
     }
     if AppKit.minimized(s.win) || (s.flags & 128) != 0 { return true }
     let bounds = Metal.bounds(s.surface)
@@ -678,7 +722,7 @@ priv fn present(mut s:Session,g:Gpu,move f:bloodray.Frame) -> bool needs { Metal
     let .Some(depth) = s.depth else { return false }
     let .Some(commands) = s.commands else { return false }
     let .Some(drawable) = Metal.next(s.metal_layer) else { return true }
-    let .Some(cmd) = encode(g,commands,slot,Metal.target(drawable),depth,s.resident) else { return false }
+    let .Some(cmd) = encode_resident(g,commands,slot,Metal.target(drawable),depth,s.resident,s.resident_draws) else { return false }
     Metal.present(cmd,drawable)
     s.pending[slot] = .Some(Metal.keep(cmd))
     Metal.commit(cmd)
@@ -713,6 +757,7 @@ pub fn main() -> u8 fails { std.sys.IoError,std.NotFound } {
             let renderer = Renderer { bindings:g }
             defer Renderer.close(move renderer)
             if args.contains("--bench") { return benchmark(g,args.contains("--precomputed"))? }
+            if args.contains("--resident-desktop") { return resident_desktop_verify(renderer) }
             if args.contains("--verify") {
                 verify_storage(renderer)
                 verify_textures(renderer)?

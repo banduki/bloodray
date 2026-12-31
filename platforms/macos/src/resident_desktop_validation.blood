@@ -1,0 +1,111 @@
+namespace mac
+
+// Exercises real desktop submission, including interleaved immediate and
+// resident draws, copy-on-write updates, close-before-submit and frame reuse.
+priv fn resident_desktop_verify(owner:view Renderer) -> u8 needs { AppKit,Device,Metal,FoundationPaths,std.sys.Clock,std.sys.Stdio,std.sys.Fs } {
+    let app = AppKit.shared(AppKit.app_class())
+    let _policy = AppKit.policy(app,0)
+    AppKit.launch(app)
+    let source = bloodray.Mesh { vertices:[bloodray.Vector3 { x:-0.35,y:-0.35,z:0.0 },bloodray.Vector3 { x:0.35,y:-0.35,z:0.0 },
+        bloodray.Vector3 { x:0.35,y:0.35,z:0.0 },bloodray.Vector3 { x:-0.35,y:0.35,z:0.0 }],indices:[0,1,2,0,2,3] }
+    let changed = source.clone()
+    changed.indices = [0,1,2,0,1,2]
+    let left = [bloodray.MatrixTranslate(-0.5,0.0,0.0)]
+    let right = [bloodray.MatrixTranslate(0.5,0.0,0.0)]
+    let material = bloodray.LoadMaterialDefault()
+    material.maps[0].color = bloodray.Color { r:80,g:160,b:240,a:255 }
+    let expectedRecorder = bloodray.Recorder.new(64,64)
+    defer bloodray.Recorder.close(move expectedRecorder)
+    provide { bloodray.Record(expectedRecorder),bloodray.Matrices(64,64) } {
+        bloodray.ClearBackground(bloodray.BLACK)
+        bloodray.DrawRectangle(0,0,64,64,bloodray.DARKGRAY)
+        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity())
+        bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+        bloodray.DrawMeshInstanced(source,material,left,1)
+        bloodray.DrawMeshInstanced(changed,material,right,1)
+        bloodray.DrawRectangle(30,0,4,64,bloodray.RED)
+    }
+    let reference = expectedRecorder.take()
+    let expected = reference.replay()
+    let compact = reference.clone()
+    let fake:Vec<ResidentBinding> = []
+    for i in 0..compact.batches.len() {
+        if !compact.batches[i].transforms.is_empty() {
+            let token = fake.len()+1
+            compact.batches[i].resident = token
+            fake.push(ResidentBinding { token,vertices:Obj { raw:0 },indices:.None,index_kind:0,count:compact.batches[i].count })
+        }
+    }
+    let .Some(fallback) = owner.prepare(compact.clone()) else { return 121 }
+    let work = owner.offscreen(fallback,0)
+    PreparedFrame.close(move fallback)
+    let .Some(recording) = move work else { return 122 }
+    let .Some(offscreen) = Submission.read(Recording.submit(move recording)) else { return 123 }
+    for y in 0i32..64 { for x in 0i32..64 { if offscreen.get_pixel(x,y) != expected.get_pixel(x,y) { return 124 } } }
+    if fake.len() != 2 || !compact_resident_frame(mut compact,fake) || compact.vertices.len() != 12 { return 116 }
+    let r = bloodray.Recorder.new(64,64)
+    defer bloodray.Recorder.close(move r)
+    provide { Native(r,owner) } {
+        bloodray.SetConfigFlags(0)
+        bloodray.InitWindow(64,64,"bloodray resident mesh verification")
+        defer bloodray.CloseWindow()
+        if !bloodray.IsWindowReady() { return 101 }
+        let .Some(mesh) = owner.upload_mesh(source,false) else { return 102 }
+        let .Some(other) = Renderer.open(bloodray.Program {},scenes.indexed_tower(),11) else { ResidentMesh.close(move mesh); return 118 }
+        defer Renderer.close(move other)
+        let .Some(foreign) = other.upload_mesh(source,false) else { ResidentMesh.close(move mesh); return 119 }
+        provide { bloodray.Record(r),bloodray.Matrices(64,64) } {
+            if DrawResidentMesh(mesh,material,left) { ResidentMesh.close(move foreign); ResidentMesh.close(move mesh); return 103 }
+            bloodray.BeginDrawing()
+            if DrawResidentMesh(foreign,material,left) { ResidentMesh.close(move foreign); ResidentMesh.close(move mesh); return 120 }
+            ResidentMesh.close(move foreign)
+            bloodray.ClearBackground(bloodray.BLACK)
+            bloodray.DrawRectangle(0,0,64,64,bloodray.DARKGRAY)
+            bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity())
+            bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+            if !DrawResidentMesh(mesh,material,left) || !mesh.update_indices(3,[0u32,1,2]) || !DrawResidentMesh(mesh,material,right) {
+                ResidentMesh.close(move mesh); return 104
+            }
+            ResidentMesh.close(move mesh)
+            bloodray.DrawRectangle(30,0,4,64,bloodray.RED)
+            bloodray.EndDrawing()
+        }
+        let .Some(actual) = bloodray.Desktop.capture() else { return 105 }
+        if actual.width() != 64 || actual.height() != 64 { return 106 }
+        for y in 0i32..64 { for x in 0i32..64 { if actual.get_pixel(x,y) != expected.get_pixel(x,y) { return 107 } } }
+        bloodray.BeginDrawing()
+        r.repeat()
+        bloodray.EndDrawing()
+        let .Some(replayed) = bloodray.Desktop.capture() else { return 108 }
+        for y in 0i32..64 { for x in 0i32..64 { if replayed.get_pixel(x,y) != expected.get_pixel(x,y) { return 109 } } }
+
+        provide { bloodray.Record(expectedRecorder),bloodray.Matrices(64,64) } {
+            bloodray.ClearBackground(bloodray.BLACK)
+            bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity())
+            bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+            bloodray.DrawMeshInstanced(source,material,[bloodray.MatrixIdentity()],1)
+        }
+        let expectedOnly = expectedRecorder.take().replay()
+        let .Some(only) = owner.upload_mesh(source,false) else { return 110 }
+        provide { bloodray.Record(r),bloodray.Matrices(64,64) } {
+            bloodray.BeginDrawing()
+            bloodray.ClearBackground(bloodray.BLACK)
+            bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity())
+            bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+            if !DrawResidentMesh(only,material,[bloodray.MatrixIdentity()]) { ResidentMesh.close(move only); return 111 }
+            ResidentMesh.close(move only)
+            bloodray.EndDrawing()
+        }
+        let .Some(onlyImage) = bloodray.Desktop.capture() else { return 112 }
+        for y in 0i32..64 { for x in 0i32..64 { if onlyImage.get_pixel(x,y) != expectedOnly.get_pixel(x,y) { return 113 } } }
+
+        provide { bloodray.Record(r),bloodray.Matrices(64,64) } {
+            bloodray.BeginDrawing()
+            bloodray.ClearBackground(bloodray.BLUE)
+            bloodray.EndDrawing()
+        }
+        let .Some(cleared) = bloodray.Desktop.capture() else { return 114 }
+        if cleared.get_pixel(32,32) != bloodray.BLUE { return 115 }
+    }
+    0
+}
