@@ -1,0 +1,72 @@
+namespace bloodray
+
+// Captured from original skinned M3D fixtures.
+test "native M3D skeleton and animation 0" {
+    let model = load_m3d(animated_m3d())
+    let count = 0i32
+    let animations = m3d_animations(animated_m3d(),mut count)
+    assert IsModelValid(model) && model.skeleton.bones.len() == 2 && count == 1
+    assert animations[0].keyframePoses.len() == 4 && IsModelAnimationValid(model,animations[0])
+    assert model.meshes[0].boneIndices[0][0] == 0 && (model.meshes[0].boneWeights[0].x-1.0).abs() < 0.00001
+    assert model.meshes[0].boneIndices[1][0] == 0 && (model.meshes[0].boneWeights[1].x-1.0).abs() < 0.00001
+    assert model.meshes[0].boneIndices[2][0] == 0 && (model.meshes[0].boneWeights[2].x-1.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[0][0].translation.x-0.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[0][0].rotation.z-0.0).abs() < 0.00001 && (animations[0].keyframePoses[0][0].rotation.w-1.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[1][0].translation.x-0.5).abs() < 0.00001
+    assert (animations[0].keyframePoses[1][0].rotation.z-0.0).abs() < 0.00001 && (animations[0].keyframePoses[1][0].rotation.w-1.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[2][0].translation.x-1.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[2][0].rotation.z-0.0).abs() < 0.00001 && (animations[0].keyframePoses[2][0].rotation.w-1.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[3][0].translation.x-0.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[3][0].rotation.z-0.0).abs() < 0.00001 && (animations[0].keyframePoses[3][0].rotation.w-1.0).abs() < 0.00001
+}
+test "native M3D skeleton and animation 1" {
+    let model = load_m3d(rotated_m3d())
+    let count = 0i32
+    let animations = m3d_animations(rotated_m3d(),mut count)
+    assert IsModelValid(model) && model.skeleton.bones.len() == 2 && count == 1
+    assert animations[0].keyframePoses.len() == 8 && IsModelAnimationValid(model,animations[0])
+    assert model.meshes[0].boneIndices[0][0] == 0 && (model.meshes[0].boneWeights[0].x-1.0).abs() < 0.00001
+    assert model.meshes[0].boneIndices[1][0] == 0 && (model.meshes[0].boneWeights[1].x-1.0).abs() < 0.00001
+    assert model.meshes[0].boneIndices[2][0] == 0 && (model.meshes[0].boneWeights[2].x-1.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[0][0].translation.x-0.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[0][0].rotation.z-0.0).abs() < 0.00001 && (animations[0].keyframePoses[0][0].rotation.w-1.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[1][0].translation.x-0.25).abs() < 0.00001
+    assert (animations[0].keyframePoses[1][0].rotation.z-0.19506422).abs() < 0.00001 && (animations[0].keyframePoses[1][0].rotation.w-0.98079056).abs() < 0.00001
+    assert (animations[0].keyframePoses[2][0].translation.x-0.5).abs() < 0.00001
+    assert (animations[0].keyframePoses[2][0].rotation.z-0.38268343).abs() < 0.00001 && (animations[0].keyframePoses[2][0].rotation.w-0.92387956).abs() < 0.00001
+    assert (animations[0].keyframePoses[3][0].translation.x-0.75).abs() < 0.00001
+    assert (animations[0].keyframePoses[3][0].rotation.z-0.55559236).abs() < 0.00001 && (animations[0].keyframePoses[3][0].rotation.w-0.8314549).abs() < 0.00001
+    assert (animations[0].keyframePoses[4][0].translation.x-1.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[4][0].rotation.z-0.7071068).abs() < 0.00001 && (animations[0].keyframePoses[4][0].rotation.w-0.7071068).abs() < 0.00001
+    assert (animations[0].keyframePoses[5][0].translation.x-0.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[5][0].rotation.z-0.0).abs() < 0.00001 && (animations[0].keyframePoses[5][0].rotation.w-1.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[6][0].translation.x-0.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[6][0].rotation.z-0.0).abs() < 0.00001 && (animations[0].keyframePoses[6][0].rotation.w-1.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[7][0].translation.x-0.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[7][0].rotation.z-0.0).abs() < 0.00001 && (animations[0].keyframePoses[7][0].rotation.w-1.0).abs() < 0.00001
+}
+test "native M3D skeleton and animation 2" {
+    let model = load_m3d(hierarchy_m3d())
+    let count = 0i32
+    let animations = m3d_animations(hierarchy_m3d(),mut count)
+    assert IsModelValid(model) && model.skeleton.bones.len() == 3 && count == 1
+    assert animations[0].keyframePoses.len() == 4 && IsModelAnimationValid(model,animations[0])
+    assert model.meshes[0].boneIndices[0][0] == 0 && (model.meshes[0].boneWeights[0].x-0.5019608).abs() < 0.00001
+    assert model.meshes[0].boneIndices[0][1] == 1 && (model.meshes[0].boneWeights[0].y-0.49803922).abs() < 0.00001
+    assert model.meshes[0].boneIndices[1][0] == 0 && (model.meshes[0].boneWeights[1].x-0.5019608).abs() < 0.00001
+    assert model.meshes[0].boneIndices[1][1] == 1 && (model.meshes[0].boneWeights[1].y-0.49803922).abs() < 0.00001
+    assert model.meshes[0].boneIndices[2][0] == 0 && (model.meshes[0].boneWeights[2].x-0.5019608).abs() < 0.00001
+    assert model.meshes[0].boneIndices[2][1] == 1 && (model.meshes[0].boneWeights[2].y-0.49803922).abs() < 0.00001
+    assert (animations[0].keyframePoses[0][1].translation.x-1.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[0][0].translation.x-0.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[0][0].rotation.z-0.0).abs() < 0.00001 && (animations[0].keyframePoses[0][0].rotation.w-1.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[1][1].translation.x-1.5).abs() < 0.00001
+    assert (animations[0].keyframePoses[1][0].translation.x-0.5).abs() < 0.00001
+    assert (animations[0].keyframePoses[1][0].rotation.z-0.0).abs() < 0.00001 && (animations[0].keyframePoses[1][0].rotation.w-1.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[2][1].translation.x-2.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[2][0].translation.x-1.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[2][0].rotation.z-0.0).abs() < 0.00001 && (animations[0].keyframePoses[2][0].rotation.w-1.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[3][1].translation.x-1.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[3][0].translation.x-0.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[3][0].rotation.z-0.0).abs() < 0.00001 && (animations[0].keyframePoses[3][0].rotation.w-1.0).abs() < 0.00001
+}

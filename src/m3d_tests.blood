@@ -57,3 +57,52 @@ test "M3D coordinate encodings distinguish signed positions and unsigned UVs" {
     assert m3d_coord([0u8,0,0,0,0,0,248,63],0,3) == .Some(1.5)
     assert m3d_coord([0u8,0,128,127],0,2) == .None
 }
+
+fn animated_m3d() -> Vec<u8> {
+    [51u8,68,77,79,193,0,0,0,72,69,65,68,30,0,0,0,0,0,128,63,194,3,252,3,0,0,0,0,114,111,111,116,0,119,97,108,107,0,86,82,84,83,93,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,254,0,0,128,63,0,0,0,0,0,0,0,0,0,0,128,63,255,66,79,78,69,15,0,0,0,1,1,255,4,0,3,0,77,69,83,72,12,0,0,0,48,0,1,2,65,67,84,78,31,0,0,0,9,2,0,68,0,0,0,0,0,0,0,1,0,0,3,34,0,0,0,1,0,4,3,79,77,68,51]
+}
+test "M3D imported animation skins the mesh and supports file loading" {
+    let model = load_m3d(animated_m3d())
+    let count = 0i32
+    let anims = m3d_animations(animated_m3d(),mut count)
+    assert count == 1 && anims[0].name == "walk" && model.skeleton.bones[0].name == "root"
+    UpdateModelAnimation(mut model,anims[0],1.0)
+    assert (model.meshes[0].animVertices[1].x-1.5).abs() < 0.00001
+    let hierarchy = load_m3d(hierarchy_m3d())
+    let hierarchicalAnimations = m3d_animations(hierarchy_m3d(),mut count)
+    UpdateModelAnimation(mut hierarchy,hierarchicalAnimations[0],1.0)
+    assert (hierarchy.meshes[0].animVertices[1].x-1.5).abs() < 0.00001
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            assert SaveFileData("animated.m3d",animated_m3d())
+            let loaded = LoadModel("animated.m3d")
+            let animations = LoadModelAnimations("animated.m3d",mut count)
+            assert IsModelValid(loaded) && count == 1 && IsModelAnimationValid(loaded,animations[0])
+        }
+    }
+}
+test "M3D rig rejects malformed hierarchy, influences and animation records" {
+    let source = animated_m3d()
+    for i in 0..source.len() {
+        let count = 99i32
+        assert m3d_animations(source.view_range(0,i),mut count).is_empty() && count == 0
+    }
+    let parent = source.clone(); parent[141] = 0
+    assert !IsModelValid(load_m3d(parent))
+    let influence = source.clone(); influence[145] = 1
+    assert !IsModelValid(load_m3d(influence))
+    let target = source.clone(); target[186] = 99
+    let count = 99i32
+    assert m3d_animations(target,mut count).is_empty() && count == 0
+    let fallback = source.clone(); fallback[62] = 255
+    let model = load_m3d(fallback)
+    assert IsModelValid(model) && model.meshes[0].boneIndices[0][0] == 1 && model.meshes[0].boneWeights[0].x == 1.0
+}
+
+fn rotated_m3d() -> Vec<u8> {
+    [51u8,68,77,79,210,0,0,0,72,69,65,68,30,0,0,0,0,0,128,63,194,3,252,3,0,0,0,0,114,111,111,116,0,119,97,108,107,0,86,82,84,83,110,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,254,0,0,128,63,0,0,0,0,0,0,0,0,0,0,128,63,255,0,0,0,0,0,0,0,0,243,4,53,63,243,4,53,63,254,66,79,78,69,15,0,0,0,1,1,255,4,0,3,0,77,69,83,72,12,0,0,0,48,0,1,2,65,67,84,78,31,0,0,0,9,2,0,136,0,0,0,0,0,0,0,1,0,0,3,68,0,0,0,1,0,4,5,79,77,68,51]
+}
+
+fn hierarchy_m3d() -> Vec<u8> {
+    [51u8,68,77,79,200,0,0,0,72,69,65,68,30,0,0,0,0,0,128,63,194,19,252,3,0,0,0,0,114,111,111,116,0,119,97,108,107,0,86,82,84,83,93,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,128,63,0,0,0,0,0,0,128,63,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,128,63,254,0,0,128,63,0,0,0,0,0,0,0,0,0,0,128,63,255,66,79,78,69,22,0,0,0,2,1,255,4,0,3,0,4,1,3,128,127,0,1,77,69,83,72,12,0,0,0,48,0,1,2,65,67,84,78,31,0,0,0,9,2,0,68,0,0,0,0,0,0,0,1,0,0,3,34,0,0,0,1,0,4,3,79,77,68,51]
+}

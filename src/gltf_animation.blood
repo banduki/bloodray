@@ -154,6 +154,7 @@ pub fn LoadModelAnimations(path:str,mut animCount:i32) -> Vec<ModelAnimation> ne
     animCount = 0
     let .Some(bytes) = LoadFileData(path) else { return [] }
     if has_extension(path,".iqm") { return iqm_animations(bytes,mut animCount) }
+    if has_extension(path,".m3d") { return m3d_animations(bytes,mut animCount) }
     if !has_extension(path,".gltf;.glb") { return [] }
     if bytes.len() < 4 || bytes.len() > 268435456 { return [] }
     let json:[u8] = bytes

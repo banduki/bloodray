@@ -1,0 +1,194 @@
+namespace bloodray
+
+priv struct M3dSkin { ids:[u8;4] = [0;4],weights:Vector4 = Vector4Zero() }
+priv struct M3dFrame { time:u32,local:Vec<Transform>,changed:Vec<u64> }
+priv struct M3dRig { skeleton:ModelSkeleton = ModelSkeleton {},skins:Vec<M3dSkin> = [],vertexSkins:Vec<u64> = [],animations:Vec<ModelAnimation> = [] }
+priv fn m3d_missing(width:u64) -> u64 {
+    if width == 1 { 255 } else if width == 2 { 65535 } else { 4294967295 }
+}
+priv fn m3d_name(data:[u8],head:u64,index:u64) -> Option<str> {
+    if index == 0 { return .Some("") }
+    if index >= head-16 { return .None }
+    let first = 16+index
+    let last = first
+    while last < head && data[last] != 0 { last += 1 }
+    if last >= head { return .None }
+    let .Ok(name) = try std.bytes.to_str(data[first..last]) else { return .None }
+    .Some(name.clone())
+}
+priv fn m3d_global(local:[Transform],bones:[BoneInfo]) -> Vec<Transform> {
+    let result:Vec<Transform> = []
+    for i in 0..local.len() {
+        let t = local[i]
+        t.rotation = QuaternionNormalize(t.rotation)
+        let parent = bones[i].parent
+        if parent >= 0 {
+            let p = result[parent.to_u64()]
+            t.translation = Vector3Add(Vector3RotateByQuaternion(t.translation,p.rotation),p.translation)
+            t.rotation = QuaternionMultiply(p.rotation,t.rotation)
+        }
+        result.push(t)
+    }
+    result.push(Transform {})
+    result
+}
+// The M3D pose sampler uses a polynomial correction to normalized linear
+// quaternion interpolation. Its coefficients are part of its observable poses.
+priv fn m3d_rotation(a:Vector4,b:Vector4,f:f32) -> Vector4 {
+    let dot = a.x*b.x+a.y*b.y+a.z*b.z+a.w*b.w
+    let sign = if dot < 0.0 { -1.0 } else { 1.0 }
+    dot = dot.abs()
+    let c = f-0.5
+    let t = f+f*c*(f-1.0)*((1.0904+dot*(-3.2452+dot*(3.55645-dot*1.43519)))*c*c+(0.848013+dot*(-1.06021+dot*0.215638)))
+    QuaternionNormalize(Vector4 { x:a.x+t*(sign*b.x-a.x),y:a.y+t*(sign*b.y-a.y),z:a.z+t*(sign*b.z-a.z),w:a.w+t*(sign*b.w-a.w) })
+}
+priv fn m3d_rig(data:[u8],includeAnimations:bool) -> Option<M3dRig> {
+    if data.len() < 20 || data[0..4] != std.bytes.of_str("HEAD") { return .None }
+    let head = read_word(data,4,4).to_u64()
+    if head < 20 || head > data.len() { return .None }
+    let terminators = 0u32
+    for i in 16u64..head { if data[i] == 0 && terminators < 4 { terminators += 1 } }
+    if terminators != 4 { return .None }
+    let scale = f32.from_bits(read_word(data,8,4))
+    if !scale.is_finite() { return .None }
+    if scale <= 0.0 { scale = 1.0 }
+    let flags = read_word(data,12,4)
+    let kind = flags&3
+    let coord = 1u64<<kind
+    let vi = m3d_width((flags>>2)&3)
+    let si = m3d_width((flags>>4)&3)
+    let ci = m3d_width((flags>>6)&3)
+    let bi = m3d_width((flags>>10)&3)
+    let sk = m3d_width((flags>>14)&3)
+    let fc = m3d_width((flags>>16)&3)
+    let influenceCount = 1u64<<((flags>>12)&3)
+    if vi == 0 || si == 0 { return .None }
+    let rig = M3dRig {}
+    let verts:Vec<Vector4> = []
+    let localBind:Vec<Transform> = []
+    let rawBones:Vec<BoneInfo> = []
+    let seenVertices = false
+    let seenBones = false
+    let ended = false
+    let totalPoses = 0u64
+    let cursor = head
+    while cursor+4 <= data.len() {
+        if data[cursor..cursor+4] == std.bytes.of_str("OMD3") { ended = true; cursor += 4; break }
+        if cursor+8 > data.len() { return .None }
+        let length = read_word(data,cursor+4,4).to_u64()
+        if length < 8 || length > data.len()-cursor { return .None }
+        let end = cursor+length
+        let p = cursor+8
+        let tag = data[cursor..cursor+4]
+        if tag == std.bytes.of_str("VRTS") {
+            let stride = coord*4+ci+sk
+            if seenVertices || (end-p)%stride != 0 || (end-p)/stride > 8388608 { return .None }
+            seenVertices = true
+            while p < end {
+                let .Some(x) = m3d_coord(data,p,kind) else { return .None }
+                let .Some(y) = m3d_coord(data,p+coord,kind) else { return .None }
+                let .Some(z) = m3d_coord(data,p+coord*2,kind) else { return .None }
+                let .Some(w) = m3d_coord(data,p+coord*3,kind) else { return .None }
+                verts.push(Vector4 { x,y,z,w })
+                rig.vertexSkins.push(if sk == 0 { 4294967295 } else { read_word(data,p+coord*4+ci,sk).to_u64() })
+                p += stride
+            }
+        } else if tag == std.bytes.of_str("BONE") {
+            if seenBones || !seenVertices || bi == 0 || bi+sk > end-p { return .None }
+            seenBones = true
+            let count = read_word(data,p,bi).to_u64(); p += bi
+            let skinCount = if sk == 0 { 0u64 } else { let n = read_word(data,p,sk).to_u64(); p += sk; n }
+            if count == 0 || count > 255 || skinCount > 65535 || count > (end-p)/(bi+si+vi*2) { return .None }
+            for i in 0..count {
+                let rawParent = read_word(data,p,bi).to_u64(); p += bi
+                let nameId = read_word(data,p,si).to_u64(); p += si
+                let position = read_word(data,p,vi).to_u64(); p += vi
+                let orientation = read_word(data,p,vi).to_u64(); p += vi
+                if position >= verts.len() || orientation >= verts.len() || (rawParent != m3d_missing(bi) && rawParent >= i) { return .None }
+                let .Some(name) = m3d_name(data,head,nameId) else { return .None }
+                let parent = if rawParent == m3d_missing(bi) { -1 } else { rawParent.to_i32() }
+                let v = verts[position]; let q = verts[orientation]
+                let translation = Vector3 { x:v.x*scale,y:v.y*scale,z:v.z*scale }
+                if !translation.x.is_finite() || !translation.y.is_finite() || !translation.z.is_finite() { return .None }
+                rawBones.push(BoneInfo { name,parent })
+                localBind.push(Transform { translation,rotation:q })
+            }
+            for _ in 0..skinCount {
+                let weights = [0u8;8]
+                if influenceCount == 1 { weights[0] = 255 }
+                else { if influenceCount > end-p { return .None }; for j in 0..influenceCount { weights[j] = data[p+j] }; p += influenceCount }
+                let ids = [0u8;4]
+                let values = [0.0f32;4]
+                let total = 0.0f32
+                for j in 0..influenceCount {
+                    if weights[j] != 0 {
+                        if bi > end-p { return .None }
+                        let id = read_word(data,p,bi).to_u64(); p += bi
+                        if id >= count { return .None }
+                        if j < 4 { ids[j] = id.to_u8(); values[j] = weights[j].to_f32()/255.0; total += values[j] }
+                    }
+                }
+                if total > 0.0 && total != 1.0 { for j in 0u64..4 { values[j] /= total } }
+                rig.skins.push(M3dSkin { ids,weights:Vector4 { x:values[0],y:values[1],z:values[2],w:values[3] } })
+            }
+            if p != end { return .None }
+            rig.skeleton.bones = rawBones.clone()
+            rig.skeleton.bones.push(BoneInfo { name:"NO BONE" })
+            rig.skeleton.bindPose = m3d_global(localBind,rawBones)
+        } else if tag == std.bytes.of_str("ACTN") {
+            if !includeAnimations { cursor = end; continue }
+            if !seenBones || fc == 0 || si+6 > end-p || rig.animations.len() >= 4096 { return .None }
+            let nameId = read_word(data,p,si).to_u64(); p += si
+            let .Some(name) = m3d_name(data,head,nameId) else { return .None }
+            let frames = read_word(data,p,2).to_u64(); p += 2
+            let duration = read_word(data,p,4); p += 4
+            let samples = duration.to_u64()/17
+            if frames == 0 || frames > duration.to_u64()+1 || frames*rawBones.len() > 4000000 || samples == 0 || samples > 100000 || samples*(rawBones.len()+1) > 4000000-totalPoses { return .None }
+            totalPoses += samples*(rawBones.len()+1)
+            let actions:Vec<M3dFrame> = []
+            let current = localBind.clone()
+            for i in 0..frames {
+                if 4+fc > end-p { return .None }
+                let time = read_word(data,p,4); p += 4
+                let updates = read_word(data,p,fc).to_u64(); p += fc
+                if (i > 0 && time <= actions[i-1].time) || time > duration || updates > rawBones.len() || updates > (end-p)/(bi+2*vi) { return .None }
+                let changed:Vec<u64> = []
+                for _ in 0..updates {
+                    let index = read_word(data,p,bi).to_u64(); p += bi
+                    let position = read_word(data,p,vi).to_u64(); p += vi
+                    let orientation = read_word(data,p,vi).to_u64(); p += vi
+                    if index >= rawBones.len() || position >= verts.len() || orientation >= verts.len() || changed.contains(index) { return .None }
+                    let v = verts[position]; let q = verts[orientation]
+                    let translation = Vector3 { x:v.x*scale,y:v.y*scale,z:v.z*scale }
+                    if !translation.x.is_finite() || !translation.y.is_finite() || !translation.z.is_finite() { return .None }
+                    current[index] = Transform { translation,rotation:q }
+                    changed.push(index)
+                }
+                actions.push(M3dFrame { time,local:current.clone(),changed:move changed })
+            }
+            if p != end { return .None }
+            let animation = ModelAnimation { name,boneCount:(rawBones.len()+1).to_i32() }
+            for sample in 0..samples {
+                let time = (sample*17).to_u32()
+                let previous = -1i32
+                for j in 0..actions.len() { if actions[j].time <= time { previous = j.to_i32() } else { break } }
+                let before = if previous < 0 { localBind.clone() } else { actions[previous.to_u64()].local.clone() }
+                let after = before.clone()
+                let next = if previous < 0 { 0u64 } else { (previous.to_u64()+1)%actions.len() }
+                for id in actions[next].changed { after[id] = actions[next].local[id] }
+                let start = if previous < 0 { 0u32 } else { actions[previous.to_u64()].time }
+                let stop = actions[next].time
+                let fraction = if time == start { 0.0 } else if stop <= start { 1.0 } else { (time-start).to_f32()/(stop-start).to_f32() }
+                for j in 0..before.len() {
+                    before[j].translation = Vector3Lerp(before[j].translation,after[j].translation,fraction)
+                    before[j].rotation = m3d_rotation(before[j].rotation,after[j].rotation,fraction)
+                }
+                animation.keyframePoses.push(m3d_global(before,rawBones))
+            }
+            rig.animations.push(move animation)
+        }
+        cursor = end
+    }
+    if !ended || cursor != data.len() || (sk != 0 && !seenBones) { return .None }
+    .Some(move rig)
+}
