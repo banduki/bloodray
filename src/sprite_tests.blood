@@ -94,3 +94,21 @@ test "render textures flush nested targets, restore dimensions and retain GL ori
         assert Textures.info(outer.depth.id) is .None
     }
 }
+test "sprite minification chooses and blends supplied mip levels" {
+    provide { TextureLibrary } {
+        let data = Vec.filled<u8>(84,255)
+        for i in 64u64..80 { data[i] = 0 }
+        data[80] = 255
+        data[81] = 0
+        data[82] = 0
+        let t = texture_handle(rlLoadTexture(data,4,4,7,3))
+        SetTextureFilter(t,TEXTURE_FILTER_TRILINEAR)
+        let .Some(mid) = scaled_sample(t.id,2.828427) else { assert false; return }
+        let pixel = mid.sample(Vector2Zero())
+        assert pixel.r >= 127 && pixel.r <= 128 && pixel.g == 0
+        SetTextureFilter(t,TEXTURE_FILTER_POINT)
+        let .Some(last) = scaled_sample(t.id,4.0) else { assert false; return }
+        assert last.sample(Vector2Zero()) == Color { r:255,g:0,b:0 }
+        UnloadTexture(t)
+    }
+}

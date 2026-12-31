@@ -1,0 +1,11 @@
+obj	1 meshes, 1 materials
+gltf	1 meshes, 1 materials
+glb	1 meshes, 1 materials
+vox	1 meshes, 1 materials
+iqm	1 meshes, 1 materials
+m3d	1 meshes, 1 materials
+.wav	4 frames, 8000 Hz
+.qoa	20 frames, 8000 Hz
+.mp3	4608 frames, 44100 Hz
+.ogg	256 frames, 8000 Hz
+.mod	363007 frames

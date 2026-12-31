@@ -1,0 +1,124 @@
+namespace reference
+
+@repr(C) @derive(Copy)
+struct ProbeModel {
+    matrix:Matrix,meshes:i32,materials:i32,mesh_ptr:u64,material_ptr:u64,mapping:u64,
+    bone_count:u32,bones:u64,bind_pose:u64,pose:u64,matrices:u64
+}
+@repr(C) @derive(Copy)
+struct ProbeWave { frames:u32,rate:u32,bits:u32,channels:u32,data:u64 }
+@repr(C) @derive(Copy)
+struct ProbeStream { buffer:u64,processor:u64,rate:u32,bits:u32,channels:u32 }
+@repr(C) @derive(Copy)
+struct ProbeMusic { stream:ProbeStream,frames:u32,looping:u8,kind:i32,context:u64 }
+extern service MediaRef {
+    fn open_audio() = "InitAudioDevice"
+    fn close_audio() = "CloseAudioDevice"
+    fn model(path:std.ffi.CStr) -> ProbeModel = "LoadModel"
+    fn drop_model(move model:ProbeModel) = "UnloadModel"
+    fn wave(ext:std.ffi.CStr,@ptr data:[u8],size:i32) -> ProbeWave = "LoadWaveFromMemory"
+    fn drop_wave(move wave:ProbeWave) = "UnloadWave"
+    fn music(path:std.ffi.CStr) -> ProbeMusic = "LoadMusicStream"
+    fn drop_music(move music:ProbeMusic) = "UnloadMusicStream"
+}
+priv fn little(mut data:Vec<u8>,p:u64,v:u32) {
+    for j in 0u64..4 { data[p+j] = ((v>>(8*j.to_u32()))&255).to_u8() }
+}
+priv fn probe_model(root:str,ext:str,data:[u8]) needs { MediaRef,std.mem.Arena,std.sys.Stdio,std.sys.Fs } fails { std.sys.IoError,std.Malformed } {
+    let path = "${root}/test.${ext}"
+    std.sys.Fs.write(path,data.to_vec())?
+    let m = MediaRef.model(std.ffi.CStr.from_str(path)?)
+    let n = m.meshes
+    assert n > 0
+    let materials = m.materials
+    emit("${ext}\t${n} meshes, ${materials} materials\n")?
+    MediaRef.drop_model(m)
+}
+priv fn media_probes() needs { MediaRef,NativeBench,std.mem.Arena,std.sys.Stdio,std.sys.Clock,std.sys.Fs } fails { std.sys.IoError,std.Malformed } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(32,24,c"Format probes")
+    defer NativeBench.close()
+    let id = std.sys.Clock.now()
+    let root = ".bloodray-media-${id}"
+    std.sys.Fs.create_dir_mode(root,448)?
+    std.sys.Fs.write("${root}/test.mtl",std.bytes.of_str("newmtl sample\nKd 0.2 0.3 0.4\n"))?
+    probe_model(root,"obj",std.bytes.of_str("mtllib test.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl sample\nf 1 2 3\n"))?
+    let tri = Vec.filled<u8>(36,0)
+    little(mut tri,12,0x3f800000)
+    little(mut tri,28,0x3f800000)
+    std.sys.Fs.write("${root}/tri.bin",tri)?
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":36}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,1,0]}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}],\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}"
+    let external = std.text.replace(json,"\"buffers\":[{","\"buffers\":[{\"uri\":\"tri.bin\",")
+    probe_model(root,"gltf",std.bytes.of_str(external))?
+    while json.len()%4 != 0 { json.push(" ") }
+    let glb = Vec.filled<u8>(64+json.len(),0)
+    little(mut glb,0,0x46546c67)
+    little(mut glb,4,2)
+    let len = json.len()
+    little(mut glb,8,64+len.to_u32())
+    little(mut glb,12,len.to_u32())
+    little(mut glb,16,0x4e4f534a)
+    glb.copy_from_slice(20,std.bytes.of_str(json),0,len)
+    little(mut glb,20+len,36)
+    little(mut glb,24+len,0x004e4942)
+    glb.copy_from_slice(28+len,tri,0,36)
+    probe_model(root,"glb",glb)?
+    let vox:Vec<u8> = [86,79,88,32,150,0,0,0,77,65,73,78,0,0,0,0,44,0,0,0,
+        83,73,90,69,12,0,0,0,0,0,0,0,1,0,0,0,1,0,0,0,1,0,0,0,
+        88,89,90,73,8,0,0,0,0,0,0,0,1,0,0,0,0,0,0,1]
+    probe_model(root,"vox",vox)?
+    let iqm = Vec.filled<u8>(224,0)
+    iqm.copy_from_slice(0,std.bytes.of_str("INTERQUAKEMODEL"),0,15)
+    let header = [2u32,224,0,4,124,1,128,1,3,152,1,172]
+    for i in 0..header.len() { little(mut iqm,16+4*i,header[i]) }
+    little(mut iqm,140,3)
+    little(mut iqm,148,1)
+    little(mut iqm,160,7)
+    little(mut iqm,164,3)
+    little(mut iqm,168,184)
+    little(mut iqm,176,1)
+    little(mut iqm,180,2)
+    iqm.copy_from_slice(184,tri,0,36)
+    probe_model(root,"iqm",iqm)?
+    let m3d:Vec<u8> = [51,68,77,79,64,0,0,0,72,69,65,68,20,0,0,0,0,0,128,63,192,207,255,3,0,0,0,0,
+        86,82,84,83,20,0,0,0,0,0,0,127,127,0,0,127,0,127,0,127,
+        77,69,83,72,12,0,0,0,48,0,1,2,79,77,68,51]
+    probe_model(root,"m3d",m3d)?
+    sound_probes(root)?
+    std.sys.Fs.remove_tree(root)?
+}
+
+priv fn sound_probes(root:str) needs { std.sys.Fs,MediaRef,std.mem.Arena,std.sys.Stdio } fails { std.sys.IoError,std.Malformed } {
+    // Silence only. The probes never start playback.
+    let wav:Vec<u8> = [82,73,70,70,44,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,1,0,64,31,0,0,128,62,0,0,2,0,16,0,100,97,116,97,8,0,0,0,0,0,0,0,0,0,0,0]
+    let qoa = Vec.filled<u8>(40,0)
+    qoa.copy_from_slice(0,[113,111,97,102,0,0,0,20,1,0,31,64,0,20,0,32],0,16)
+    let mp3 = Vec.filled<u8>(417*4,0)
+    for i in 0u64..4 { mp3.copy_from_slice(i*417,[255,251,144,0],0,4) }
+    let ogg = silent_ogg()
+    for ext in [".wav",".qoa",".mp3",".ogg"] {
+        let bytes = if ext == ".wav" { wav.clone() } else if ext == ".mp3" { mp3.clone() } else if ext == ".qoa" { qoa.clone() } else { ogg.clone() }
+        let wave = MediaRef.wave(std.ffi.CStr.from_str(ext)?,bytes,bytes.len().to_i32())
+        let frames = wave.frames
+        assert frames > 0 && wave.data != 0
+        let rate = wave.rate
+        emit("${ext}\t${frames} frames, ${rate} Hz\n")?
+        if wave.data != 0 { MediaRef.drop_wave(wave) }
+    }
+    let tracker = Vec.filled<u8>(2112,0)
+    tracker[43] = 2
+    tracker[49] = 1
+    tracker[951] = 127
+    tracker[950] = 1
+    tracker.copy_from_slice(1080,std.bytes.of_str("M.K."),0,4)
+    let file = "${root}/silent.mod"
+    std.sys.Fs.write(file,tracker)?
+    MediaRef.open_audio()
+    defer MediaRef.close_audio()
+    let music = MediaRef.music(std.ffi.CStr.from_str(file)?)
+    let frames = music.frames
+    assert frames > 0 && music.context != 0
+    emit(".mod\t${frames} frames\n")?
+    if music.context != 0 { MediaRef.drop_music(music) }
+}

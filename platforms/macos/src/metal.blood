@@ -82,6 +82,7 @@ extern service Metal {
     @objc("newBufferWithBytes:length:options:") fn indices(gpu:Obj,@ptr data:[u16],bytes:u64,options:u64) -> Option<Obj>
     @objc("newBufferWithLength:options:") fn allocate(gpu:Obj,bytes:u64,options:u64) -> Option<Obj>
     @objc("setVertexBuffer:offset:atIndex:") fn vertices(enc:Obj,buf:Obj,offset:u64,slot:u64)
+    @objc("setFragmentBytes:length:atIndex:") fn lod(enc:Obj,@ptr data:[f32],bytes:u64,slot:u64)
     @objc("setVertexBytes:length:atIndex:") fn matrix(enc:Obj,@ptr data:[f32],bytes:u64,slot:u64)
     @objc("drawPrimitives:vertexStart:vertexCount:instanceCount:") fn repeat_draw(enc:Obj,mode:u64,start:u64,count:u64,instances:u64)
     @objc("drawPrimitives:vertexStart:vertexCount:") fn draw(enc:Obj,mode:u64,start:u64,count:u64)
@@ -144,7 +145,10 @@ priv fn source(p:bloodray.Program,side:u64) -> str {
     code.push("float4 q=m*a; q.z=(q.z+q.w)*0.5f; return Out{q,c,size,float2(in[i].uv)}; }\n")
     code.push("fragment float4 fs(Out o [[stage_in]]")
     if p.fragment.pattern is .Some(_) { code.push(",texture2d<float> tex [[texture(0)]]") }
-    if p.fragment.texture is .Some(_) { code.push(",texture2d<float> diffuse [[texture(1)]]") }
+    if p.fragment.texture is .Some(tex) {
+        code.push(",texture2d<float> diffuse [[texture(1)]]")
+        if tex.coarser is .Some(_) { code.push(",texture2d<float> mip [[texture(2)]],constant float &amount [[buffer(0)]]") }
+    }
     code.push(") { float4 c=o.color;\n")
     if p.fragment.texture is .Some(tex) {
         let s_address = address_mode(tex.sampler.wrap_s)
@@ -154,7 +158,9 @@ priv fn source(p:bloodray.Program,side:u64) -> str {
         code.push("float2 coord=o.uv;")
         if tex.sampler.wrap_s == bloodray.RL_TEXTURE_WRAP_MIRROR_CLAMP { code.push("coord.x=abs(coord.x);") }
         if tex.sampler.wrap_t == bloodray.RL_TEXTURE_WRAP_MIRROR_CLAMP { code.push("coord.y=abs(coord.y);") }
-        code.push("float4 pixel=diffuse.sample(surface,coord);c=float4(uint4(round(c*255))*uint4(round(pixel*255))/255u)/255.0f;")
+        code.push("float4 pixel=diffuse.sample(surface,coord);")
+        if tex.coarser is .Some(_) { code.push("pixel=mix(pixel,mip.sample(surface,coord),amount);") }
+        code.push("c=float4(uint4(round(c*255))*uint4(round(pixel*255))/255u)/255.0f;")
     }
     if tint != bloodray.WHITE { emit_tint(mut code,tint) }
     for op in p.fragment.ops {
@@ -347,7 +353,13 @@ priv fn encode_surface(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,depth:Obj,
                 bound = b.revision
                 if b.material is .Some(style) {
                     if style.program.fragment.pattern is .Some(image) && !bind_image(g,enc,image,0) { Metal.end(enc); return false }
-                    if style.program.fragment.texture is .Some(t) && !bind_image(g,enc,t.image,1) { Metal.end(enc); return false }
+                    if style.program.fragment.texture is .Some(t) {
+                        if !bind_image(g,enc,t.image,1) { Metal.end(enc); return false }
+                        if t.coarser is .Some(mip) {
+                            if !bind_image(g,enc,mip,2) { Metal.end(enc); return false }
+                            Metal.lod(enc,[t.mix_level],4,0)
+                        }
+                    }
                 } else { bind_defaults(g,enc) }
             }
             if current != b.raster {

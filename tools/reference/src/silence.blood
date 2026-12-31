@@ -1,0 +1,52 @@
+namespace reference
+
+// Minimal mono Vorbis I stream. A single mode has short windows and
+// every audio packet marks the floor unused, yielding digital silence.
+priv fn bits(mut packet:Vec<u8>,mut at:u64,v:u32,n:u32) {
+    for i in 0u32..n {
+        if at/8 >= packet.len() { packet.push(0) }
+        packet[at/8] |= (((v>>i)&1)<<(at%8).to_u32()).to_u8()
+        at += 1
+    }
+}
+@overflow(wrap)
+priv fn page(mut stream:Vec<u8>,seq:u8,flags:u8,granule:u32,packet:[u8]) {
+    let header = Vec.filled<u8>(28,0)
+    header.copy_from_slice(0,std.bytes.of_str("OggS"),0,4)
+    header[5] = flags
+    little(mut header,6,granule)
+    header[14] = 1
+    header[18] = seq
+    header[26] = 1
+    header[27] = packet.len().to_u8()
+    for b in packet { header.push(b) }
+    let crc = 0u32
+    for b in header {
+        crc ^= b.to_u32()<<24
+        for i in 0..8 { crc = (crc<<1)^if (crc>>31) != 0 { 0x04c11db7u32 } else { 0u32 } }
+    }
+    little(mut header,22,crc)
+    for b in header { stream.push(b) }
+}
+priv fn silent_ogg() -> Vec<u8> {
+    let stream:Vec<u8> = []
+    page(mut stream,0,2,0,[1,118,111,114,98,105,115,0,0,0,0,1,64,31,0,0,0,0,0,0,0,0,0,0,0,0,0,0,136,1])
+    page(mut stream,1,0,0,[3,118,111,114,98,105,115,1,0,0,0,65,0,0,0,0,1])
+    let setup:Vec<u8> = [5,118,111,114,98,105,115,0,66,67,86,1,0,1,0,0]
+    let p = setup.len()*8
+    bits(mut setup,mut p,0,11)
+    bits(mut setup,mut p,0,22)
+    bits(mut setup,mut p,0,6)
+    bits(mut setup,mut p,1,16)
+    bits(mut setup,mut p,0,7)
+    bits(mut setup,mut p,7,4)
+    for n in [6u32,16,24,24,24,6,8,4,6,16,1,1,2,24,6,1,16,16,8] {
+        bits(mut setup,mut p,0,n)
+    }
+    bits(mut setup,mut p,1,1)
+    page(mut stream,2,0,0,setup)
+    page(mut stream,3,0,0,[0])
+    page(mut stream,4,0,128,[0])
+    page(mut stream,5,4,256,[0])
+    stream
+}

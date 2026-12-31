@@ -37,3 +37,17 @@ test "outline file loading, SDF, bitmap and malformed components" {
     assert LoadFontData(bytes,20,[66],1,FONT_DEFAULT,mut count).is_empty()
     assert count == 0
 }
+test "CFF bounded indices and curved Type 2 outlines" {
+    let data = tiny_cff()
+    provide { TextureLibrary } {
+        let f = LoadFontFromMemory(".otf",data,20,[65,66],2)
+        assert IsFontValid(f)
+        UnloadFont(move f)
+    }
+    let pen = CffPen {}
+    assert cff_path(mut pen,8,[0.0,70.0,50.0,0.0,0.0,-70.0])
+    assert pen.edges.len() == 16 && pen.edges[7].b.y > 50.0
+    data[312+23] = 9
+    let count = 0i32
+    assert LoadFontData(data,20,[65],1,0,mut count).is_empty()
+}

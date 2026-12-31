@@ -25,3 +25,18 @@ test "native .qoi file export decodes in Blood" {
 // .raw has no memory export.
 // .hdr has no memory export.
 // .webp has no memory export.
+test "truncated PNG rejected by both loaders" {
+    assert !IsImageValid(LoadImageFromMemory(".png",[137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,]))
+}
+// .gif input: 1 x 1, format 7.
+test "native .gif input dimensions" {
+    let img = LoadImageFromMemory(".gif",[71,73,70,56,57,97,1,0,1,0,128,0,0,0,0,0,255,255,255,44,0,0,0,0,1,0,1,0,0,2,2,76,1,0,59,])
+    assert img.width() == 1 && img.height() == 1
+}
+// .dds input: 4 x 4, format 14.
+test "native .dds input dimensions" {
+    let img = LoadImageFromMemory(".dds",[68,68,83,32,124,0,0,0,7,16,0,0,4,0,0,0,4,0,0,0,0,0,0,0,0,0,0,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,32,0,0,0,4,0,0,0,68,88,84,49,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,16,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,248,0,0,0,0,0,0,])
+    assert img.width() == 4 && img.height() == 4
+}
+// .jpg input: 0 x 0, format 0.
+// .jpeg input: 0 x 0, format 0.

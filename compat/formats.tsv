@@ -1,0 +1,22 @@
+module	extension	build evidence
+image	.png	_stbi__parse_png_file
+image	.bmp	_stbi__bmp_parse_header
+image	.qoi	_qoi_decode
+image	.dds	_rl_load_dds_from_memory
+image	.gif	_stbi__gif_test
+image	.raw	_LoadImageRaw
+font	.ttf	_LoadFontData
+font	.otf	_stbtt__run_charstring
+font	.fnt	_LoadFont
+model	.obj	_tinyobj_parse_obj
+model	.mtl	_tinyobj_parse_mtl_file
+model	.gltf	_cgltf_parse
+model	.glb	_LoadGLTF
+model	.iqm	INTERQUAKEMODEL
+model	.m3d	_m3d_load
+model	.vox	_Vox_LoadFromMemory
+audio	.wav	_drwav_open_memory_and_read_pcm_frames_f32
+audio	.ogg	_stb_vorbis_open_memory
+audio	.mp3	_drmp3_open_memory_and_read_pcm_frames_f32
+audio	.qoa	_qoa_decode
+audio	.mod	_jar_mod_load

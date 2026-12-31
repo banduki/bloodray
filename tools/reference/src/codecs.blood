@@ -55,4 +55,5 @@ priv fn capture_codecs() needs { std.Unsafe,std.mem.Arena,CodecRef,Raster,Native
         }
     }
     std.sys.Fs.remove_tree(root)?
+    probe_inputs()?
 }

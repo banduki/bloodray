@@ -128,9 +128,9 @@ Run the debug and release suites and both native smoke commands above. Compare t
 
 The display command reports machine-dependent measurements for comparison with the smoke output. The input fixture assumes the reference US keyboard layout. The event-file capture uses a private scratch directory. The [window and input report](docs/input.md) lists the native checks and hardware still awaiting qualification.
 
-## Phase 6 exit checks
+## Phase 6 and 7 exit checks
 
-Read the [macOS graphics report](docs/graphics.md) for the scope of each comparison. Run the following from the workspace root on an Apple silicon Mac with the pinned raylib headers and reference library installed. The production build uses only Blood and native system APIs.
+Read the [macOS graphics report](docs/graphics.md) for the scope of each comparison. Run the following from the workspace root on an Apple silicon Mac with the pinned raylib headers and reference library installed. The production build uses only Blood and native system APIs. The media probe opens a hidden window and initializes the audio device without starting playback. The inventory checks the pinned Homebrew library, including private decoder symbols.
 
 ```sh
 set -eo pipefail
@@ -149,6 +149,8 @@ root="$PWD"
 (cd tools/reference && blood run -- --gradients) | diff -q src/gradient_reference_tests.blood -
 (cd tools/reference && blood run -- --noise) | diff -q src/noise_reference_tests.blood -
 (cd tools/reference && blood run -- --codecs) | diff -q src/codec_reference_tests.blood -
+(cd tools/reference && blood run -- --inventory) | diff -q compat/formats.tsv -
+(cd tools/reference && blood run -- --media) | diff -q compat/media.tsv -
 (cd tools/reference && blood run -- --fonts) | diff -q src/font_reference_tests.blood -
 (cd tools/reference && blood run -- --outlines) | diff -q src/outline_reference_tests.blood -
 (cd tools/reference && blood run -- --text) | diff -q src/text_reference_tests.blood -

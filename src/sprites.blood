@@ -132,7 +132,9 @@ priv fn bind_sprite(sample:TextureSample) -> Option<Material> needs { Drawing } 
 }
 pub fn DrawTexturePro(t:Texture2D,source:Rectangle,dest:Rectangle,origin:Vector2,rotation:f32,tint:Color) needs { Drawing,Textures } {
     if !IsTextureValid(t) || !rotation.is_finite() || source.width == 0.0 || source.height == 0.0 { return }
-    let .Some(sample) = texture_snapshot(t.id) else { return }
+    if dest.width == 0.0 || dest.height == 0.0 { return }
+    let ratio = std.num.max((source.width/dest.width).abs(),(source.height/dest.height).abs())
+    let .Some(sample) = scaled_sample(t.id,ratio) else { return }
     let prior = bind_sprite(sample)
     sprite_quad(t,source,dest,origin,rotation,tint)
     Drawing.restore(prior)

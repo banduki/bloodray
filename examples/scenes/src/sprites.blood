@@ -38,3 +38,21 @@ pub fn text_scene() -> bloodray.Frame {
     }
     r.take()
 }
+
+pub fn mip_scene() -> bloodray.Frame {
+    let r = bloodray.Recorder.new(32,16)
+    defer bloodray.Recorder.close(move r)
+    provide { bloodray.Record(r),bloodray.TextureLibrary } {
+        let data = Vec.filled<u8>(1344,255)
+        for i in 256u64..320 { data[i*4] = 0 }
+        for i in 320u64..336 { data[i*4+1] = 0; data[i*4+2] = 0 }
+        let t = bloodray.Texture2D { id:bloodray.rlLoadTexture(data,16,16,7,3),width:16,height:16,format:7,mipmaps:3 }
+        bloodray.SetTextureFilter(t,bloodray.TEXTURE_FILTER_TRILINEAR)
+        bloodray.ClearBackground(bloodray.BLACK)
+        for i in 0i32..3 {
+            bloodray.DrawTextureEx(t,bloodray.Vector2 { x:(i*10).to_f32(),y:2.0 },0.0,(9-i*2).to_f32()/16.0,bloodray.WHITE)
+        }
+        bloodray.UnloadTexture(t)
+    }
+    r.take()
+}

@@ -1,0 +1,58 @@
+namespace reference
+
+// Minimal one-component baseline JPEG: one 8x8 block, DC=0, AC end-of-block.
+priv fn neutral_jpeg() -> Vec<u8> {
+    let bytes:Vec<u8> = [255,216,255,219,0,67,0]
+    for k in 0..64 { bytes.push(1) }
+    for b in [255u8,192,0,11,8,0,8,0,8,1,1,17,0,255,196,0,38] { bytes.push(b) }
+    for table in [0u8,16] {
+        bytes.push(table)
+        bytes.push(1)
+        for i in 0..16 { bytes.push(0) }
+    }
+    for b in [255u8,218,0,8,1,1,0,0,63,0,63,255,217] { bytes.push(b) }
+    bytes
+}
+priv fn probe_inputs() needs { CodecRef,Raster,std.sys.Stdio,std.mem.Arena } fails { std.sys.IoError,std.Malformed } {
+    let broken:Vec<u8> = [137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82]
+    let invalid = CodecRef.load(c".png",broken,broken.len().to_i32())
+    assert invalid.data == 0
+    emit("test \"truncated PNG rejected by both loaders\" {\n    assert !IsImageValid(LoadImageFromMemory(\".png\",[")?
+    for b in broken { emit("${b},")? }
+    emit("]))\n}\n")?
+    let gif:Vec<u8> = [71,73,70,56,57,97,1,0,1,0,128,0,0,0,0,0,255,255,255,44,0,0,0,0,1,0,1,0,0,2,2,76,1,0,59]
+    let dds = Vec.filled<u8>(136,0)
+    dds[0] = 68
+    dds[1] = 68
+    dds[2] = 83
+    dds[3] = 32
+    dds[4] = 124
+    dds[8] = 7
+    dds[9] = 16
+    dds[12] = 4
+    dds[16] = 4
+    dds[28] = 1
+    dds[76] = 32
+    dds[80] = 4
+    dds[84] = 68
+    dds[85] = 88
+    dds[86] = 84
+    dds[87] = 49
+    dds[109] = 16
+    dds[129] = 248
+    let jpeg = neutral_jpeg()
+    for ext in [".gif",".dds",".jpg",".jpeg"] {
+        let bytes = if ext == ".gif" { gif.clone() } else if ext == ".dds" { dds.clone() } else { jpeg.clone() }
+        let loaded = CodecRef.load(std.ffi.CStr.from_str(ext)?,bytes,bytes.len().to_i32())
+        let w = loaded.width
+        let h = loaded.height
+        let f = loaded.format
+        emit("// ${ext} input: ${w} x ${h}, format ${f}.\n")?
+        if loaded.data != 0 {
+            emit("test \"native ${ext} input dimensions\" {\n    let img = LoadImageFromMemory(\"${ext}\",[")?
+            for b in bytes { emit("${b},")? }
+            emit("])\n    assert img.width() == ${w} && img.height() == ${h}\n}\n")?
+            Raster.unload(loaded)
+        }
+    }
+}

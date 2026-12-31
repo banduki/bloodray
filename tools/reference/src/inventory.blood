@@ -1,0 +1,22 @@
+namespace reference
+
+// Test the exact Homebrew build, including private loader symbols. A format
+// mentioned by an importer (e.g. JPEG in glTF) need not have a decoder.
+priv fn inventory() needs { std.sys.Fs,std.sys.Stdio } fails { std.sys.IoError } {
+    let lib = std.sys.Fs.read("/opt/homebrew/lib/libraylib.620.dylib")?
+    let formats = ["png","bmp","qoi","dds","gif","raw","ttf","otf","fnt","obj","mtl","gltf","glb","iqm","m3d","vox","wav","ogg","mp3","qoa","mod"]
+    let markers = ["_stbi__parse_png_file","_stbi__bmp_parse_header","_qoi_decode","_rl_load_dds_from_memory","_stbi__gif_test","_LoadImageRaw",
+        "_LoadFontData","_stbtt__run_charstring","_LoadFont","_tinyobj_parse_obj","_tinyobj_parse_mtl_file","_cgltf_parse","_LoadGLTF",
+        "INTERQUAKEMODEL","_m3d_load","_Vox_LoadFromMemory","_drwav_open_memory_and_read_pcm_frames_f32",
+        "_stb_vorbis_open_memory","_drmp3_open_memory_and_read_pcm_frames_f32","_qoa_decode","_jar_mod_load"]
+    emit("module\textension\tbuild evidence\n")?
+    for i in 0..formats.len() {
+        let category = if i < 6 { "image" } else if i < 9 { "font" } else if i < 16 { "model" } else { "audio" }
+        let ext = formats[i]
+        let marker = markers[i]
+        let suffix = ".${ext}"
+        assert std.bytes.find(lib,0,lib.len(),std.bytes.of_str(suffix)) < lib.len()
+        assert std.bytes.find(lib,0,lib.len(),std.bytes.of_str(marker)) < lib.len()
+        emit("${category}\t${suffix}\t${marker}\n")?
+    }
+}

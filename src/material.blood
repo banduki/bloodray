@@ -8,7 +8,7 @@ pub struct Material {
     matrices:Vec<Matrix> = []
     matrix:Option<Matrix> = .None
 }
-pub struct TextureSample { image:Image,sampler:SamplerState }
+pub struct TextureSample { image:Image,sampler:SamplerState,coarser:Option<Image> = .None,mix_level:f32 = 0.0 }
 
 priv fn axis(n:i32,limit:i32,wrap:i32) -> i32 {
     if wrap == RL_TEXTURE_WRAP_CLAMP { return std.num.max(0i32,std.num.min(n,limit-1)) }
@@ -19,39 +19,63 @@ priv fn axis(n:i32,limit:i32,wrap:i32) -> i32 {
     let i = (n%period+period)%period
     if i >= limit { period-1-i } else { i }
 }
-fn TextureSample.at(t:TextureSample,x:i32,y:i32) -> Color {
-    t.image.get_pixel(axis(x,t.image.width(),t.sampler.wrap_s),axis(y,t.image.height(),t.sampler.wrap_t))
+priv fn fetch_pixel(img:Image,s:SamplerState,x:i32,y:i32) -> Color {
+    img.get_pixel(axis(x,img.width(),s.wrap_s),axis(y,img.height(),s.wrap_t))
 }
-pub fn TextureSample.sample(t:TextureSample,uv:Vector2) -> Color {
-    let x = Clamp(uv.x*t.image.width().to_f32(),-1000000000.0,1000000000.0)
-    let y = Clamp(uv.y*t.image.height().to_f32(),-1000000000.0,1000000000.0)
+priv fn sample_level(img:Image,s:SamplerState,uv:Vector2) -> Color {
+    let x = Clamp(uv.x*img.width().to_f32(),-1000000000.0,1000000000.0)
+    let y = Clamp(uv.y*img.height().to_f32(),-1000000000.0,1000000000.0)
     if !x.is_finite() || !y.is_finite() { return BLANK }
-    if t.sampler.mag_filter == RL_TEXTURE_FILTER_NEAREST { return t.at(x.floor().to_i32(),y.floor().to_i32()) }
+    if s.mag_filter == RL_TEXTURE_FILTER_NEAREST { return fetch_pixel(img,s,x.floor().to_i32(),y.floor().to_i32()) }
     let i = (x-0.5).floor().to_i32()
     let j = (y-0.5).floor().to_i32()
     let u = x-0.5-i.to_f32()
     let v = y-0.5-j.to_f32()
-    let a = ColorNormalize(t.at(i,j)).lerp(ColorNormalize(t.at(i+1,j)),u)
-    let b = ColorNormalize(t.at(i,j+1)).lerp(ColorNormalize(t.at(i+1,j+1)),u)
+    let a = ColorNormalize(fetch_pixel(img,s,i,j)).lerp(ColorNormalize(fetch_pixel(img,s,i+1,j)),u)
+    let b = ColorNormalize(fetch_pixel(img,s,i,j+1)).lerp(ColorNormalize(fetch_pixel(img,s,i+1,j+1)),u)
     vertex_color(a.lerp(b,v))
+}
+pub fn TextureSample.sample(t:TextureSample,uv:Vector2) -> Color {
+    let fine = sample_level(t.image,t.sampler,uv)
+    if t.coarser is .Some(other) {
+        let coarse = sample_level(other,t.sampler,uv)
+        return vertex_color(ColorNormalize(fine).lerp(ColorNormalize(coarse),t.mix_level))
+    }
+    fine
 }
 fn FragmentShader.shade(s:FragmentShader,c:Color,x:u64,y:u64,uv:Vector2) -> Color {
     if s.texture is .Some(t) { return s.sample(ColorTint(c,t.sample(uv)),x,y) }
     s.sample(c,x,y)
 }
-fn texture_snapshot(id:u32) -> Option<TextureSample> needs { Textures } {
+priv fn read_level(id:u32,info:TextureInfo,level:i32) -> Option<Image> needs { Textures } {
+    let .Some(data) = Textures.read(id,level,0) else { return .None }
+    let w = std.num.max(1i32,info.width>>level)
+    let h = std.num.max(1i32,info.height>>level)
+    let img = if info.format >= 14 { decode_blocks(data,w,h,info.format) } else { load_image_raw(data,w,h,info.format,0) }
+    if !IsImageValid(img) { return .None }
+    .Some(move img)
+}
+fn texture_snapshot(id:u32) -> Option<TextureSample> needs { Textures } { scaled_sample(id,1.0) }
+fn scaled_sample(id:u32,ratio:f32) -> Option<TextureSample> needs { Textures } {
     let .Some(info) = Textures.info(id) else { return .None }
-    if info.cube || info.depth || info.format > 17 { return .None }
-    let .Some(data) = Textures.read(id,0,0) else { return .None }
-    if info.format >= 14 {
-        let decoded = decode_blocks(data,info.width,info.height,info.format)
-        if !IsImageValid(decoded) { return .None }
-        return .Some(TextureSample { image:move decoded,sampler:info.sampler })
+    if info.cube || info.depth || info.format > 17 || !ratio.is_finite() { return .None }
+    let sampler = info.sampler
+    let level = 0i32
+    let mix_level = 0.0f32
+    if ratio > 1.0 {
+        let filter = sampler.min_filter
+        sampler.mag_filter = if (filter&1) == 0 { RL_TEXTURE_FILTER_NEAREST } else { RL_TEXTURE_FILTER_LINEAR }
+        if info.levels > 1 && filter >= 0x2700 {
+            let lod = Clamp(ratio.log2()+sampler.bias.to_f32()/100.0,0.0,(info.levels-1).to_f32())
+            if filter >= 0x2702 {
+                level = lod.floor().to_i32()
+                mix_level = lod-level.to_f32()
+            } else { level = lod.round().to_i32() }
+        }
     }
-    let img = GenImageColor(info.width,info.height,BLANK)
-    let stride = level_size(1,1,info.format)
-    for i in 0..img.data.len() { img.data[i] = vertex_color(unpack_texel(data,i*stride,info.format)) }
-    .Some(TextureSample { image:move img,sampler:info.sampler })
+    let .Some(img) = read_level(id,info,level) else { return .None }
+    let coarser:Option<Image> = if mix_level > 0.0 { read_level(id,info,level+1) } else { .None }
+    .Some(TextureSample { image:move img,sampler,coarser:move coarser,mix_level })
 }
 pub fn rlSetTexture(id:u32) needs { Textures,Drawing } {
     let material = Drawing.material() ?? Material {}

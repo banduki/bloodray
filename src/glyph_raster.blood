@@ -95,10 +95,12 @@ priv fn glyph_mask(w:i32,h:i32,edges:[FontEdge],kind:i32) -> Image {
 }
 fn raster_glyph(data:[u8],face:OutlineFace,code:i32,size:i32,kind:i32) -> Option<GlyphInfo> {
     let id = font_index(data,face,code)
-    let .Some(range) = glyph_range(data,face,id) else { return .None }
     let scale = size.to_f32()/(face.ascent-face.descent).to_f32()
     let advance = be16(data,face.hmtx.start+4*std.num.min(id,face.metrics-1)).to_f32()*scale
     let g = GlyphInfo { value:code,advanceX:advance.to_i32(),image:empty_image() }
+    if id >= face.glyphs { return .None }
+    if face.cff.start != 0 { return cff_glyph(data[face.cff.start..face.cff.end],id,scale,(face.ascent.to_f32()*scale).to_i32(),kind,move g) }
+    let .Some(range) = glyph_range(data,face,id) else { return .None }
     if range.start == range.end {
         if code == 32 && g.advanceX > 0 && g.advanceX <= 4096 {
             g.image = GenImageColor(g.advanceX,size,BLACK)

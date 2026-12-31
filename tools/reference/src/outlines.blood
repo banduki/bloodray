@@ -48,15 +48,28 @@ priv fn small_font() -> Vec<u8> {
 }
 priv fn capture_outlines() needs { OutlineRef,NativeBench,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
     NativeBench.log_level(7)
+    for cff in [false,true] {
     let data = small_font()
+    if cff {
+        word32(mut data,0,0x4f54544f)
+        word32(mut data,108,0x43464620)
+        let body = [1u8,0,4,1,0,1,1,1,2,70,0,1,1,1,3,160,17,0,0,0,0,
+            0,3,1,1,2,11,20,14,139,139,21,189,209,89,69,6,14,149,139,21,189,209,89,69,6,14]
+        word32(mut data,120,body.len().to_u32())
+        data.resize_u8(312+body.len(),0)
+        data.copy_from_slice(312,body,0,body.len())
+    }
+    let name = if cff { "tiny_cff" } else { "tiny_font" }
+    let test_name = if cff { "OpenType CFF metrics" } else { "raylib 6.2 LoadFontData" }
     let codes = [65i32,66]
     let count = 0i32
     let .Some(ptr) = OutlineRef.load(data,data.len().to_i32(),20,codes,2,0,mut count) else { assert false; return }
     defer OutlineRef.free(ptr,count)
     assert count == 2
-    emit("namespace bloodray\n\n// Generated with tools/reference --outlines.\npriv fn tiny_font() -> Vec<u8> {\n    [")?
+    if !cff { emit("namespace bloodray\n\n// Generated with tools/reference --outlines.\n")? }
+    emit("priv fn ${name}() -> Vec<u8> {\n    [")?
     for v in data { emit("${v},")? }
-    emit("]\n}\ntest \"raylib 6.2 LoadFontData\" {\n    let count = 0i32\n    let glyphs = LoadFontData(tiny_font(),20,[65,66],2,FONT_DEFAULT,mut count)\n    assert count == 2\n")?
+    emit("]\n}\ntest \"${test_name}\" {\n    let count = 0i32\n    let glyphs = LoadFontData(${name}(),20,[65,66],2,FONT_DEFAULT,mut count)\n    assert count == 2\n")?
     for i in 0u64..2 {
         let g = ptr.add(i).read()
         let x = g.x
@@ -67,4 +80,5 @@ priv fn capture_outlines() needs { OutlineRef,NativeBench,std.Unsafe,std.sys.Std
         emit("    check_glyph(glyphs[${i}],${x},${y},${advance},${w},${h})\n")?
     }
     emit("    UnloadFontData(move glyphs,count)\n}\n")?
+    }
 }

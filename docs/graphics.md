@@ -53,10 +53,35 @@ Median static wall time relative to direct Metal changed by +4.42%, −1.49% and
 
 - These checks cover the macOS profile. Other platforms, exhaustive input combinations and binary ABI compatibility remain outside these checks.
 - Typed programs expose the default MVP, diffuse color and 2D sampler interface plus scale, lift and normal displacement. Matrix arrays can supply per-instance transforms. Arbitrary GLSL, general resource layouts and additional sampler bindings remain open.
-- Immediate UV sampling uses base-level 2D snapshots, including DXT1, DXT3 and DXT5 expanded in Blood. Compressed and cubemap resources have storage and readback tests. Automatic texture LOD selection, full filtering parity and image compute kernels remain open.
+- Immediate UV sampling uses base-level 2D snapshots, including DXT1, DXT3 and DXT5 expanded in Blood. Compressed and cubemap resources have storage and readback tests. Automatic LOD for arbitrary geometry, full filtering parity and image compute kernels remain open.
 - Compatibility target switches synchronize through host memory. Geometry uses the first RGBA8 color output. Multiple color clears and blits work. Stencil and depth-only targets remain unsupported. See [framebuffer details](metal.md#framebuffer-targets).
 - Batch handles track capacity and logical buffer rotation over a shared recorder. Metal manages in-flight resources separately. Host procedure lookup requires an explicit resolver and a list of names. No GL context is created by bloodray.
-- Exact coverage for arbitrary clipped lines, subpixel edges and all driver-dependent cases remains unqualified. See [reproduction commands](../CONTRIBUTING.md#phase-6-exit-checks).
+- Exact coverage for arbitrary clipped lines, subpixel edges and all driver-dependent cases remains unqualified. See [reproduction commands](../CONTRIBUTING.md#phase-6-and-7-exit-checks).
+
+## Phase 7 exit checks
+
+The Apple silicon run passed all 424 workspace tests in both uncached debug and release builds. The four pinned header hashes matched. All 18 reference commands in the [reproduction instructions](../CONTRIBUTING.md#phase-6-and-7-exit-checks) reproduced their committed outputs. The coverage tool requires 75 shapes, 125 textures and 59 text functions. The project now has 804 of 940 function names and 297 individually named reference fixtures. Scene and property tests cover additional behavior.
+
+Metal API validation reported zero mismatches for the new text, rotated sprite and mipmap scenes. Both window smoke tests passed. Missing-device and invalid-grid checks returned 10 and 11 respectively. The release executable linked Apple system libraries and frameworks only.
+
+### Format inventory
+
+The [format inventory](../compat/formats.tsv) checks extension strings and corresponding decoder evidence in the pinned Homebrew 6.2 library. The [media results](../compat/media.tsv) record separate runtime probes. All test inputs originate in this repository. The isolated reference package generates the following fixtures.
+
+| Category | Inputs | Checks |
+| --- | --- | --- |
+| Images | PNG, BMP, QOI, DDS, GIF, raw pixels | Native encoded swatches, Blood encode/decode round trips, dimensions, alpha, truncation, CRC, animation disposal and raw header offsets |
+| Fonts | TrueType, OpenType CFF, BMFont, sprite sheets | Original geometric outlines, hand-authored descriptor and colored key image, glyph advances, offsets, bounds, atlas packing and rendering |
+| Models | OBJ with MTL, glTF, GLB, IQM, M3D, VOX | Original triangle or voxel, loaded by raylib in a hidden window. Each returned one mesh. The M3D bytes follow the [binary format specification](https://gitlab.com/bztsrc/model3d/blob/master/docs/m3d_format.md). |
+| Audio | WAV, QOA, MP3, Ogg Vorbis, MOD | Original silent test packets and an empty tracker pattern. The probe checks decoded frame counts without playing audio. |
+
+The model and audio checks establish the reference behavior for phases 8 and 9. They do not count as bloodray implementations of those loaders. The JPEG probe builds a neutral 8×8 baseline image, independently identified by macOS. Both reference input suffixes returned empty images. JPEG is excluded from this pinned image profile.
+
+### Phase 7 qualification limits
+
+Passing the exit checks establishes the tested cases. It does not establish pixel equality for every function. The built-in bitmap artwork differs from raylib. Coverage of CFF is limited to ordinary Type 2 fonts without CID-keyed dictionaries or CFF2. Font hinting and complex script shaping are outside the tested cases. Bitmap font descriptors currently use one page. The image filter, noise and codec limits below apply.
+
+Scaled sprites select levels from the ratio of source to destination size. For trilinear filtering the two neighboring levels are sampled separately and blended in Metal or software. Three scale ratios are checked on Metal. Arbitrary transformed geometry still lacks derivative-based LOD and hardware anisotropy. Advanced sampling parity remains unverified.
 
 ## Phase 7 sprite comparison
 
@@ -78,7 +103,7 @@ The isolated `--codecs` probe uses an original 3×2 two-color image. On the pinn
 
 The PNG reader verifies chunk CRCs and bounds decompression by the expected scanline sizes. It supports the five scanline filters and Adam7 pass layout. The BMP reader handles uncompressed indexed and 24/32-bit images and standard BGRA masks. The QOI tests include index reuse, long runs, small differences and luma differences. The synthetic round-trip tests compare RGBA pixels and reject every truncated prefix of the test images.
 
-The GIF89a test bytes and DDS blocks are hand-authored in `src/codec_tests.blood`. No external artwork is required. Use `Image.frame(index)` and `Image.frame_delay_ms(index)` for animated GIFs. DDS loads a single 2D base level and expands DXT1, DXT3, DXT5 or 24/32-bit RGB layouts. Embedded mip chains and DDS cubemap import remain open. JPEG is pending. A missing export in the probe does not establish whether raylib can read that format.
+The GIF89a test bytes and DDS blocks are hand-authored in `src/codec_tests.blood`. No external artwork is required. Use `Image.frame(index)` and `Image.frame_delay_ms(index)` for animated GIFs. DDS loads a single 2D base level and expands DXT1, DXT3, DXT5 or 24/32-bit RGB layouts. Embedded mip chains and DDS cubemap import remain open. The pinned loader rejected the baseline JPEG probe for both .jpg and .jpeg. A missing export in the probe does not establish whether raylib can read that format.
 
 ## Font layout and drawing
 
@@ -86,4 +111,4 @@ The default bitmap face uses original five-column artwork and 224 advance widths
 
 `TextureLibrary` owns the default font cache and line spacing. Both CPU and GPU text use the same layout. Pass a sprite sheet and separator color to `LoadFontFromImage`, or use a single-page BMFont text descriptor with its atlas in the same directory. `ExportFontAsCode` writes Blood source with an embedded PNG and glyph metrics. The tests use generated colored rectangles and an original in-memory descriptor.
 
-The `--outlines` generator builds a minimal original sfnt in Blood. One glyph is a rectangle and a second references the first with translation. The test compares metrics from native raylib and checks raster coverage, malformed table lengths, cyclic components, bitmap thresholding and signed distances. The loader reads Unicode cmap formats 4 and 12, horizontal metrics, simple and composite glyf records, and short or long loca entries. Quadratic outlines are flattened and filled by winding number. The antialiasing path samples a 4×4 grid. TrueType-flavored OpenType files use the same reader. CFF outlines require separate handling.
+The `--outlines` generator builds a minimal original sfnt in Blood. One glyph is a rectangle and a second references the first with translation. The test compares metrics from native raylib and checks raster coverage, malformed table lengths, cyclic components, bitmap thresholding and signed distances. The loader reads Unicode cmap formats 4 and 12, horizontal metrics, simple and composite glyf records, and short or long loca entries. Quadratic outlines are flattened and filled by winding number. The antialiasing path samples a 4×4 grid. TrueType-flavored OpenType files use the same reader. The OpenType CFF reader interprets Type 2 paths and subroutines, then passes flattened cubic curves to the same winding rasterizer. A second original fixture uses CFF paths for the two rectangles and checks the same native metrics.

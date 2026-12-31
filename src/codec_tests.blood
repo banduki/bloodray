@@ -53,6 +53,8 @@ test "file hooks serve images, textures, raw data and code exports" {
 priv fn native_image(kind:str,data:[u8]) {
     let img = LoadImageFromMemory(kind,data)
     assert img.w == 3 && img.h == 2 && img.format == 7
+    let roundtrip = LoadImageFromMemory(kind,ExportImageToMemory(img,kind))
+    assert roundtrip.data == img.data && roundtrip.w == img.w && roundtrip.h == img.h
     for i in 0..img.data.len() {
         let c = if i == 4 { Color { r:145,g:23,b:172 } } else { Color { r:21,g:37,b:182 } }
         assert img.data[i] == c
