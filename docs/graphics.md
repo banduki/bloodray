@@ -53,7 +53,7 @@ Median static wall time relative to direct Metal changed by +4.42%, −1.49% and
 
 - These checks cover the macOS profile. Other platforms, exhaustive input combinations and binary ABI compatibility remain outside these checks.
 - Typed programs expose the default MVP, diffuse color and 2D sampler interface plus scale, lift and normal displacement. Matrix arrays can supply per-instance transforms. Arbitrary GLSL, general resource layouts and additional sampler bindings remain open.
-- Immediate UV sampling uses uncompressed base-level 2D snapshots. Compressed and cubemap resources have storage and readback tests. Automatic texture LOD selection, full filtering parity and image compute kernels remain open.
+- Immediate UV sampling uses base-level 2D snapshots, including DXT1, DXT3 and DXT5 expanded in Blood. Compressed and cubemap resources have storage and readback tests. Automatic texture LOD selection, full filtering parity and image compute kernels remain open.
 - Compatibility target switches synchronize through host memory. Geometry uses the first RGBA8 color output. Multiple color clears and blits work. Stencil and depth-only targets remain unsupported. See [framebuffer details](metal.md#framebuffer-targets).
 - Batch handles track capacity and logical buffer rotation over a shared recorder. Metal manages in-flight resources separately. Host procedure lookup requires an explicit resolver and a list of names. No GL context is created by bloodray.
 - Exact coverage for arbitrary clipped lines, subpixel edges and all driver-dependent cases remains unqualified. See [reproduction commands](../CONTRIBUTING.md#phase-6-exit-checks).
@@ -71,3 +71,11 @@ The CPU image tests include clipped and rotated blits, channel and palette extra
 The `--noise` capture compares all 36 grayscale samples for each of white noise and cellular noise with seed 42, plus a text byte image. Perlin noise uses a Blood lattice function with six octaves. Its tests verify continuity between offset tiles. The exact pattern may differ from raylib.
 
 The `--text` capture uses synthetic strings and byte sequences. The two forward decoders have different error consumption rules. Raw decoder inputs are byte slices. Reverse decoding takes a prefix ending at the cursor. Encoding maps invalid Unicode scalars to a question mark. String helpers return owned Blood values. `TextFormat` takes a slice of typed `TextArg` values and supports common string, decimal, character, hexadecimal and floating-point conversions, width and precision. Full printf syntax remains unverified.
+
+## Phase 7 image codecs
+
+The isolated `--codecs` probe uses an original 3×2 two-color image. On the pinned macOS build it observed PNG memory export and PNG, BMP, QOI and raw file export. Blood tests decode the native PNG, BMP and QOI bytes. Raw data needs explicit dimensions, format and header length. Blood additionally offers BMP, QOI, TGA and raw memory output. TGA is output-only.
+
+The PNG reader verifies chunk CRCs and bounds decompression by the expected scanline sizes. It supports the five scanline filters and Adam7 pass layout. The BMP reader handles uncompressed indexed and 24/32-bit images and standard BGRA masks. The QOI tests include index reuse, long runs, small differences and luma differences. The synthetic round-trip tests compare RGBA pixels and reject every truncated prefix of the test images.
+
+The GIF89a test bytes and DDS blocks are hand-authored in `src/codec_tests.blood`. No external artwork is required. Use `Image.frame(index)` and `Image.frame_delay_ms(index)` for animated GIFs. DDS loads a single 2D base level and expands DXT1, DXT3, DXT5 or 24/32-bit RGB layouts. Embedded mip chains and DDS cubemap import remain open. JPEG is pending. A missing export in the probe does not establish whether raylib can read that format.

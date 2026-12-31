@@ -33,6 +33,8 @@ pub struct Image {
     format:i32 = 7
     mipmaps:i32 = 1
     priv mip_data:Vec<u8> = []
+    priv extra_frames:Vec<Color> = []
+    priv delays:Vec<i32> = []
     priv w: i32
     priv h: i32
     priv data: Vec<Color>

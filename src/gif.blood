@@ -1,0 +1,187 @@
+namespace bloodray
+
+pub fn Image.frame_count(img:Image) -> i32 {
+    if !IsImageValid(img) { return 0 }
+    1+(img.extra_frames.len()/img.data.len()).to_i32()
+}
+pub fn Image.frame_delay_ms(img:Image,index:i32) -> i32 {
+    if index < 0 || index.to_u64() >= img.delays.len() { return 0 }
+    img.delays[index.to_u64()]
+}
+pub fn Image.frame(img:Image,index:i32) -> Image {
+    if index < 0 || index >= img.frame_count() { return empty_image() }
+    let size = img.data.len()
+    let data = if index == 0 { img.data.clone() } else {
+        let at = (index-1).to_u64()*size
+        img.extra_frames.slice(at,at+size)
+    }
+    Image { w:img.w,h:img.h,format:img.format,data:move data }
+}
+pub fn LoadImageAnimFromMemory(kind:str,data:[u8],mut frames:i32) -> Image {
+    let ext = TextToLower(kind)
+    let img = if ext == ".gif" || ext == "gif" { decode_gif(data,true) } else { load_image_from_memory(kind,data) }
+    frames = img.frame_count()
+    img
+}
+pub fn LoadImageAnim(path:str,mut frames:i32) -> Image needs { FileHooks,std.sys.Fs } {
+    frames = 0
+    let .Some(data) = LoadFileData(path) else { return empty_image() }
+    LoadImageAnimFromMemory(file_extension(path),data,mut frames)
+}
+priv fn gif_palette(data:[u8],flags:u8,mut pos:u64) -> Vec<Color> {
+    let palette:Vec<Color> = []
+    if flags < 128 { return palette }
+    let n = 2u64<<(flags & 7).to_u64()
+    if pos+3*n > data.len() { return palette }
+    for i in 0..n {
+        palette.push(Color { r:data[pos],g:data[pos+1],b:data[pos+2] })
+        pos += 3
+    }
+    palette
+}
+priv fn gif_blocks(data:[u8],mut pos:u64) -> Option<Vec<u8>> {
+    let bytes:Vec<u8> = []
+    while pos < data.len() {
+        let n = data[pos].to_u64()
+        pos += 1
+        if n == 0 { return .Some(move bytes) }
+        if pos+n > data.len() { return .None }
+        for i in pos..pos+n { bytes.push(data[i]) }
+        pos += n
+    }
+    .None
+}
+
+// GIF LZW codes are little-endian bit fields. Each dictionary entry adds
+// one suffix to an earlier string, so a fixed stack suffices for expansion.
+priv fn gif_indices(data:[u8],minimum:u8,count:u64) -> Option<Vec<u8>> {
+    if minimum < 2 || minimum > 8 { return .None }
+    let clear = 1u64<<minimum.to_u64()
+    let next = clear+2
+    let width = minimum.to_u64()+1
+    let prev = 4096u64
+    let first = 0u8
+    let prefix = Vec.filled<u64>(4096,0)
+    let suffix = Vec.filled<u8>(4096,0)
+    let stack = Vec.filled<u8>(4096,0)
+    let out:Vec<u8> = []
+    let bit = 0u64
+    while bit+width <= data.len()*8 {
+        let code = 0u64
+        for k in 0..width {
+            let at = bit+k
+            code |= ((data[at/8].to_u64()>>(at%8))&1)<<k
+        }
+        bit += width
+        if code == clear { next = clear+2; width = minimum.to_u64()+1; prev = 4096; continue }
+        if code == clear+1 {
+            if out.len() != count { return .None }
+            return .Some(move out)
+        }
+        if code > next || (prev == 4096 && code >= clear) { return .None }
+        let entry = code
+        let n = 0u64
+        if entry == next { stack[n] = first; n += 1; entry = prev }
+        while entry >= clear {
+            if entry >= next || n >= 4095 { return .None }
+            stack[n] = suffix[entry]
+            n += 1
+            entry = prefix[entry]
+        }
+        first = entry.to_u8()
+        if out.len()+n+1 > count { return .None }
+        out.push(first)
+        while n > 0 { n -= 1; out.push(stack[n]) }
+        if prev != 4096 && next < 4096 {
+            prefix[next] = prev
+            suffix[next] = first
+            next += 1
+            if next == 1u64<<width && width < 12 { width += 1 }
+        }
+        prev = code
+    }
+    .None
+}
+fn decode_gif(data:[u8],animated:bool) -> Image {
+    if data.len() < 14 || be32(data,0) != 0x47494638 || (data[4] != 55 && data[4] != 57) || data[5] != 97 { return empty_image() }
+    let w = read_word(data,6,2).to_u64()
+    let h = read_word(data,8,2).to_u64()
+    if w*h == 0 || w*h > 16777216 { return empty_image() }
+    let pos = 13u64
+    let global = gif_palette(data,data[10],mut pos)
+    if data[10] >= 128 && global.is_empty() { return empty_image() }
+    let img = empty_image()
+    let canvas:Vec<Color> = []
+    let delay = 0i32
+    let disposal = 0u8
+    let transparent = 256u64
+    while pos < data.len() {
+        let tag = data[pos]
+        pos += 1
+        if tag == 59 { return img }
+        if tag == 33 {
+            if pos == data.len() { return empty_image() }
+            let label = data[pos]
+            pos += 1
+            if label == 249 {
+                if pos+6 > data.len() || data[pos] != 4 || data[pos+5] != 0 { return empty_image() }
+                let flags = data[pos+1]
+                delay = read_word(data,pos+2,2).to_i32()*10
+                disposal = (flags>>2)&7
+                transparent = if (flags&1) != 0 { data[pos+4].to_u64() } else { 256 }
+                pos += 6
+            } else if gif_blocks(data,mut pos) is .None { return empty_image() }
+            continue
+        }
+        if tag != 44 || pos+9 > data.len() || (img.delays.len()+1)*w*h > 67108864 { return empty_image() }
+        let left = read_word(data,pos,2).to_u64()
+        let top = read_word(data,pos+2,2).to_u64()
+        let cols = read_word(data,pos+4,2).to_u64()
+        let rows = read_word(data,pos+6,2).to_u64()
+        let flags = data[pos+8]
+        pos += 9
+        if cols*rows == 0 || left+cols > w || top+rows > h { return empty_image() }
+        let palette = if flags >= 128 { gif_palette(data,flags,mut pos) } else { global.clone() }
+        if palette.is_empty() || pos >= data.len() { return empty_image() }
+        let minimum = data[pos]
+        pos += 1
+        let .Some(bytes) = gif_blocks(data,mut pos) else { return empty_image() }
+        let .Some(indices) = gif_indices(bytes,minimum,cols*rows) else { return empty_image() }
+        if canvas.is_empty() { canvas = Vec.filled<Color>(w*h,BLANK) }
+        let saved = if disposal == 3 { canvas.clone() } else { Vec.new<Color>() }
+        let starts = [0u64,4,2,1,0]
+        let steps = [8u64,8,4,2,1]
+        let at = 0u64
+        for pass in 0u64..5 {
+            if (pass == 4) != ((flags&64) == 0) { continue }
+            let y = starts[pass]
+            while y < rows {
+                for x in 0..cols {
+                    let id = indices[at].to_u64()
+                    at += 1
+                    if id == transparent { continue }
+                    if id >= palette.len() { return empty_image() }
+                    canvas[(top+y)*w+left+x] = palette[id]
+                }
+                y += steps[pass]
+            }
+        }
+        if img.data.is_empty() {
+            img = Image { w:w.to_i32(),h:h.to_i32(),data:canvas.clone() }
+            if !animated { return img }
+        } else {
+            for c in canvas { img.extra_frames.push(c) }
+        }
+        img.delays.push(delay)
+        if disposal == 3 { canvas = move saved }
+        else if disposal == 2 {
+            for y in top..top+rows {
+                for x in left..left+cols { canvas[y*w+x] = BLANK }
+            }
+        }
+        delay = 0
+        disposal = 0
+        transparent = 256
+    }
+    empty_image()
+}

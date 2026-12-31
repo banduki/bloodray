@@ -41,8 +41,13 @@ fn FragmentShader.shade(s:FragmentShader,c:Color,x:u64,y:u64,uv:Vector2) -> Colo
 }
 fn texture_snapshot(id:u32) -> Option<TextureSample> needs { Textures } {
     let .Some(info) = Textures.info(id) else { return .None }
-    if info.cube || info.depth || info.format > 13 { return .None }
+    if info.cube || info.depth || info.format > 17 { return .None }
     let .Some(data) = Textures.read(id,0,0) else { return .None }
+    if info.format >= 14 {
+        let decoded = decode_blocks(data,info.width,info.height,info.format)
+        if !IsImageValid(decoded) { return .None }
+        return .Some(TextureSample { image:move decoded,sampler:info.sampler })
+    }
     let img = GenImageColor(info.width,info.height,BLANK)
     let stride = level_size(1,1,info.format)
     for i in 0..img.data.len() { img.data[i] = vertex_color(unpack_texel(data,i*stride,info.format)) }

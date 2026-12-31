@@ -148,6 +148,7 @@ root="$PWD"
 (cd tools/reference && blood run -- --sprites) | diff -q examples/scenes/src/sprite_reference_tests.blood -
 (cd tools/reference && blood run -- --gradients) | diff -q src/gradient_reference_tests.blood -
 (cd tools/reference && blood run -- --noise) | diff -q src/noise_reference_tests.blood -
+(cd tools/reference && blood run -- --codecs) | diff -q src/codec_reference_tests.blood -
 (cd tools/reference && blood run -- --text) | diff -q src/text_reference_tests.blood -
 blood check
 BLOOD_NO_VERDICT_CACHE=1 blood test

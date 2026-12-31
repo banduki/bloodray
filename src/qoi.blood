@@ -1,0 +1,90 @@
+namespace bloodray
+
+priv fn qoi_slot(c:Color) -> u64 {
+    (3*c.r.to_u64()+5*c.g.to_u64()+7*c.b.to_u64()+11*c.a.to_u64())%64
+}
+priv fn qoi_delta(channel:u8,d:i32) -> u8 { ((channel.to_i32()+d)&255).to_u8() }
+fn decode_qoi(data:[u8]) -> Image {
+    if data.len() < 23 || be32(data,0) != 0x716f6966 || (data[12] != 3 && data[12] != 4) || data[13] > 1 { return empty_image() }
+    let w = be32(data,4).to_u64()
+    let h = be32(data,8).to_u64()
+    let end = data.len()-8
+    if w*h == 0 || w*h > 67108864 || w*h > (end-14)*62 || be32(data,end) != 0 || be32(data,end+4) != 1 { return empty_image() }
+    let img = GenImageColor(w.to_i32(),h.to_i32(),BLANK)
+    if data[12] == 3 { img.format = 4 }
+    let cache = [BLANK;64]
+    let c = BLACK
+    let i = 14u64
+    let written = 0u64
+    while i < end {
+        let op = data[i]
+        i += 1
+        let n = 1u64
+        if op >= 254 {
+            if i+3 > end || (op == 255 && i+4 > end) { return empty_image() }
+            c = Color { r:data[i],g:data[i+1],b:data[i+2],a:if op == 255 { data[i+3] } else { c.a } }
+            i += if op == 255 { 4 } else { 3 }
+        } else if op < 64 { c = cache[op.to_u64()] }
+        else if op < 128 {
+            c.r = qoi_delta(c.r,((op>>4)&3).to_i32()-2)
+            c.g = qoi_delta(c.g,((op>>2)&3).to_i32()-2)
+            c.b = qoi_delta(c.b,(op&3).to_i32()-2)
+        } else if op < 192 {
+            if i >= end { return empty_image() }
+            let dg = (op&63).to_i32()-32
+            c.r = qoi_delta(c.r,dg+(data[i]>>4).to_i32()-8)
+            c.g = qoi_delta(c.g,dg)
+            c.b = qoi_delta(c.b,dg+(data[i]&15).to_i32()-8)
+            i += 1
+        } else { n = op.to_u64()-191 }
+        if written+n > w*h { return empty_image() }
+        cache[qoi_slot(c)] = c
+        for j in written..written+n { img.data[j] = c }
+        written += n
+    }
+    if written != w*h { return empty_image() }
+    img
+}
+fn encode_qoi(img:Image) -> Vec<u8> {
+    let out:Vec<u8> = [113,111,105,102]
+    png_word(mut out,img.w.to_u32())
+    png_word(mut out,img.h.to_u32())
+    out.push(4)
+    out.push(0)
+    let cache = [BLANK;64]
+    let prev = BLACK
+    let run = 0u8
+    for c in img.data {
+        if c == prev {
+            run += 1
+            if run == 62 { out.push(253); run = 0 }
+            continue
+        }
+        if run != 0 { out.push(191+run); run = 0 }
+        let slot = qoi_slot(c)
+        if cache[slot] == c { out.push(slot.to_u8()) }
+        else {
+            cache[slot] = c
+            let dr = c.r.to_i32()-prev.r.to_i32()
+            let dg = c.g.to_i32()-prev.g.to_i32()
+            let db = c.b.to_i32()-prev.b.to_i32()
+            if c.a == prev.a && dr >= -2 && dr < 2 && dg >= -2 && dg < 2 && db >= -2 && db < 2 {
+                out.push((64+(dr+2)*16+(dg+2)*4+db+2).to_u8())
+            } else if c.a == prev.a && dg >= -32 && dg < 32 && dr-dg >= -8 && dr-dg < 8 && db-dg >= -8 && db-dg < 8 {
+                out.push((160+dg).to_u8())
+                out.push(((dr-dg+8)*16+db-dg+8).to_u8())
+            } else {
+                out.push(if c.a == prev.a { 254 } else { 255 })
+                out.push(c.r)
+                out.push(c.g)
+                out.push(c.b)
+                if c.a != prev.a { out.push(c.a) }
+            }
+        }
+        prev = c
+    }
+    if run != 0 { out.push(191+run) }
+    png_word(mut out,0)
+    png_word(mut out,1)
+    out
+}

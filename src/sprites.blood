@@ -45,7 +45,7 @@ pub fn LoadTextureFromImage(img:Image) -> Texture2D needs { Textures } {
 pub fn LoadImageFromTexture(t:Texture2D) -> Image needs { Textures } {
     let .Some(sample) = texture_snapshot(t.id) else { return empty_image() }
     let img = sample.image.clone()
-    img.format = t.format
+    if t.format <= 13 { img.format = t.format }
     img
 }
 pub fn UpdateTexture(t:Texture2D,pixels:[u8]) needs { Textures } {

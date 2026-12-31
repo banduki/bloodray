@@ -1,0 +1,118 @@
+namespace bloodray
+
+test "PNG RGBA round trip, truncation and CRC rejection" {
+    let img = GenImageColor(3,2,RED)
+    img.set_pixel(0,1,Color { r:0,g:14,b:91,a:0 })
+    img.set_pixel(1,1,BLUE)
+    let bytes = img.to_png()
+    let decoded = decode_png(bytes)
+    assert IsImageValid(decoded) && decoded.data == img.data
+    for i in 0..bytes.len() { assert !IsImageValid(decode_png(bytes.view_range(0,i))) }
+    bytes[44] = bytes[44]^1
+    assert !IsImageValid(decode_png(bytes))
+}
+test "lossless memory codecs handle alpha, long runs, deltas and malformed headers" {
+    let img = GenImageColor(19,7,BLACK)
+    img.set_pixel(3,0,RED)
+    img.set_pixel(4,0,Color { r:231,g:40,b:55 })
+    img.set_pixel(5,0,Color { r:240,g:51,b:69 })
+    img.set_pixel(6,0,RED)
+    img.set_pixel(7,0,BLANK)
+    img.set_pixel(2,6,Color { r:45,g:12,b:254,a:99 })
+    for kind in [".png",".BMP","qoi"] {
+        let bytes = ExportImageToMemory(img,kind)
+        let decoded = LoadImageFromMemory(kind,bytes)
+        assert decoded.w == 19 && decoded.h == 7 && decoded.data == img.data
+        for i in 0..bytes.len() { assert !IsImageValid(LoadImageFromMemory(kind,bytes.view_range(0,i))) }
+        bytes[0] = 0
+        assert !IsImageValid(LoadImageFromMemory(kind,bytes))
+    }
+    assert ExportImageToMemory(img,".bad").is_empty()
+    let data = ExportImageToMemory(img,".raw")
+    assert load_image_raw(data,19,7,7,0).data == img.data
+    assert !IsImageValid(load_image_raw(data,19,7,7,1))
+}
+test "file hooks serve images, textures, raw data and code exports" {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}),TextureLibrary } {
+            let img = GenImageColor(4,3,GOLD)
+            assert ExportImage(img,"test.png")
+            assert LoadImage("test.png").data == img.data
+            assert ExportImage(img,"test.raw")
+            assert LoadImageRaw("test.raw",4,3,7,0).data == img.data
+            let t = LoadTexture("test.png")
+            assert IsTextureValid(t) && LoadImageFromTexture(t).data == img.data
+            UnloadTexture(t)
+            assert !IsImageValid(LoadImage("missing.png"))
+            assert ExportImageAsCode(img,"sprite.h")
+            let .Some(text) = LoadFileText("sprite.h") else { assert false; return }
+            assert text.contains("SPRITE_WIDTH 4") && text.contains("SPRITE_HEIGHT 3")
+        }
+    }
+}
+priv fn native_image(kind:str,data:[u8]) {
+    let img = LoadImageFromMemory(kind,data)
+    assert img.w == 3 && img.h == 2 && img.format == 7
+    for i in 0..img.data.len() {
+        let c = if i == 4 { Color { r:145,g:23,b:172 } } else { Color { r:21,g:37,b:182 } }
+        assert img.data[i] == c
+    }
+}
+
+// Hand-authored GIF89a. The first frame paints two white pixels. The
+// second replaces the left pixel with black and requests restore-previous.
+// A transparent third frame leaves the restored canvas visible.
+test "animated GIF delays, disposal and bounded LZW" {
+    let gif:Vec<u8> = [71,73,70,56,57,97,2,0,1,0,128,0,0,0,0,0,255,255,255,
+        33,249,4,4,5,0,0,0,44,0,0,0,0,2,0,1,0,0,2,2,76,10,0,
+        33,249,4,12,7,0,0,0,44,0,0,0,0,1,0,1,0,0,2,2,68,1,0,
+        33,249,4,1,9,0,0,0,44,0,0,0,0,1,0,1,0,0,2,2,68,1,0,59]
+    let count = 0i32
+    let img = LoadImageAnimFromMemory(".gif",gif,mut count)
+    assert count == 3 && img.frame_delay_ms(1) == 70
+    assert img.frame(0).get_pixel(0,0) == WHITE
+    assert img.frame(1).get_pixel(0,0) == BLACK && img.frame(1).get_pixel(1,0) == WHITE
+    assert img.frame(2).get_pixel(0,0) == WHITE
+    assert !IsImageValid(img.frame(3))
+    assert LoadImageFromMemory(".gif",gif).frame_count() == 1
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            assert SaveFileData("test.gif",gif)
+            assert LoadImageAnim("test.gif",mut count).frame_count() == 3
+        }
+    }
+    for i in 0..gif.len() {
+        assert !IsImageValid(LoadImageAnimFromMemory(".gif",gif.view_range(0,i),mut count)) && count == 0
+    }
+    assert gif_indices([0xff,0xff],2,1) is .None
+}
+
+test "DDS DXT edge blocks and direct compressed texture sampling" {
+    let bytes = Vec.filled<u8>(144,0)
+    write_word(mut bytes,0,4,0x20534444)
+    write_word(mut bytes,4,4,124)
+    write_word(mut bytes,12,4,3)
+    write_word(mut bytes,16,4,4)
+    write_word(mut bytes,76,4,32)
+    write_word(mut bytes,80,4,5)
+    write_word(mut bytes,84,4,0x31545844)
+    write_word(mut bytes,128,2,0xf800)
+    let red = Color { r:255,g:0,b:0 }
+    let img = LoadImageFromMemory(".dds",bytes.view_range(0,136))
+    assert img.get_pixel(3,2) == red
+    assert !IsImageValid(LoadImageFromMemory(".dds",bytes.view_range(0,135)))
+    provide { TextureLibrary } {
+        let id = rlLoadTexture(bytes.view_range(128,136),4,3,15,1)
+        let .Some(t) = texture_snapshot(id) else { assert false; return }
+        assert t.sample(Vector2Zero()) == red
+        rlUnloadTexture(id)
+    }
+    write_word(mut bytes,84,4,0x33545844)
+    write_word(mut bytes,128,2,0x5a)
+    write_word(mut bytes,136,2,0xf800)
+    assert LoadImageFromMemory(".dds",bytes).get_pixel(1,0).a == 85
+    write_word(mut bytes,84,4,0x35545844)
+    write_word(mut bytes,128,2,0x10f0)
+    bytes[130] = 8
+    assert LoadImageFromMemory(".dds",bytes).get_pixel(1,0).a == 16
+}

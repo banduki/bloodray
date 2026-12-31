@@ -1,0 +1,78 @@
+namespace bloodray
+
+priv fn block_alpha(data:[u8],p:u64,i:u64,format:i32) -> u8 {
+    if format == 16 {
+        let pair = data[p+i/2].to_u32()
+        return (((pair>>((i%2)*4).to_u32())&15)*17).to_u8()
+    }
+    let a = data[p].to_u32()
+    let b = data[p+1].to_u32()
+    let bit = i*3
+    let at = p+2+bit/8
+    let code = (read_word(data,at,2)>>(bit%8).to_u32())&7
+    if code == 0 { return a.to_u8() }
+    if code == 1 { return b.to_u8() }
+    if a > b { return (((8-code)*a+(code-1)*b)/7).to_u8() }
+    if code == 6 { return 0 }
+    if code == 7 { return 255 }
+    (((6-code)*a+(code-1)*b)/5).to_u8()
+}
+fn decode_blocks(data:[u8],w:i32,h:i32,format:i32) -> Image {
+    if !valid_extent(w,h) || format < 14 || format > 17 || data.len() < level_size(w,h,format) { return empty_image() }
+    let img = GenImageColor(w,h,BLANK)
+    let p = 0u64
+    for row in 0i32..(h+3)/4 {
+        for col in 0i32..(w+3)/4 {
+            let at = if format >= 16 { p+8 } else { p }
+            let a = vertex_color(unpack_texel(data,at,3))
+            let b = vertex_color(unpack_texel(data,at+2,3))
+            let palette = [a,b,ColorLerp(a,b,1.0/3.0),ColorLerp(a,b,2.0/3.0)]
+            if format <= 15 && read_word(data,at,2) <= read_word(data,at+2,2) {
+                palette[2] = ColorLerp(a,b,0.5)
+                palette[3] = if format == 15 { BLANK } else { BLACK }
+            }
+            let indices = read_word(data,at+4,4)
+            for i in 0u64..16 {
+                let c = palette[((indices>>(2*i.to_u32()))&3).to_u64()]
+                if format >= 16 { c.a = block_alpha(data,p,i,format) }
+                img.set_pixel(col*4+(i%4).to_i32(),row*4+(i/4).to_i32(),c)
+            }
+            p = at+8
+        }
+    }
+    img
+}
+fn decode_dds(data:[u8]) -> Image {
+    if data.len() < 128 || be32(data,0) != 0x44445320 || read_word(data,4,4) != 124 ||
+        read_word(data,76,4) != 32 || read_word(data,112,4) != 0 { return empty_image() }
+    let width = read_word(data,16,4)
+    let height = read_word(data,12,4)
+    if width == 0 || height == 0 || width.to_u64()*height.to_u64() > 67108864 { return empty_image() }
+    let w = width.to_i32()
+    let h = height.to_i32()
+    let flags = read_word(data,80,4)
+    if (flags&4) != 0 {
+        let tag = be32(data,84)
+        let f = if tag == 0x44585431 { if (flags&1) == 1 { 15i32 } else { 14i32 } }
+            else if tag == 0x44585433 { 16i32 } else if tag == 0x44585435 { 17i32 } else { return empty_image() }
+        return decode_blocks(data[128..data.len()],w,h,f)
+    }
+    let bits = read_word(data,88,4)
+    if (flags&64) == 0 || (bits != 24 && bits != 32) { return empty_image() }
+    let stride = bits.to_u64()/8
+    let pitch = if (read_word(data,8,4)&8) != 0 { read_word(data,20,4).to_u64() } else { stride*width.to_u64() }
+    if pitch < stride*width.to_u64() || 128+pitch*height.to_u64() > data.len() { return empty_image() }
+    let red = read_word(data,92,4)
+    let blue = read_word(data,100,4)
+    if read_word(data,96,4) != 65280 || !((red == 255 && blue == 16711680) || (red == 16711680 && blue == 255)) { return empty_image() }
+    let r = if red == 255 { 0u64 } else { 2u64 }
+    let img = GenImageColor(w,h,BLACK)
+    for y in 0i32..h {
+        for x in 0i32..w {
+            let p = 128+y.to_u64()*pitch+x.to_u64()*stride
+            let alpha = if bits == 32 && (flags&1) != 0 { data[p+3] } else { 255u8 }
+            img.set_pixel(x,y,Color { r:data[p+r],g:data[p+1],b:data[p+2-r],a:alpha })
+        }
+    }
+    img
+}

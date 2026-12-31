@@ -1,0 +1,58 @@
+namespace reference
+
+extern service CodecRef {
+    fn save(move img:Image,path:std.ffi.CStr) -> bool = "ExportImage"
+    fn export_bytes(move img:Image,kind:std.ffi.CStr,mut n:i32) -> Option<std.ffi.Ptr<u8>> = "ExportImageToMemory"
+    fn release(data:std.ffi.Ptr<u8>) = "MemFree"
+    fn load(kind:std.ffi.CStr,@ptr bytes:[u8],n:i32) -> Image = "LoadImageFromMemory"
+}
+priv fn capture_codecs() needs { std.Unsafe,std.mem.Arena,CodecRef,Raster,NativeBench,std.sys.Clock,std.sys.Fs,std.sys.Stdio } fails { std.Malformed,std.sys.IoError } {
+    NativeBench.log_level(7)
+    let c = Color { r:21,g:37,b:182,a:255 }
+    let img = Raster.create(3,2,c)
+    defer Raster.unload(img)
+    Raster.pixel(mut img,1,1,Color { r:145,g:23,b:172,a:255 })
+    emit("namespace bloodray\n\n// Generated with tools/reference --codecs.\n")?
+    let id = std.sys.Clock.now()
+    let root = ".bloodray-codecs-${id}"
+    std.sys.Fs.create_dir_mode(root,448)?
+    for ext in [".png",".bmp",".qoi",".jpg",".jpeg",".tga",".gif",".dds",".raw",".hdr",".webp"] {
+        let kind = std.ffi.CStr.from_str(ext)?
+        let file = "${root}/image${ext}"
+        let saved = CodecRef.save(img,std.ffi.CStr.from_str(file)?)
+        if saved {
+            let bytes = std.sys.Fs.read(file)?
+            let size = bytes.len()
+            let check = CodecRef.load(kind,bytes,size.to_i32())
+            let fmt = check.format
+            emit("// ${ext} file export ${size} bytes, reload format ${fmt}.\n")?
+            if check.data != 0 {
+                if ext == ".bmp" || ext == ".qoi" {
+                    emit("test \"native ${ext} file export decodes in Blood\" {\n    native_image(\"${ext}\",[")?
+                    for b in bytes { emit("${b},")? }
+                    emit("])\n}\n")?
+                }
+                Raster.unload(check)
+            }
+        }
+        let n = 0i32
+        let .Some(ptr) = CodecRef.export_bytes(img,kind,mut n) else { emit("// ${ext} has no memory export.\n")?; continue }
+        let bytes:Vec<u8> = []
+        for j in 0..n.to_u64() { bytes.push(ptr.add(j).read()) }
+        CodecRef.release(ptr)
+        let loaded = CodecRef.load(kind,bytes,n)
+        let w = loaded.width
+        let h = loaded.height
+        let f = loaded.format
+        emit("// ${ext} exports ${n} bytes, reloads ${w} x ${h}, format ${f}.\n")?
+        if loaded.data != 0 {
+            if ext != ".jpg" && ext != ".jpeg" {
+                emit("test \"native ${ext} memory export decodes in Blood\" {\n    native_image(\"${ext}\",[")?
+                for b in bytes { emit("${b},")? }
+                emit("])\n}\n")?
+            }
+            Raster.unload(loaded)
+        }
+    }
+    std.sys.Fs.remove_tree(root)?
+}
