@@ -1,0 +1,51 @@
+namespace bloodray
+
+priv fn sphere_grid(radius:f32,rings:i32,slices:i32,half:bool) -> Mesh {
+    if rings < 3 || slices < 3 || rings.to_i64()*slices.to_i64() > 800000 || !radius.is_finite() { return Mesh {} }
+    let r = if half { std.num.max(radius,0.0) } else { radius }
+    let stride = slices+1
+    let count = (rings+1).to_u64()*stride.to_u64()
+    let points = Vec.filled<Vector3>(count,Vector3Zero())
+    let normals = Vec.filled<Vector3>(count,Vector3Zero())
+    let map = Vec.filled<u64>(count,0)
+    for ring in 0i32..rings+1 {
+        let phi = ring.to_f32()/rings.to_f32()*3.141592653589793
+        for slice in 0i32..slices+1 {
+            let theta = slice.to_f32()/slices.to_f32()*(if half { 3.141592653589793 } else { 6.283185307179586 })
+            let i = (ring*stride+slice).to_u64()
+            points[i] = Vector3 { x:theta.cos()*phi.sin(),y:theta.sin()*phi.sin(),z:phi.cos() }
+            map[i] = if ring == 0 || ring == rings { (ring*stride).to_u64() } else if !half && slice == slices { (ring*stride).to_u64() } else { i }
+        }
+    }
+    for ring in 0i32..rings {
+        for slice in 0i32..slices {
+            let a = (ring*stride+slice).to_u64()
+            for ids in [[a+stride.to_u64(),a+1,a],[a+stride.to_u64(),a+stride.to_u64()+1,a+1]] {
+                let u = map[ids[0]]
+                let v = map[ids[1]]
+                let w = map[ids[2]]
+                let p = points[u]
+                let q = points[v]
+                let t = points[w]
+                normals[u] = normals[u].add(q.sub(p).cross_product(t.sub(p)))
+                normals[v] = normals[v].add(t.sub(q).cross_product(p.sub(q)))
+                normals[w] = normals[w].add(p.sub(t).cross_product(q.sub(t)))
+            }
+        }
+    }
+    let out = Mesh {}
+    for ring in 0i32..rings {
+        for slice in 0i32..slices {
+            let a = (ring*stride+slice).to_u64()
+            for ids in [[a+stride.to_u64(),a+1,a],[a+stride.to_u64(),a+stride.to_u64()+1,a+1]] {
+                for id in ids {
+                    let uv = Vector2 { x:(id/stride.to_u64()).to_f32()/rings.to_f32(),y:(id%stride.to_u64()).to_f32()/slices.to_f32() }
+                    add_vertex(mut out,points[id].scale(r),normals[map[id]].normalize(),uv)
+                }
+            }
+        }
+    }
+    out
+}
+pub fn GenMeshSphere(radius:f32,rings:i32,slices:i32) -> Mesh { sphere_grid(radius,rings,slices,false) }
+pub fn GenMeshHemiSphere(radius:f32,rings:i32,slices:i32) -> Mesh { sphere_grid(radius,rings,slices,true) }

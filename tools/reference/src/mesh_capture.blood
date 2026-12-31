@@ -10,6 +10,10 @@ extern service MeshRef {
     fn cube(w:f32,h:f32,d:f32) -> NativeMesh = "GenMeshCube"
     fn plane(w:f32,d:f32,x:i32,z:i32) -> NativeMesh = "GenMeshPlane"
     fn poly(n:i32,r:f32) -> NativeMesh = "GenMeshPoly"
+    fn sphere(r:f32,rings:i32,slices:i32) -> NativeMesh = "GenMeshSphere"
+    fn hemi(r:f32,rings:i32,slices:i32) -> NativeMesh = "GenMeshHemiSphere"
+    fn cylinder(r:f32,h:f32,slices:i32) -> NativeMesh = "GenMeshCylinder"
+    fn cone(r:f32,h:f32,slices:i32) -> NativeMesh = "GenMeshCone"
     fn unload(move mesh:NativeMesh) = "UnloadMesh"
 }
 priv fn mesh_capture() needs { MeshRef,NativeBench,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
@@ -47,5 +51,38 @@ priv fn mesh_capture() needs { MeshRef,NativeBench,std.Unsafe,std.sys.Stdio } fa
         }
         emit("}\n")?
         MeshRef.unload(mesh)
+    }
+}
+
+priv fn curved_mesh_capture() needs { MeshRef,NativeBench,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(32,24,c"curved mesh capture")
+    defer NativeBench.close()
+    emit("namespace bloodray\n\n// Captured from raylib 6.2 with synthetic geometry.\n")?
+    for kind in 0i32..2 {
+        let m = if kind == 0 { MeshRef.sphere(2.0,3,4) } else if kind == 1 { MeshRef.hemi(2.0,3,4) } else if kind == 2 { MeshRef.cylinder(2.0,3.0,4) } else { MeshRef.cone(2.0,3.0,4) }
+        let name = if kind == 0 { "GenMeshSphere" } else if kind == 1 { "GenMeshHemiSphere" } else if kind == 2 { "GenMeshCylinder" } else { "GenMeshCone" }
+        let call = if kind < 2 { "2.0,3,4" } else { "2.0,3.0,4" }
+        let n = m.vertexCount
+        let t = m.triangleCount
+        emit("test \"raylib 6.2 ${name}\" {\n    let mesh = ${name}(${call})\n    assert mesh.vertices.len() == ${n} && mesh_triangle_count(mesh) == ${t}\n")?
+        for i in 0i32..n {
+            let p = m.vertices.add((3*i).to_u64())
+            let q = m.normals.add((3*i).to_u64())
+            let uv = m.uv.add((2*i).to_u64())
+            let x = p.read(); let y = p.add(1).read(); let z = p.add(2).read()
+            let a = q.read(); let b = q.add(1).read(); let c = q.add(2).read()
+            let u = uv.read(); let v = uv.add(1).read()
+            emit("    mesh_vertex(mesh,${i},[${x},${y},${z},${a},${b},${c},${u},${v}])\n")?
+        }
+        if m.indices != 0 {
+            let ptr = std.ffi.Ptr.from_raw<u16>(m.indices)
+            emit("    mesh_indices(mesh,[")?
+            for i in 0i32..t*3 { let v = ptr.add(i.to_u64()).read(); emit("${v},")? }
+            emit("])\n")?
+        }
+        emit("}\n")?
+        MeshRef.unload(m)
     }
 }

@@ -89,3 +89,18 @@ test "exported OBJ round trips indexed geometry and texture coordinates" {
         }
     }
 }
+
+test "spherical mesh bounds, UV seams and invalid subdivisions" {
+    let sphere = GenMeshSphere(2.0,8,16)
+    assert sphere.vertices.len() == 8*16*6
+    for i in 0..sphere.vertices.len() {
+        let p = sphere.vertices[i]
+        let n = sphere.normals[i]
+        assert (p.length()-2.0).abs() < 0.00001
+        assert (n.length()-1.0).abs() < 0.00001
+        assert sphere.texcoords[i].x >= 0.0 && sphere.texcoords[i].x <= 1.0
+    }
+    assert GenMeshSphere(1.0,2,16).vertices.is_empty()
+    assert GenMeshSphere(1.0,100000,100000).vertices.is_empty()
+    assert GenMeshHemiSphere(-1.0,4,8).vertices[0] == Vector3Zero()
+}

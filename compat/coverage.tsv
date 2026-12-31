@@ -525,8 +525,8 @@ ExportMeshAsCode	src/mesh_export.blood	untested	untested	untested	untested	untes
 GenMeshPoly	src/mesh_generate.blood	fixture	untested	untested	untested	untested	untested
 GenMeshPlane	src/mesh_generate.blood	fixture	untested	untested	untested	untested	untested
 GenMeshCube	src/mesh_generate.blood	fixture	untested	untested	untested	untested	untested
-GenMeshSphere	-	untested	untested	untested	untested	untested	untested
-GenMeshHemiSphere	-	untested	untested	untested	untested	untested	untested
+GenMeshSphere	src/mesh_curved.blood	fixture	untested	untested	untested	untested	untested
+GenMeshHemiSphere	src/mesh_curved.blood	fixture	untested	untested	untested	untested	untested
 GenMeshCylinder	-	untested	untested	untested	untested	untested	untested
 GenMeshCone	-	untested	untested	untested	untested	untested	untested
 GenMeshTorus	-	untested	untested	untested	untested	untested	untested
