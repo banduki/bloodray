@@ -6,3 +6,10 @@ test "imported glTF triangle appears in recorded scene" {
     for c in img.pixels() { if c != bloodray.BLACK { lit += 1 } }
     assert lit > 0
 }
+
+test "animated triangle appears after CPU skinning" {
+    let img = animation_scene().replay()
+    let lit = 0u64
+    for c in img.pixels() { if c != bloodray.BLACK { lit += 1 } }
+    assert lit > 0
+}

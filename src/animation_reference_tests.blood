@@ -1,0 +1,30 @@
+namespace bloodray
+
+// Captured from raylib 6.2 using two synthetic keyframes.
+test "raylib 6.2 UpdateModelAnimation" {
+    let m = single_bone_model()
+    let a = single_bone_animation()
+    UpdateModelAnimation(mut m,a,0.0)
+    assert m.currentPose[0].translation == Vector3 { x:0.0,y:0.0,z:0.0 }
+    UpdateModelAnimation(mut m,a,0.25)
+    assert m.currentPose[0].translation == Vector3 { x:1.0,y:0.5,z:-0.5 }
+    UpdateModelAnimation(mut m,a,0.5)
+    assert m.currentPose[0].translation == Vector3 { x:2.0,y:1.0,z:-1.0 }
+    UpdateModelAnimation(mut m,a,1.5)
+    assert m.currentPose[0].translation == Vector3 { x:2.0,y:1.0,z:-1.0 }
+    UpdateModelAnimation(mut m,a,2.25)
+    assert m.currentPose[0].translation == Vector3 { x:1.0,y:0.5,z:-0.5 }
+}
+
+test "raylib 6.2 UpdateModelAnimationEx" {
+    let m = single_bone_model()
+    let a = single_bone_animation()
+    UpdateModelAnimationEx(mut m,a,0.0,a,1.0,0.0)
+    assert m.currentPose[0].translation == Vector3 { x:0.0,y:0.0,z:0.0 }
+    UpdateModelAnimationEx(mut m,a,0.0,a,1.0,0.25)
+    assert m.currentPose[0].translation == Vector3 { x:1.0,y:0.5,z:-0.5 }
+    UpdateModelAnimationEx(mut m,a,0.0,a,1.0,0.5)
+    assert m.currentPose[0].translation == Vector3 { x:2.0,y:1.0,z:-1.0 }
+    UpdateModelAnimationEx(mut m,a,0.0,a,1.0,1.0)
+    assert m.currentPose[0].translation == Vector3 { x:4.0,y:2.0,z:-2.0 }
+}

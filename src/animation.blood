@@ -1,0 +1,79 @@
+namespace bloodray
+
+@derive(Copy)
+pub struct Transform {
+    translation:Vector3 = Vector3 { x:0.0,y:0.0,z:0.0 }
+    rotation:Vector4 = Vector4 { x:0.0,y:0.0,z:0.0,w:1.0 }
+    scale:Vector3 = Vector3 { x:1.0,y:1.0,z:1.0 }
+}
+pub struct BoneInfo { name:str = "",parent:i32 = -1 }
+pub struct ModelSkeleton { bones:Vec<BoneInfo> = [],bindPose:Vec<Transform> = [] }
+pub struct ModelAnimation { name:str = "",boneCount:i32 = 0,keyframePoses:Vec<Vec<Transform>> = [] }
+pub fn IsModelAnimationValid(model:Model,anim:ModelAnimation) -> bool {
+    let count = model.skeleton.bones.len()
+    if count == 0 || count > 256 || anim.boneCount < 0 || anim.boneCount.to_u64() != count ||
+        model.skeleton.bindPose.len() != count || anim.keyframePoses.is_empty() { return false }
+    for pose in anim.keyframePoses { if pose.len() != count { return false } }
+    true
+}
+priv fn transform_matrix(t:Transform) -> Matrix {
+    MatrixMultiply(MatrixMultiply(MatrixScale(t.scale.x,t.scale.y,t.scale.z),QuaternionToMatrix(t.rotation)),
+        MatrixTranslate(t.translation.x,t.translation.y,t.translation.z))
+}
+priv fn interpolate_pose(a:Transform,b:Transform,t:f32) -> Transform {
+    Transform { translation:Vector3Lerp(a.translation,b.translation,t),rotation:QuaternionSlerp(a.rotation,b.rotation,t),scale:Vector3Lerp(a.scale,b.scale,t) }
+}
+priv fn animation_pose(anim:ModelAnimation,frame:f32,index:u64) -> Transform {
+    let count = anim.keyframePoses.len().to_i32()
+    let current = frame.to_i32()%count
+    let next = (current+1)%count
+    interpolate_pose(anim.keyframePoses[current.to_u64()][index],anim.keyframePoses[next.to_u64()][index],Clamp(frame-frame.to_i32().to_f32(),0.0,1.0))
+}
+priv fn apply_animation(mut model:Model,a:ModelAnimation,frameA:f32,b:ModelAnimation,frameB:f32,blend:f32) {
+    if !IsModelAnimationValid(model,a) || !IsModelAnimationValid(model,b) || !frameA.is_finite() || !frameB.is_finite() ||
+        frameA < 0.0 || frameB < 0.0 || frameA > 2147483000.0 || frameB > 2147483000.0 || !blend.is_finite() { return }
+    let poses:Vec<Transform> = []
+    let matrices:Vec<Matrix> = []
+    for i in 0..model.skeleton.bones.len() {
+        let current = interpolate_pose(animation_pose(a,frameA,i),animation_pose(b,frameB,i),Clamp(blend,0.0,1.0))
+        let bind = transform_matrix(model.skeleton.bindPose[i])
+        if MatrixDeterminant(bind).abs() < 0.00000001 { return }
+        poses.push(current)
+        matrices.push(MatrixMultiply(MatrixInvert(bind),transform_matrix(current)))
+    }
+    // Build all output arrays before replacing the currently visible pose.
+    let meshes = model.meshes.clone()
+    for mesh in mut meshes {
+        let count = mesh.vertices.len()
+        if mesh.boneIndices.is_empty() && mesh.boneWeights.is_empty() { continue }
+        if mesh.boneIndices.len() != count || mesh.boneWeights.len() != count || (!mesh.normals.is_empty() && mesh.normals.len() != count) { return }
+        let vertices = Vec.filled<Vector3>(count,Vector3Zero())
+        let normals = if mesh.normals.is_empty() { Vec.new<Vector3>() } else { Vec.filled<Vector3>(count,Vector3Zero()) }
+        for i in 0..count {
+            let weights = mesh.boneWeights[i]
+            let w = [weights.x,weights.y,weights.z,weights.w]
+            for slot in 0u64..4 {
+                if !w[slot].is_finite() || w[slot] < 0.0 { return }
+                if w[slot] == 0.0 { continue }
+                let index = mesh.boneIndices[i][slot].to_u64()
+                if index >= matrices.len() { return }
+                vertices[i] = vertices[i].add(Vector3Transform(mesh.vertices[i],matrices[index]).scale(w[slot]))
+                if !normals.is_empty() {
+                    let normal_matrix = MatrixTranspose(MatrixInvert(matrices[index]))
+                    normals[i] = normals[i].add(mesh_normal(mesh.normals[i],normal_matrix).scale(w[slot]))
+                }
+            }
+            if !normals.is_empty() { normals[i] = normals[i].normalize() }
+        }
+        mesh.animVertices = move vertices
+        mesh.animNormals = move normals
+    }
+    model.meshes = move meshes
+    model.currentPose = move poses
+    model.boneMatrices = move matrices
+}
+pub fn UpdateModelAnimation(mut model:Model,anim:ModelAnimation,frame:f32) { apply_animation(mut model,anim,frame,anim,frame,0.0) }
+pub fn UpdateModelAnimationEx(mut model:Model,a:ModelAnimation,frameA:f32,b:ModelAnimation,frameB:f32,blend:f32) {
+    apply_animation(mut model,a,frameA,b,frameB,blend)
+}
+pub fn UnloadModelAnimations(move animations:Vec<ModelAnimation>,count:i32) {}

@@ -1,0 +1,61 @@
+namespace reference
+
+@repr(C) @derive(Copy)
+struct NativeTransform { translation:Vector3,rotation:Vector4,scale:Vector3 }
+@repr(C) @derive(Copy)
+struct NativeAnimation { name:[u8;32],boneCount:u32,frameCount:i32,poses:u64 }
+extern service AnimationRef {
+    fn allocate(size:u32) -> std.ffi.Ptr<u8> = "MemAlloc"
+    fn release(ptr:std.ffi.Ptr<u8>) = "MemFree"
+    fn identity() -> Matrix = "MatrixIdentity"
+    fn update(move model:ProbeModel,move anim:NativeAnimation,frame:f32) = "UpdateModelAnimation"
+    fn update_ex(move model:ProbeModel,move a:NativeAnimation,frameA:f32,move b:NativeAnimation,frameB:f32,blend:f32) = "UpdateModelAnimationEx"
+}
+priv fn animation_capture() needs { AnimationRef,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
+    let bind = AnimationRef.allocate(40)
+    let current = AnimationRef.allocate(40)
+    let bones = AnimationRef.allocate(36)
+    let matrices = AnimationRef.allocate(64)
+    let frame0 = AnimationRef.allocate(40)
+    let frame1 = AnimationRef.allocate(40)
+    let pointers = AnimationRef.allocate(16)
+    defer AnimationRef.release(bind)
+    defer AnimationRef.release(current)
+    defer AnimationRef.release(bones)
+    defer AnimationRef.release(matrices)
+    defer AnimationRef.release(frame0)
+    defer AnimationRef.release(frame1)
+    defer AnimationRef.release(pointers)
+    let origin = Vector3 { x:0.0,y:0.0,z:0.0 }
+    let one = Vector3 { x:1.0,y:1.0,z:1.0 }
+    let pose0 = NativeTransform { translation:origin,rotation:Vector4 { x:0.0,y:0.0,z:0.0,w:1.0 },scale:one }
+    let pose1 = NativeTransform { translation:Vector3 { x:4.0,y:2.0,z:-2.0 },..pose0 }
+    std.ffi.MutPtr.from_raw<NativeTransform>(bind.raw()).write(pose0)
+    std.ffi.MutPtr.from_raw<NativeTransform>(frame0.raw()).write(pose0)
+    std.ffi.MutPtr.from_raw<NativeTransform>(frame1.raw()).write(pose1)
+    let table = std.ffi.MutPtr.from_raw<u64>(pointers.raw())
+    table.write(frame0.raw())
+    table.add(1).write(frame1.raw())
+    let model = ProbeModel { matrix:AnimationRef.identity(),meshes:0,materials:0,mesh_ptr:0,material_ptr:0,mapping:0,
+        bone_count:1,bones:bones.raw(),bind_pose:bind.raw(),pose:current.raw(),matrices:matrices.raw() }
+    let anim = NativeAnimation { name:[0;32],boneCount:1,frameCount:2,poses:pointers.raw() }
+    emit("namespace bloodray\n\n// Captured from raylib 6.2 using two synthetic keyframes.\ntest \"raylib 6.2 UpdateModelAnimation\" {\n    let m = single_bone_model()\n    let a = single_bone_animation()\n")?
+    for frame in [0.0f32,0.25,0.5,1.5,2.25] {
+        AnimationRef.update(model,anim,frame)
+        let p = std.ffi.Ptr.from_raw<NativeTransform>(current.raw()).read()
+        let x = p.translation.x
+        let y = p.translation.y
+        let z = p.translation.z
+        emit("    UpdateModelAnimation(mut m,a,${frame})\n    assert m.currentPose[0].translation == Vector3 { x:${x},y:${y},z:${z} }\n")?
+    }
+    emit("}\n\ntest \"raylib 6.2 UpdateModelAnimationEx\" {\n    let m = single_bone_model()\n    let a = single_bone_animation()\n")?
+    for blend in [0.0f32,0.25,0.5,1.0] {
+        AnimationRef.update_ex(model,anim,0.0,anim,1.0,blend)
+        let p = std.ffi.Ptr.from_raw<NativeTransform>(current.raw()).read()
+        let x = p.translation.x
+        let y = p.translation.y
+        let z = p.translation.z
+        emit("    UpdateModelAnimationEx(mut m,a,0.0,a,1.0,${blend})\n    assert m.currentPose[0].translation == Vector3 { x:${x},y:${y},z:${z} }\n")?
+    }
+    emit("}\n")?
+}

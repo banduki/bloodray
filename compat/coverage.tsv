@@ -540,10 +540,10 @@ UnloadMaterial	src/material_api.blood	untested	untested	untested	untested	untest
 SetMaterialTexture	src/material_api.blood	untested	untested	untested	untested	untested	untested
 SetModelMeshMaterial	src/model.blood	untested	untested	untested	untested	untested	untested
 LoadModelAnimations	-	untested	untested	untested	untested	untested	untested
-UpdateModelAnimation	-	untested	untested	untested	untested	untested	untested
-UpdateModelAnimationEx	-	untested	untested	untested	untested	untested	untested
-UnloadModelAnimations	-	untested	untested	untested	untested	untested	untested
-IsModelAnimationValid	-	untested	untested	untested	untested	untested	untested
+UpdateModelAnimation	src/animation.blood	fixture	untested	untested	untested	untested	untested
+UpdateModelAnimationEx	src/animation.blood	fixture	untested	untested	untested	untested	untested
+UnloadModelAnimations	src/animation.blood	untested	untested	untested	untested	untested	untested
+IsModelAnimationValid	src/animation.blood	untested	untested	untested	untested	untested	untested
 CheckCollisionSpheres	src/ray.blood	untested	untested	untested	untested	untested	untested
 CheckCollisionBoxes	src/ray.blood	untested	untested	untested	untested	untested	untested
 CheckCollisionBoxSphere	src/ray.blood	untested	untested	untested	untested	untested	untested

@@ -38,3 +38,23 @@ pub fn gltf_scene() -> bloodray.Frame {
     }
     r.take()
 }
+
+pub fn animation_scene() -> bloodray.Frame {
+    let r = bloodray.Recorder.new(64,64)
+    defer bloodray.Recorder.close(move r)
+    provide { bloodray.Record(r),bloodray.Matrices(64,64) } {
+        let mesh = bloodray.Mesh { vertices:[bloodray.Vector3 { x:-1.0,y:-1.0,z:0.0 },bloodray.Vector3 { x:1.0,y:-1.0,z:0.0 },bloodray.Vector3 { x:0.0,y:1.0,z:0.0 }],
+            boneIndices:[[0u8,0,0,0],[0u8,0,0,0],[0u8,0,0,0]],
+            boneWeights:[bloodray.Vector4 { x:1.0,y:0.0,z:0.0,w:0.0 },bloodray.Vector4 { x:1.0,y:0.0,z:0.0,w:0.0 },bloodray.Vector4 { x:1.0,y:0.0,z:0.0,w:0.0 }] }
+        let model = bloodray.LoadModelFromMesh(move mesh)
+        model.skeleton = bloodray.ModelSkeleton { bones:[bloodray.BoneInfo { name:"root" }],bindPose:[bloodray.Transform {}] }
+        let anim = bloodray.ModelAnimation { boneCount:1,keyframePoses:[[bloodray.Transform {}],[bloodray.Transform { translation:bloodray.Vector3 { x:0.5,y:0.0,z:0.0 } }]] }
+        bloodray.UpdateModelAnimation(mut model,anim,0.5)
+        bloodray.ClearBackground(bloodray.BLACK)
+        bloodray.BeginMode3D(bloodray.Camera3D { position:bloodray.Vector3 { x:0.0,y:0.0,z:5.0 },target:bloodray.Vector3Zero() })
+        bloodray.DrawModel(model,bloodray.Vector3Zero(),1.0,bloodray.WHITE)
+        bloodray.EndMode3D()
+        bloodray.UnloadModel(move model)
+    }
+    r.take()
+}

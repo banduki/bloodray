@@ -5,6 +5,9 @@ pub struct Model {
     meshes:Vec<Mesh> = []
     materials:Vec<Material> = []
     meshMaterial:Vec<i32> = []
+    skeleton:ModelSkeleton = ModelSkeleton {}
+    currentPose:Vec<Transform> = []
+    boneMatrices:Vec<Matrix> = []
 }
 pub fn LoadModelFromMesh(move mesh:Mesh) -> Model {
     Model { meshes:[move mesh],materials:[LoadMaterialDefault()],meshMaterial:[0] }

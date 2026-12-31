@@ -158,6 +158,7 @@ root="$PWD"
 (cd tools/reference && blood run -- --models) | diff -q src/model_reference_tests.blood -
 (cd tools/reference && blood run -- --obj) | diff -q src/obj_reference_tests.blood -
 (cd tools/reference && blood run -- --gltf) | diff -q src/gltf_reference_tests.blood -
+(cd tools/reference && blood run -- --animation) | diff -q src/animation_reference_tests.blood -
 (cd tools/reference && blood run -- --text) | diff -q src/text_reference_tests.blood -
 blood check
 BLOOD_NO_VERDICT_CACHE=1 blood test

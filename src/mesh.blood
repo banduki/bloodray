@@ -8,6 +8,10 @@ pub struct Mesh {
     colors:Vec<Color> = []
     tangents:Vec<Vector4> = []
     indices:Vec<u32> = []
+    boneIndices:Vec<[u8;4]> = []
+    boneWeights:Vec<Vector4> = []
+    animVertices:Vec<Vector3> = []
+    animNormals:Vec<Vector3> = []
 }
 
 pub fn GetMeshBoundingBox(mesh:Mesh) -> BoundingBox {
@@ -49,10 +53,11 @@ pub fn DrawMesh(mesh:Mesh,material:Material,transform:Matrix) needs { Drawing,Re
     for i in 0..count {
         let index = if mesh.indices.is_empty() { i } else { mesh.indices[i].to_u64() }
         if index >= mesh.vertices.len() { return }
-        let p = Vector3Transform(mesh.vertices[index],transform)
+        let source = if mesh.animVertices.len() == mesh.vertices.len() { mesh.animVertices[index] } else { mesh.vertices[index] }
+        let p = Vector3Transform(source,transform)
         let uv = if index < mesh.texcoords.len() { mesh.texcoords[index] } else { Vector2Zero() }
         let color = if index < mesh.colors.len() { mesh.colors[index] } else { WHITE }
-        let normal = if index < mesh.normals.len() { mesh_normal(mesh.normals[index],normal_matrix) } else { Vector3 { x:0.0,y:0.0,z:1.0 } }
+        let normal = if index < mesh.normals.len() { mesh_normal(if mesh.animNormals.len() == mesh.normals.len() { mesh.animNormals[index] } else { mesh.normals[index] },normal_matrix) } else { Vector3 { x:0.0,y:0.0,z:1.0 } }
         vertices.push(ClipVertex { position:Vector4 { x:p.x,y:p.y,z:p.z,w:1.0 },color,uv,normal })
     }
     let previous = Drawing.material()
