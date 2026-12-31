@@ -1,0 +1,113 @@
+namespace bloodray
+
+@derive(Copy)
+struct FontTable { start:u64,end:u64 }
+@derive(Copy)
+struct OutlineFace {
+    cmap:FontTable,loca:FontTable,glyf:FontTable,hmtx:FontTable
+    glyphs:u64,metrics:u64,long_offsets:bool,ascent:i32,descent:i32
+}
+fn signed16(data:[u8],p:u64) -> i32 {
+    let n = be16(data,p).to_i32()
+    if n >= 32768 { n-65536 } else { n }
+}
+priv fn sfnt_table(data:[u8],tag:u32) -> FontTable {
+    let n = be16(data,4).to_u64()
+    for i in 0..n {
+        let p = 12+16*i
+        if be32(data,p) != tag { continue }
+        let start = be32(data,p+8).to_u64()
+        let end = start+be32(data,p+12).to_u64()
+        if end <= data.len() && start >= 12+16*n { return FontTable { start,end } }
+    }
+    FontTable { start:0,end:0 }
+}
+priv fn unicode_map(data:[u8],table:FontTable) -> Option<FontTable> {
+    if table.start+4 > table.end { return .None }
+    let n = be16(data,table.start+2).to_u64()
+    if table.start+4+8*n > table.end { return .None }
+    let result:Option<FontTable> = .None
+    for i in 0..n {
+        let p = table.start+4+8*i
+        let platform = be16(data,p)
+        let encoding = be16(data,p+2)
+        if platform != 0 && !(platform == 3 && (encoding == 1 || encoding == 10)) { continue }
+        let start = table.start+be32(data,p+4).to_u64()
+        if start+16 > table.end { continue }
+        let format = be16(data,start)
+        if format == 12 {
+            let end = start+be32(data,start+4).to_u64()
+            let groups = be32(data,start+12).to_u64()
+            if end <= table.end && start+16+groups*12 <= end { return .Some(FontTable { start,end }) }
+        } else if format == 4 {
+            let end = start+be16(data,start+2).to_u64()
+            let twice = be16(data,start+6).to_u64()
+            if end <= table.end && twice%2 == 0 && start+16+4*twice <= end { result = .Some(FontTable { start,end }) }
+        }
+    }
+    result
+}
+fn read_face(data:[u8]) -> Option<OutlineFace> {
+    if data.len() < 12 || (be32(data,0) != 65536 && be32(data,0) != 0x74727565) || 12+16*be16(data,4).to_u64() > data.len() { return .None }
+    let head = sfnt_table(data,0x68656164)
+    let hhea = sfnt_table(data,0x68686561)
+    let maxp = sfnt_table(data,0x6d617870)
+    let loca = sfnt_table(data,0x6c6f6361)
+    let glyf = sfnt_table(data,0x676c7966)
+    let hmtx = sfnt_table(data,0x686d7478)
+    let .Some(cmap) = unicode_map(data,sfnt_table(data,0x636d6170)) else { return .None }
+    if head.start+54 > head.end || hhea.start+36 > hhea.end || maxp.start+6 > maxp.end || glyf.start == 0 { return .None }
+    let glyphs = be16(data,maxp.start+4).to_u64()
+    let metrics = be16(data,hhea.start+34).to_u64()
+    let ascent = signed16(data,hhea.start+4)
+    let descent = signed16(data,hhea.start+6)
+    let kind = be16(data,head.start+50)
+    let long_offsets = kind == 1
+    let stride = if long_offsets { 4u64 } else { 2u64 }
+    if kind > 1 || ascent <= descent || metrics == 0 || metrics > glyphs ||
+        hmtx.start+4*metrics+2*(glyphs-metrics) > hmtx.end || loca.start+(glyphs+1)*stride > loca.end { return .None }
+    .Some(OutlineFace { cmap,loca,glyf,hmtx,glyphs,metrics,long_offsets,ascent,descent })
+}
+fn font_index(data:[u8],f:OutlineFace,code:i32) -> u64 {
+    if code < 0 || code > 1114111 { return 0 }
+    let v = code.to_u64()
+    let p = f.cmap.start
+    if be16(data,p) == 12 {
+        let lo = 0u64
+        let hi = be32(data,p+12).to_u64()
+        while lo < hi {
+            let mid = (lo+hi)/2
+            let at = p+16+mid*12
+            let start = be32(data,at).to_u64()
+            if v < start { hi = mid }
+            else if v > be32(data,at+4).to_u64() { lo = mid+1 }
+            else { return be32(data,at+8).to_u64()+v-start }
+        }
+        return 0
+    }
+    let stride = be16(data,p+6).to_u64()
+    for i in 0..stride/2 {
+        let at = p+14+2*i
+        if v > be16(data,at).to_u64() { continue }
+        let start = be16(data,at+stride+2).to_u64()
+        if v < start { return 0 }
+        let delta = be16(data,at+stride*2+2).to_u64()
+        let base = at+stride*3+2
+        let offset = be16(data,base).to_u64()
+        if offset == 0 { return (v+delta)&65535 }
+        let addr = base+offset+2*(v-start)
+        if addr+2 > f.cmap.end { return 0 }
+        let id = be16(data,addr).to_u64()
+        if id == 0 { return 0 }
+        return (id+delta)&65535
+    }
+    0
+}
+fn glyph_range(data:[u8],f:OutlineFace,id:u64) -> Option<FontTable> {
+    if id >= f.glyphs { return .None }
+    let p = f.loca.start
+    let a = if f.long_offsets { be32(data,p+4*id).to_u64() } else { 2*be16(data,p+2*id).to_u64() }
+    let b = if f.long_offsets { be32(data,p+4*id+4).to_u64() } else { 2*be16(data,p+2*id+2).to_u64() }
+    if a > b || f.glyf.start+b > f.glyf.end || (a != b && b-a < 10) { return .None }
+    .Some(FontTable { start:f.glyf.start+a,end:f.glyf.start+b })
+}

@@ -1,0 +1,39 @@
+namespace bloodray
+
+test "reject invalid sfnt data" {
+    let count = 9i32
+    let glyphs = LoadFontData([0,1,0],20,[],0,FONT_DEFAULT,mut count)
+    assert count == 0 && glyphs.is_empty()
+}
+
+priv fn check_glyph(g:GlyphInfo,x:i32,y:i32,advance:i32,w:i32,h:i32) {
+    assert g.offsetX == x && g.offsetY == y && g.advanceX == advance
+    assert g.image.w == w && g.image.h == h
+    for pixel in g.image.data { assert pixel.r == 255 }
+}
+test "outline file loading, SDF, bitmap and malformed components" {
+    let bytes = tiny_font()
+    let count = 0i32
+    let sdf = LoadFontData(bytes,20,[65],1,FONT_SDF,mut count)
+    assert count == 1 && sdf[0].image.w == 18
+    assert sdf[0].image.get_pixel(0,0).r == 0 && sdf[0].image.get_pixel(8,8).r == 255
+    let mono = LoadFontData(bytes,20,[66],1,FONT_BITMAP,mut count)
+    assert count == 1 && mono[0].image.get_pixel(0,0) == WHITE
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}),TextureLibrary } {
+            assert SaveFileData("tiny.ttf",bytes)
+            let f = LoadFontEx("tiny.ttf",20,[65,66],2)
+            assert IsFontValid(f) && MeasureTextEx(f,"AB",20.0,1.0).x == 27.0
+            let img = ImageTextEx(f,"AB",20.0,1.0,GOLD)
+            assert img.get_pixel(0,2) == GOLD && img.get_pixel(14,2).a == 0 && img.get_pixel(15,2) == GOLD
+            UnloadFont(move f)
+            let standard = LoadFont("tiny.ttf")
+            assert IsFontValid(standard)
+            UnloadFont(move standard)
+        }
+    }
+    for i in 0..bytes.len() { assert read_face(bytes.view_range(0,i)) is .None }
+    bytes[347] = 2
+    assert LoadFontData(bytes,20,[66],1,FONT_DEFAULT,mut count).is_empty()
+    assert count == 0
+}

@@ -421,12 +421,12 @@ GetPixelColor	src/image_formats.blood	fixture	untested	untested	untested	unteste
 SetPixelColor	src/image_formats.blood	fixture	untested	untested	untested	untested	untested
 GetPixelDataSize	src/formats.blood	fixture	untested	untested	untested	untested	untested
 GetFontDefault	src/default_font.blood	fixture	untested	untested	untested	untested	untested
-LoadFont	-	untested	untested	untested	untested	untested	untested
-LoadFontEx	-	untested	untested	untested	untested	untested	untested
+LoadFont	src/font_files.blood	untested	untested	untested	untested	untested	untested
+LoadFontEx	src/font_files.blood	untested	untested	untested	untested	untested	untested
 LoadFontFromImage	src/font.blood	untested	untested	untested	untested	untested	untested
-LoadFontFromMemory	-	untested	untested	untested	untested	untested	untested
+LoadFontFromMemory	src/font_files.blood	untested	untested	untested	untested	untested	untested
 IsFontValid	src/font.blood	untested	untested	untested	untested	untested	untested
-LoadFontData	-	untested	untested	untested	untested	untested	untested
+LoadFontData	src/font_files.blood	fixture	untested	untested	untested	untested	untested
 GenImageFontAtlas	src/font.blood	untested	untested	untested	untested	untested	untested
 UnloadFontData	src/font.blood	untested	untested	untested	untested	untested	untested
 UnloadFont	src/font.blood	untested	untested	untested	untested	untested	untested

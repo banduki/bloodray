@@ -1,0 +1,125 @@
+namespace bloodray
+
+pub const FONT_DEFAULT:i32 = 0
+pub const FONT_BITMAP:i32 = 1
+pub const FONT_SDF:i32 = 2
+
+@derive(Copy)
+struct FontEdge { a:Vector2,b:Vector2 }
+priv fn linearize(mut edges:Vec<FontEdge>,a:Vector2,b:Vector2,c:Vector2) {
+    let curvature = b.distance(a.lerp(c,0.5))
+    let n = Clamp((curvature*4.0).sqrt().ceil(),1.0,32.0).to_i32()
+    let prev = a
+    for i in 1i32..n+1 {
+        let t = i.to_f32()/n.to_f32()
+        let next = a.lerp(b,t).lerp(b.lerp(c,t),t)
+        edges.push(FontEdge { a:prev,b:next })
+        prev = next
+    }
+}
+priv fn flatten_outline(mut outline:Outline,scale:f32,left:i32,top:i32) -> Vec<FontEdge> {
+    for i in 0..outline.points.len() {
+        let p = outline.points[i].p
+        outline.points[i].p = Vector2 { x:p.x*scale-left.to_f32(),y:-p.y*scale-top.to_f32() }
+    }
+    let edges:Vec<FontEdge> = []
+    let base = 0u64
+    for end in outline.ends {
+        let first = outline.points[base]
+        let last = outline.points[end-1]
+        let start = if first.on { first.p } else if last.on { last.p } else { first.p.lerp(last.p,0.5) }
+        let pen = start
+        for i in base..end {
+            let q = outline.points[i]
+            if q.on {
+                if pen != q.p { edges.push(FontEdge { a:pen,b:q.p }) }
+                pen = q.p
+            } else {
+                let next = outline.points[if i+1 < end { i+1 } else { base }]
+                let dest = if next.on { next.p } else { q.p.lerp(next.p,0.5) }
+                linearize(mut edges,pen,q.p,dest)
+                pen = dest
+            }
+        }
+        if pen != start { edges.push(FontEdge { a:pen,b:start }) }
+        base = end
+    }
+    edges
+}
+priv fn glyph_mask(w:i32,h:i32,edges:[FontEdge],kind:i32) -> Image {
+    let mask = GenImageColor(w,h,BLACK)
+    mask.format = 1
+    // Accumulate winding changes in subpixel columns, then integrate each row.
+    let samples = if kind == FONT_SDF { 1i32 } else { 4i32 }
+    let events = Vec.filled<i32>((w*samples+1).to_u64(),0)
+    let coverage = Vec.filled<i32>(w.to_u64(),0)
+    for y in 0i32..h {
+        for j in 0i32..samples {
+            let scan = y.to_f32()+(j.to_f32()+0.5)/samples.to_f32()
+            for e in edges {
+                if (e.a.y > scan) == (e.b.y > scan) { continue }
+                let x = e.a.x+(scan-e.a.y)*(e.b.x-e.a.x)/(e.b.y-e.a.y)
+                let column = Clamp((x*samples.to_f32()-0.5).ceil(),0.0,(w*samples).to_f32()).to_u64()
+                events[column] += if e.a.y < e.b.y { 1 } else { -1 }
+            }
+            let winding = 0i32
+            for x in 0i32..w*samples {
+                winding += events[x.to_u64()]
+                events[x.to_u64()] = 0
+                if winding != 0 { coverage[(x/samples).to_u64()] += 1 }
+            }
+            events[(w*samples).to_u64()] = 0
+        }
+        for x in 0i32..w {
+            let hits = coverage[x.to_u64()]
+            coverage[x.to_u64()] = 0
+            let alpha = ((hits*255+8)/16).to_u8()
+            if kind == FONT_BITMAP { alpha = if alpha >= 80 { 255 } else { 0 } }
+            if kind == FONT_SDF {
+                let p = Vector2 { x:x.to_f32()+0.5,y:y.to_f32()+0.5 }
+                let dist = 8.0f32
+                for e in edges {
+                    let delta = e.b.sub(e.a)
+                    let len = delta.length_sqr()
+                    if len > 0.0 {
+                        let t = Clamp(p.sub(e.a).dot(delta)/len,0.0,1.0)
+                        dist = std.num.min(dist,p.distance(e.a.lerp(e.b,t)))
+                    }
+                }
+                alpha = byte(128.0+dist*if hits == 0 { -64.0 } else { 64.0 })
+            }
+            mask.set_pixel(x,y,grayscale(alpha))
+        }
+    }
+    mask
+}
+fn raster_glyph(data:[u8],face:OutlineFace,code:i32,size:i32,kind:i32) -> Option<GlyphInfo> {
+    let id = font_index(data,face,code)
+    let .Some(range) = glyph_range(data,face,id) else { return .None }
+    let scale = size.to_f32()/(face.ascent-face.descent).to_f32()
+    let advance = be16(data,face.hmtx.start+4*std.num.min(id,face.metrics-1)).to_f32()*scale
+    let g = GlyphInfo { value:code,advanceX:advance.to_i32(),image:empty_image() }
+    if range.start == range.end {
+        if code == 32 && g.advanceX > 0 && g.advanceX <= 4096 {
+            g.image = GenImageColor(g.advanceX,size,BLACK)
+            g.image.format = 1
+        }
+        return .Some(move g)
+    }
+    let pad = if kind == FONT_SDF { 4i32 } else { 0i32 }
+    let left = (signed16(data,range.start+2).to_f32()*scale).floor().to_i32()-pad
+    let top = (-signed16(data,range.start+8).to_f32()*scale).floor().to_i32()-pad
+    let w = (signed16(data,range.start+6).to_f32()*scale).ceil().to_i32()+pad-left
+    let h = (-signed16(data,range.start+4).to_f32()*scale).ceil().to_i32()+pad-top
+    if w < 0 || h < 0 || w > 4096 || h > 4096 { return .None }
+    if w == 0 || h == 0 { return .Some(move g) }
+    let outline = Outline {}
+    if !read_outline(data,face,id,0,mut outline) { return .None }
+    let edges = flatten_outline(mut outline,scale,left,top)
+    let cost = if kind == FONT_SDF { w.to_u64() } else { 4u64 }
+    if edges.len()*h.to_u64()*cost > 100000000 { return .None }
+    g.offsetX = left
+    g.offsetY = top+(face.ascent.to_f32()*scale).to_i32()
+    g.image = glyph_mask(w,h,edges,kind)
+    .Some(move g)
+}

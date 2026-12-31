@@ -1,0 +1,70 @@
+namespace reference
+
+@repr(C) @derive(Copy)
+struct NativeGlyph { value:i32,x:i32,y:i32,advance:i32,img:Image }
+extern service OutlineRef {
+    fn load(@ptr bytes:[u8],len:i32,size:i32,@ptr codes:[i32],n:i32,kind:i32,mut count:i32) -> Option<std.ffi.Ptr<NativeGlyph>> = "LoadFontData"
+    fn free(ptr:std.ffi.Ptr<NativeGlyph>,count:i32) = "UnloadFontData"
+}
+priv fn word16(mut bytes:Vec<u8>,at:u64,v:u32) {
+    bytes[at] = ((v>>8)&255).to_u8()
+    bytes[at+1] = (v&255).to_u8()
+}
+priv fn word32(mut bytes:Vec<u8>,at:u64,v:u32) {
+    word16(mut bytes,at,v>>16)
+    word16(mut bytes,at+2,v)
+}
+// A minimal original sfnt. A is a 50 x 70 rectangle. B references A
+// translated by ten font units. Glyph zero is empty.
+priv fn small_font() -> Vec<u8> {
+    let data = Vec.filled<u8>(352,0)
+    word32(mut data,0,65536)
+    word16(mut data,4,7)
+    let tags = [0x68656164u32,0x68686561,0x6d617870,0x686d7478,0x6c6f6361,0x636d6170,0x676c7966]
+    let offsets = [124u32,180,216,248,260,268,312]
+    let lengths = [54u32,36,32,12,8,44,40]
+    for i in 0u64..7 {
+        word32(mut data,12+16*i,tags[i])
+        word32(mut data,20+16*i,offsets[i])
+        word32(mut data,24+16*i,lengths[i])
+    }
+    word16(mut data,142,100)
+    word16(mut data,184,80)
+    word16(mut data,186,65516)
+    word16(mut data,214,3)
+    word32(mut data,216,65536)
+    word16(mut data,220,3)
+    word16(mut data,248,40)
+    word16(mut data,252,60)
+    word16(mut data,256,70)
+    word16(mut data,264,11)
+    word16(mut data,266,20)
+    let cmap = [0u32,1,3,1,0,12,4,32,0,4,4,1,0,66,65535,0,65,65535,65472,1,0,0]
+    for i in 0..cmap.len() { word16(mut data,268+i*2,cmap[i]) }
+    let shape = [0u8,1,0,0,0,0,0,50,0,70,0,3,0,0,49,53,51,21,50,70,70,0,
+        255,255,0,10,0,0,0,60,0,70,0,3,0,1,0,10,0,0]
+    for i in 0..shape.len() { data[312+i] = shape[i] }
+    data
+}
+priv fn capture_outlines() needs { OutlineRef,NativeBench,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7)
+    let data = small_font()
+    let codes = [65i32,66]
+    let count = 0i32
+    let .Some(ptr) = OutlineRef.load(data,data.len().to_i32(),20,codes,2,0,mut count) else { assert false; return }
+    defer OutlineRef.free(ptr,count)
+    assert count == 2
+    emit("namespace bloodray\n\n// Generated with tools/reference --outlines.\npriv fn tiny_font() -> Vec<u8> {\n    [")?
+    for v in data { emit("${v},")? }
+    emit("]\n}\ntest \"raylib 6.2 LoadFontData\" {\n    let count = 0i32\n    let glyphs = LoadFontData(tiny_font(),20,[65,66],2,FONT_DEFAULT,mut count)\n    assert count == 2\n")?
+    for i in 0u64..2 {
+        let g = ptr.add(i).read()
+        let x = g.x
+        let y = g.y
+        let advance = g.advance
+        let w = g.img.width
+        let h = g.img.height
+        emit("    check_glyph(glyphs[${i}],${x},${y},${advance},${w},${h})\n")?
+    }
+    emit("    UnloadFontData(move glyphs,count)\n}\n")?
+}

@@ -1,0 +1,37 @@
+namespace bloodray
+
+pub fn LoadFontData(data:[u8],size:i32,codes:[i32],count:i32,kind:i32,mut glyphCount:i32) -> Vec<GlyphInfo> {
+    glyphCount = 0
+    if size <= 0 || size > 4096 || kind < 0 || kind > 2 || count > 65536 { return [] }
+    let .Some(face) = read_face(data) else { return [] }
+    let n = if count <= 0 { 95u64 } else { count.to_u64() }
+    if !codes.is_empty() && n > codes.len() { return [] }
+    let glyphs:Vec<GlyphInfo> = []
+    let pixels = 0u64
+    for i in 0..n {
+        let code = if codes.is_empty() { 32+i.to_i32() } else { codes[i] }
+        let .Some(g) = raster_glyph(data,face,code,size,kind) else { return [] }
+        pixels += g.image.data.len()
+        if pixels > 16777216 { return [] }
+        glyphs.push(move g)
+    }
+    glyphCount = n.to_i32()
+    glyphs
+}
+pub fn LoadFontFromMemory(kind:str,data:[u8],size:i32,codes:[i32],count:i32) -> Font needs { Textures } {
+    let ext = TextToLower(kind)
+    if ext != ".ttf" && ext != ".otf" && ext != "ttf" && ext != "otf" { return Font {} }
+    let n = 0i32
+    let glyphs = LoadFontData(data,size,codes,count,FONT_DEFAULT,mut n)
+    if n == 0 { return Font {} }
+    packed_face(move glyphs,size,4)
+}
+pub fn LoadFontEx(path:str,size:i32,codes:[i32],count:i32) -> Font needs { Textures,FileHooks,std.sys.Fs } {
+    let .Some(data) = LoadFileData(path) else { return Font {} }
+    LoadFontFromMemory(file_extension(path),data,size,codes,count)
+}
+pub fn LoadFont(path:str) -> Font needs { Textures,FileHooks,std.sys.Fs } {
+    if has_extension(path,".fnt") { return bitmap_font(path) }
+    if has_extension(path,".ttf;.otf") { return LoadFontEx(path,32,[],0) }
+    LoadFontFromImage(LoadImage(path),MAGENTA,32)
+}
