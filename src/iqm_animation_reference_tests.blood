@@ -1,0 +1,10 @@
+namespace bloodray
+
+// Generated from an original two-frame IQM file.
+test "native IQM animation" {
+    let count = 0i32
+    let animations = iqm_animations(motion_iqm(),mut count)
+    assert count == 1 && animations[0].boneCount == 1 && animations[0].keyframePoses.len() == 2
+    assert (animations[0].keyframePoses[0][0].translation.x-0.0).abs() < 0.00001
+    assert (animations[0].keyframePoses[1][0].translation.x-2.0).abs() < 0.00001
+}

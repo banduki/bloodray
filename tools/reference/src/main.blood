@@ -119,6 +119,8 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
         if std.os.args().contains("--codecs") { provide { std.Unsafe } { provide { std.mem.Arena,CodecRef } { capture_codecs()? } }; return }
         if std.os.args().contains("--animation-file") { provide { std.Unsafe,std.mem.Arena,AnimationFileRef } { animation_file_capture()? }; return }
         if std.os.args().contains("--animation") { provide { std.Unsafe,AnimationRef } { animation_capture()? }; return }
+        if std.os.args().contains("--iqm-animation") { provide { std.Unsafe,std.mem.Arena,AnimationFileRef } { iqm_animation_capture()? }; return }
+        if std.os.args().contains("--iqm") { provide { std.Unsafe,std.mem.Arena,MediaRef } { iqm_capture()? }; return }
         if std.os.args().contains("--vox") { provide { std.Unsafe,std.mem.Arena,MediaRef } { vox_capture()? }; return }
         if std.os.args().contains("--gltf") { provide { std.Unsafe,std.mem.Arena,MediaRef } { gltf_capture()? }; return }
         if std.os.args().contains("--obj") { provide { std.Unsafe,std.mem.Arena,MediaRef } { obj_capture()? }; return }

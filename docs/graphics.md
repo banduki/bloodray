@@ -138,3 +138,9 @@ Billboard entry points use the camera's right vector, the requested up vector an
 The heightmap generator expands each grid cell into two triangles and derives a flat normal per triangle. An original 3×2 image is compared against raylib positions, normals, UVs and vertex order. The initial VOX reader validates bounded `SIZE`, `XYZI` and `RGBA` chunks and removes internal faces. Original one-voxel and two-voxel files match captured raylib positions, normals, colors and indices. A separate visible voxel scene passes the software-to-Metal comparison.
 
 The VOX reader currently groups geometry by volume, limits a mesh to 65,535 vertices, and does not apply MagicaVoxel scene graph transforms or material properties. Its captured fixtures use an explicit palette. Multi-volume layout, default palettes and scene graph behavior need additional native comparisons.
+
+## Initial IQM loading
+
+The IQM v2 reader checks file size, table ranges, vertex attribute types, mesh-local triangle indices, joint parents, frame channels and allocation limits before using them. It loads positions, UVs, normals, tangents, colors and four bone influences per vertex. Animation channels reconstruct poses and parent transforms from frame data. Original generated triangle and two-frame motion fixtures compare native mesh positions, winding and sampled translations. An additional generated file tests an IQM mesh and animation together with CPU skinning.
+
+IQM texture and material resolution, alternate vertex encodings, broader animation comparisons and GPU skinning remain open. The compatibility fixtures cover a single mesh and bone. Phase 8 remains in progress.

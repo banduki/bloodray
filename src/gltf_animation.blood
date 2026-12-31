@@ -152,8 +152,9 @@ priv fn gltf_animation_set(root:std.json.Cursor,data:GltfData,mut count:i32) -> 
 }
 pub fn LoadModelAnimations(path:str,mut animCount:i32) -> Vec<ModelAnimation> needs { FileHooks,std.sys.Fs } {
     animCount = 0
-    if !has_extension(path,".gltf;.glb") { return [] }
     let .Some(bytes) = LoadFileData(path) else { return [] }
+    if has_extension(path,".iqm") { return iqm_animations(bytes,mut animCount) }
+    if !has_extension(path,".gltf;.glb") { return [] }
     if bytes.len() < 4 || bytes.len() > 268435456 { return [] }
     let json:[u8] = bytes
     let bin:[u8] = []

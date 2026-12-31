@@ -1,0 +1,13 @@
+namespace bloodray
+
+// Captured from a hand-authored IQM triangle.
+test "native IQM triangle" {
+    let model = load_iqm(unit_iqm())
+    assert IsModelValid(model) && model.meshes.len() == 1
+    let mesh = model.meshes[0]
+    assert mesh.vertices.len() == 3 && mesh_triangle_count(mesh) == 1
+    assert mesh.vertices[0] == Vector3 { x:0.0,y:0.0,z:0.0 }
+    assert mesh.vertices[1] == Vector3 { x:1.0,y:0.0,z:0.0 }
+    assert mesh.vertices[2] == Vector3 { x:0.0,y:1.0,z:0.0 }
+    mesh_indices(mesh,[2,1,0,])
+}
