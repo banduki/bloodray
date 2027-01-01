@@ -119,6 +119,8 @@ An original cube OBJ exported and reloaded through each implementation matches n
 
 Native raylib full-image fixtures cover a triangle strip, cube, sphere, cylinder and axis-aligned wire cube. The software reference matches those captured cases. Metal hardware lines can place horizontal wire edges one pixel above the software/raylib reference; the real-window check currently allows only adjacent edge differences. Exact Metal line rasterization remains open.
 
+`IsModelValid` follows the reference’s shallow structural check; drawing and importing separately reject malformed mesh-to-material mappings and empty geometry. Out-of-range animation blend values leave the current pose unchanged, as in the reference.
+
 A generated cube renders through the model API. The 64×64 Metal validation scene matched software replay without mismatched pixels. The reference capture checks model validity and bounding boxes. An original OBJ triangle also compares positions, UVs and normals with raylib. The OBJ importer supports positive and negative indices, independent UV and normal indices, polygon fans, material groups and basic MTL colors, opacity and shininess.
 
 Mesh drawing currently expands indexed triangles into a recorded vertex stream and applies object transformations on the CPU. Instanced draws share one recorded vertex stream and submit per-instance matrices with Metal instanced draws in groups of up to 64. A custom vertex stage that depends on normals still uses separate draws. Persistent Metal mesh buffers remain open. OBJ texture maps, richer MTL parameters and non-OBJ model loading remain open. The native capture test files contain generated geometry only.

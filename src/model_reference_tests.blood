@@ -23,5 +23,8 @@ test "raylib 6.2 GetModelBoundingBox" {
 
 test "raylib 6.2 IsModelValid" {
     assert IsModelValid(Model {}) == false
-    assert IsModelValid(LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0))) == true
+    let model = LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0))
+    assert IsModelValid(model) == true
+    model.meshMaterial[0] = -1
+    assert IsModelValid(model) == true
 }

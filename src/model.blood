@@ -13,7 +13,10 @@ pub fn LoadModelFromMesh(move mesh:Mesh) -> Model {
     Model { meshes:[move mesh],materials:[LoadMaterialDefault()],meshMaterial:[0] }
 }
 pub fn IsModelValid(model:Model) -> bool {
-    if model.meshes.is_empty() || model.materials.is_empty() || model.meshes.len() != model.meshMaterial.len() { return false }
+    !model.meshes.is_empty() && !model.materials.is_empty() && !model.meshMaterial.is_empty()
+}
+fn model_data_valid(model:Model) -> bool {
+    if !IsModelValid(model) || model.meshes.len() != model.meshMaterial.len() { return false }
     for i in 0..model.meshes.len() {
         let material = model.meshMaterial[i]
         if model.meshes[i].vertices.is_empty() || material < 0 || material.to_u64() >= model.materials.len() { return false }
@@ -40,7 +43,7 @@ pub fn GetModelBoundingBox(model:Model) -> BoundingBox {
     result
 }
 priv fn model_draw(model:Model,position:Vector3,axis:Vector3,angle:f32,scale:Vector3,tint:Color,wires:bool) needs { Drawing,RenderState } {
-    if !IsModelValid(model) || !angle.is_finite() { return }
+    if !model_data_valid(model) || !angle.is_finite() { return }
     let rotation = if axis.length_sqr() > 0.0 { MatrixRotate(axis.normalize(),angle*0.017453293) } else { MatrixIdentity() }
     let matrix = MatrixMultiply(MatrixMultiply(MatrixMultiply(model.transform,MatrixScale(scale.x,scale.y,scale.z)),rotation),MatrixTranslate(position.x,position.y,position.z))
     RenderState.push_raster()

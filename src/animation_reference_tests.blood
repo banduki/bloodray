@@ -27,6 +27,10 @@ test "raylib 6.2 UpdateModelAnimationEx" {
     assert m.currentPose[0].translation == Vector3 { x:2.0,y:1.0,z:-1.0 }
     provide { MeshLibrary } { UpdateModelAnimationEx(mut m,a,0.0,a,1.0,1.0) }
     assert m.currentPose[0].translation == Vector3 { x:4.0,y:2.0,z:-2.0 }
+    provide { MeshLibrary } { UpdateModelAnimationEx(mut m,a,0.0,a,1.0,-0.25) }
+    assert m.currentPose[0].translation == Vector3 { x:4.0,y:2.0,z:-2.0 }
+    provide { MeshLibrary } { UpdateModelAnimationEx(mut m,a,0.0,a,1.0,1.25) }
+    assert m.currentPose[0].translation == Vector3 { x:4.0,y:2.0,z:-2.0 }
 }
 
 test "raylib 6.2 IsModelAnimationValid" {

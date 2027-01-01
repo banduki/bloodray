@@ -335,7 +335,7 @@ priv fn read_gltf(root:std.json.Cursor,path:str,binary:[u8]) -> Option<Model> ne
         for i in 0..build.templates.len() { build.model.meshes.push(build.templates[i].clone()); build.model.meshMaterial.push(build.materialIds[i]) }
     }
     build.model.materials = move build.materials
-    if !IsModelValid(build.model) { return .None }
+    if !model_data_valid(build.model) { return .None }
     .Some(move build.model)
 }
 pub fn load_gltf_bytes(path:str,bytes:[u8]) -> Model needs { FileHooks,std.sys.Fs } {

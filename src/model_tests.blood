@@ -11,7 +11,11 @@ test "model owns meshes and validates material references" {
     SetModelMeshMaterial(mut model,0,1)
     assert model.meshMaterial[0] == 1 && IsModelValid(model)
     model.meshMaterial[0] = -1
-    assert !IsModelValid(model)
+    assert IsModelValid(model) && !model_data_valid(model)
+    let recorder = Recorder.new(16,16)
+    defer Recorder.close(move recorder)
+    provide { Record(recorder),Matrices(16,16) } { DrawModel(model,Vector3Zero(),1.0,WHITE) }
+    assert recorder.take().vertices.is_empty()
     provide { MeshLibrary } { UnloadModel(move model) }
 }
 test "model draw applies local scale and translation without changing raster state" {

@@ -35,7 +35,7 @@ priv fn animation_pose(anim:ModelAnimation,frame:f32,index:u64) -> Transform {
 }
 priv fn apply_animation(mut model:Model,a:ModelAnimation,frameA:f32,b:ModelAnimation,frameB:f32,blend:f32) needs { MeshResources } {
     if !animation_data_valid(model,a) || !animation_data_valid(model,b) || !frameA.is_finite() || !frameB.is_finite() ||
-        frameA < 0.0 || frameB < 0.0 || frameA > 2147483000.0 || frameB > 2147483000.0 || !blend.is_finite() { return }
+        frameA < 0.0 || frameB < 0.0 || frameA > 2147483000.0 || frameB > 2147483000.0 || !blend.is_finite() || blend < 0.0 || blend > 1.0 { return }
     let poses:Vec<Transform> = []
     let matrices:Vec<Matrix> = []
     for i in 0..model.skeleton.bones.len() {

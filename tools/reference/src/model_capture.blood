@@ -7,7 +7,7 @@ extern service ModelRef {
     fn valid(move model:ProbeModel) -> bool = "IsModelValid"
     fn bounds(move model:ProbeModel) -> NativeBounds = "GetModelBoundingBox"
 }
-priv fn model_capture() needs { ModelRef,MeshRef,MediaRef,NativeBench,std.sys.Stdio } fails { std.sys.IoError } {
+priv fn model_capture() needs { ModelRef,MeshRef,MediaRef,NativeBench,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
     NativeBench.log_level(7)
     NativeBench.flags(128)
     NativeBench.open(32,24,c"model capture")
@@ -32,5 +32,9 @@ priv fn model_capture() needs { ModelRef,MeshRef,MediaRef,NativeBench,std.sys.St
     let empty = ProbeModel { matrix:model.matrix,meshes:0,materials:0,mesh_ptr:0,material_ptr:0,mapping:0,bone_count:0,bones:0,bind_pose:0,pose:0,matrices:0 }
     let missing = ModelRef.valid(empty)
     let valid = ModelRef.valid(model)
-    emit("\ntest \"raylib 6.2 IsModelValid\" {\n    assert IsModelValid(Model {}) == ${missing}\n    assert IsModelValid(LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0))) == ${valid}\n}\n")?
+    let mapping = std.ffi.MutPtr.from_raw<i32>(model.mapping)
+    mapping.write(-1)
+    let invalidMap = ModelRef.valid(model)
+    mapping.write(0)
+    emit("\ntest \"raylib 6.2 IsModelValid\" {\n    assert IsModelValid(Model {}) == ${missing}\n    let model = LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0))\n    assert IsModelValid(model) == ${valid}\n    model.meshMaterial[0] = -1\n    assert IsModelValid(model) == ${invalidMap}\n}\n")?
 }
