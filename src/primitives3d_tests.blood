@@ -19,7 +19,9 @@ fn primitive3d_scene(kind:i32) -> Image {
         else if kind == 7 { DrawCylinderEx(Vector3 { x:0.0,y:-0.5,z:0.0 },Vector3 { x:0.0,y:0.5,z:0.0 },0.6,0.6,8,WHITE) }
         else if kind == 8 { DrawLine3D(Vector3 { x:-0.75,y:0.0,z:0.0 },Vector3 { x:0.75,y:0.0,z:0.0 },WHITE) }
         else if kind == 9 { DrawPoint3D(Vector3 { x:-0.75,y:0.0,z:0.0 },WHITE) }
-        else { DrawRay(Ray { position:Vector3 { x:-0.75,y:0.0,z:0.0 },direction:Vector3 { x:0.00015,y:0.0,z:0.0 } },WHITE) }
+        else if kind == 10 { DrawRay(Ray { position:Vector3 { x:-0.75,y:0.0,z:0.0 },direction:Vector3 { x:0.00015,y:0.0,z:0.0 } },WHITE) }
+        else if kind == 11 { DrawCubeWires(Vector3Zero(),1.5,1.5,1.0,WHITE) }
+        else { DrawCubeWiresV(Vector3Zero(),Vector3 { x:1.5,y:1.5,z:1.0 },WHITE) }
     }
     recorder.take().replay()
 }

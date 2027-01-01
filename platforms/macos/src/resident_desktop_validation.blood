@@ -286,5 +286,22 @@ priv fn desktop_upload_verify(r:view bloodray.Recorder,expectedRecorder:view blo
         bloodray.UnloadModel(move model)
         if ResidentDrawing.live_compat_meshes() != before { return 165 }
     }
+    provide { bloodray.Record(expectedRecorder),bloodray.Matrices(64,64) } {
+        bloodray.ClearBackground(bloodray.BLACK)
+        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity()); bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+        bloodray.DrawCubeWires(bloodray.Vector3Zero(),1.5,1.5,1.0,bloodray.WHITE)
+    }
+    let wireExpected = expectedRecorder.take().replay()
+    provide { bloodray.Record(r),bloodray.Matrices(64,64) } {
+        bloodray.BeginDrawing(); bloodray.ClearBackground(bloodray.BLACK)
+        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity()); bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+        bloodray.DrawCubeWires(bloodray.Vector3Zero(),1.5,1.5,1.0,bloodray.WHITE)
+        bloodray.EndDrawing()
+    }
+    let .Some(wireActual) = bloodray.Desktop.capture() else { return 166 }
+    for y in 0i32..64 { for x in 0i32..64 {
+        let got = wireActual.get_pixel(x,y); let expected = wireExpected.get_pixel(x,y)
+        if got != expected && (!neighbor(wireExpected,x,y,got) || !neighbor(wireActual,x,y,expected)) { return 167 }
+    } }
     0
 }

@@ -486,8 +486,8 @@ DrawTriangle3D	src/primitives.blood	fixture	untested	untested	untested	untested	
 DrawTriangleStrip3D	src/primitives.blood	fixture	untested	untested	untested	untested	untested
 DrawCube	src/primitives.blood	fixture	untested	untested	untested	untested	untested
 DrawCubeV	src/primitives.blood	fixture	untested	untested	untested	untested	untested
-DrawCubeWires	src/primitives.blood	untested	untested	untested	untested	untested	untested
-DrawCubeWiresV	src/primitives.blood	untested	untested	untested	untested	untested	untested
+DrawCubeWires	src/primitives.blood	fixture	untested	untested	untested	untested	untested
+DrawCubeWiresV	src/primitives.blood	fixture	untested	untested	untested	untested	untested
 DrawSphere	src/shapes3d.blood	fixture	untested	untested	untested	untested	untested
 DrawSphereEx	src/shapes3d.blood	fixture	untested	untested	untested	untested	untested
 DrawSphereWires	src/shapes3d.blood	untested	untested	untested	untested	untested	untested

@@ -49,6 +49,7 @@ priv fn clipped_line(mut img: Image, vertices: [ClipVertex],pass:Pass,shader:Fra
         let t = i.to_f32()/steps.to_f32()
         let p = first.lerp(last,t)
         let x = p.x.floor().to_i32()
+        if (first.x == last.x || (first.y == last.y && last.x < first.x)) && p.x == p.x.floor() { x -= 1 }
         let y = p.y.floor().to_i32()
         let z = Lerp(a.position.z/a.position.w,b.position.z/b.position.w,t)
         if depth_test(mut img,x,y,z,state,pass.scissor) { img.fragment(x,y,shader.shade(ColorLerp(a.color,b.color,t),x.to_u64(),y.to_u64(),a.uv.lerp(b.uv,t)),state) }

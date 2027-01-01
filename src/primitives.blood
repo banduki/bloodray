@@ -117,7 +117,9 @@ pub fn DrawBoundingBox(bounds: BoundingBox,c: Color) needs { Drawing, RenderStat
 }
 pub fn DrawCubeWiresV(p: Vector3,size: Vector3,c: Color) needs { Drawing, RenderState } {
     let half = size.scale(0.5)
-    DrawBoundingBox(BoundingBox { min: p.sub(half),max: p.add(half) },c)
+    let v = box_corners(p.sub(half),p.add(half))
+    let edges:[[u64;2];12] = [[4,5],[5,7],[7,6],[6,4],[0,1],[1,3],[3,2],[2,0],[6,2],[7,3],[4,0],[5,1]]
+    for edge in edges { DrawLine3D(v[edge[0]],v[edge[1]],c) }
 }
 pub fn DrawCubeWires(p: Vector3,w: f32,h: f32,d: f32,c: Color) needs { Drawing, RenderState } {
     DrawCubeWiresV(p,Vector3 { x: w,y: h,z: d },c)

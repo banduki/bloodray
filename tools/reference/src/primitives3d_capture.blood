@@ -12,6 +12,8 @@ extern service Primitive3dRef {
     fn line(move a:Vector3,move b:Vector3,move color:Color) = "DrawLine3D"
     fn point(move p:Vector3,move color:Color) = "DrawPoint3D"
     fn ray(move ray:NativeRay,move color:Color) = "DrawRay"
+    fn wire_cube(move pos:Vector3,w:f32,h:f32,d:f32,move color:Color) = "DrawCubeWires"
+    fn wire_cubev(move pos:Vector3,move size:Vector3,move color:Color) = "DrawCubeWiresV"
 }
 priv fn primitives3d_capture() needs { Primitive3dRef,NativeBench,RasterProfile,Spatial,std.sys.Stdio } fails { std.sys.IoError } {
     NativeBench.log_level(7); NativeBench.flags(128); NativeBench.open(16,16,c"3D primitive capture")
@@ -117,6 +119,23 @@ priv fn primitives3d_capture() needs { Primitive3dRef,NativeBench,RasterProfile,
         NativeBench.read(0,0,16,16,0x1908,0x1401,mut pixels)
         let name = if kind == 0 { "DrawLine3D" } else if kind == 1 { "DrawPoint3D" } else { "DrawRay" }
         let scene = kind+8
+        emit("\ntest \"raylib 6.2 ${name}\" {\n    let image = primitive3d_scene(${scene})\n")?
+        for y in 0u64..16 {
+            let row = ""
+            for x in 0u64..16 { row.push(if pixels[((15-y)*16+x)*4] == 0 { "0" } else { "1" }) }
+            emit("    primitive3d_row(image,${y},\"${row}\")\n")?
+        }
+        emit("}\n")?
+    }
+    for kind in 0i32..2 {
+        NativeBench.clear()
+        let origin = Vector3 { x:0.0,y:0.0,z:0.0 }; let white = Color { r:255,g:255,b:255,a:255 }
+        if kind == 0 { Primitive3dRef.wire_cube(origin,1.5,1.5,1.0,white) }
+        else { Primitive3dRef.wire_cubev(origin,Vector3 { x:1.5,y:1.5,z:1.0 },white) }
+        RasterProfile.flush()
+        NativeBench.read(0,0,16,16,0x1908,0x1401,mut pixels)
+        let name = if kind == 0 { "DrawCubeWires" } else { "DrawCubeWiresV" }
+        let scene = kind+11
         emit("\ntest \"raylib 6.2 ${name}\" {\n    let image = primitive3d_scene(${scene})\n")?
         for y in 0u64..16 {
             let row = ""
