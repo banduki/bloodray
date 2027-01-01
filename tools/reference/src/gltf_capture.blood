@@ -39,3 +39,35 @@ priv fn gltf_capture() needs { MediaRef,NativeBench,std.sys.Fs,std.sys.Clock,std
     std.sys.Fs.remove_tree(root)?
 }
 priv fn quoted_json(s:str) -> str { std.text.replace(s,"\"","\\\"") }
+
+priv fn gltf_color_capture() needs { MediaRef,NativeBench,std.sys.Fs,std.sys.Clock,std.Unsafe,std.mem.Arena,std.sys.Stdio } fails { std.sys.IoError,std.Malformed } {
+    NativeBench.log_level(7); NativeBench.flags(128); NativeBench.open(32,24,c"glTF color capture")
+    defer NativeBench.close()
+    let id = std.sys.Clock.now()
+    let root = ".bloodray-gltf-color-${id}"
+    std.sys.Fs.create_dir_mode(root,448)?
+    let data = Vec.filled<u8>(48,0)
+    little(mut data,12,0x3f800000); little(mut data,28,0x3f800000)
+    data[36] = 255; data[39] = 255; data[41] = 255; data[43] = 128; data[46] = 255; data[47] = 255
+    std.sys.Fs.write("${root}/colors.bin",data)?
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"uri\":\"colors.bin\",\"byteLength\":48}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":12}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,1,0]},{\"bufferView\":1,\"componentType\":5121,\"normalized\":true,\"count\":3,\"type\":\"VEC4\"}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"COLOR_0\":1}}]}],\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}"
+    let path = "${root}/colors.gltf"
+    std.sys.Fs.write(path,std.bytes.of_str(json))?
+    let model = MediaRef.model(std.ffi.CStr.from_str(path)?)
+    assert model.meshes == 1 && model.mesh_ptr != 0
+    let mesh = std.ffi.Ptr.from_raw<NativeMesh>(model.mesh_ptr).read()
+    emit("namespace bloodray\n\n// Captured from raylib 6.2 using a normalized RGBA glTF triangle.\ntest \"native glTF vertex colors\" {\n")?
+    if mesh.colors == 0 { emit("    assert gltf_color_fixture().is_empty()\n")? } else {
+        let colors = std.ffi.Ptr.from_raw<u8>(mesh.colors)
+        emit("    assert gltf_color_fixture() == [")?
+        for i in 0u64..3 {
+            let p = colors.add(i*4)
+            let r = p.read(); let g = p.add(1).read(); let b = p.add(2).read(); let a = p.add(3).read()
+            emit("Color { r:${r},g:${g},b:${b},a:${a} },")?
+        }
+        emit("]\n")?
+    }
+    emit("}\n")?
+    MediaRef.drop_model(model)
+    std.sys.Fs.remove_tree(root)?
+}

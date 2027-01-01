@@ -122,6 +122,7 @@ priv fn gltf_mesh(data:GltfData,primitive:std.json.Cursor) -> Option<Mesh> fails
     let norm = attributes.u64_or("NORMAL",65536)?
     let uv = attributes.u64_or("TEXCOORD_0",65536)?
     let uv2 = attributes.u64_or("TEXCOORD_1",65536)?
+    let color = attributes.u64_or("COLOR_0",65536)?
     let joints = attributes.u64_or("JOINTS_0",65536)?
     let weights = attributes.u64_or("WEIGHTS_0",65536)?
     if (joints == 65536) != (weights == 65536) { return .None }
@@ -132,6 +133,13 @@ priv fn gltf_mesh(data:GltfData,primitive:std.json.Cursor) -> Option<Mesh> fails
         if j.count != n || w.count != n || j.components != 4 || w.components != 4 ||
             (j.kind != 5121 && j.kind != 5123) || j.normalized ||
             (w.kind != 5126 && w.kind != 5121 && w.kind != 5123) { return .None }
+    }
+    if color != 65536 {
+        if color >= data.accessors.len() { return .None }
+        let c = data.accessors[color]
+        if c.count != n || (c.components != 3 && c.components != 4) ||
+            (c.kind != 5126 && c.kind != 5121 && c.kind != 5123) ||
+            (c.kind != 5126 && !c.normalized) { return .None }
     }
     if (norm != 65536 && (norm >= data.accessors.len() || data.accessors[norm].count != n)) ||
         (uv != 65536 && (uv >= data.accessors.len() || data.accessors[uv].count != n)) ||
@@ -159,6 +167,15 @@ priv fn gltf_mesh(data:GltfData,primitive:std.json.Cursor) -> Option<Mesh> fails
         if norm != 65536 { let .Some(v) = gltf_vec3(data,norm,i) else { return .None }; mesh.normals.push(v) }
         if uv != 65536 { let .Some(v) = gltf_vec2(data,uv,i) else { return .None }; mesh.texcoords.push(v) }
         if uv2 != 65536 { let .Some(v) = gltf_vec2(data,uv2,i) else { return .None }; mesh.texcoords2.push(v) }
+        if color != 65536 {
+            let channels:[f32;4] = [1.0,1.0,1.0,1.0]
+            for k in 0..data.accessors[color].components {
+                let .Some(value) = gltf_value(data,color,i,k) else { return .None }
+                if value < 0.0 || value > 1.0 { return .None }
+                channels[k] = value
+            }
+            mesh.colors.push(ColorFromNormalized(Vector4 { x:channels[0],y:channels[1],z:channels[2],w:channels[3] }))
+        }
     }
     let indices = primitive.u64_or("indices",65536)?
     if indices != 65536 {

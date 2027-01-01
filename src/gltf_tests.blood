@@ -29,6 +29,26 @@ test "glTF imports and validates secondary texture coordinates" {
         }
     }
 }
+fn gltf_color_fixture() -> Vec<Color> {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            let data = Vec.filled<u8>(48,0)
+            write_word(mut data,12,4,1.0f32.to_bits()); write_word(mut data,28,4,1.0f32.to_bits())
+            data[36] = 255; data[39] = 255; data[41] = 255; data[43] = 128; data[46] = 255; data[47] = 255
+            let encoded = encode_base64(data)
+            let json = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":48,\"uri\":\"data:application/octet-stream;base64,${encoded}\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":12}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5121,\"normalized\":true,\"count\":3,\"type\":\"VEC4\"}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"COLOR_0\":1}}]}],\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}"
+            let model = load_gltf_bytes("colors.gltf",std.bytes.of_str(json))
+            assert IsModelValid(model)
+            assert model.meshes[0].colors == [Color { r:255,g:0,b:0,a:255 },Color { r:0,g:255,b:0,a:128 },Color { r:0,g:0,b:255,a:255 }]
+            let invalid = std.text.replace(json,"\"normalized\":true","\"normalized\":false")
+            assert !IsModelValid(load_gltf_bytes("colors.gltf",std.bytes.of_str(invalid)))
+            return model.meshes[0].colors.clone()
+        }
+    }
+}
+test "glTF imports normalized vertex colors and rejects invalid accessors" {
+    assert gltf_color_fixture().len() == 3
+}
 test "glTF external buffers, indexed vertices, hierarchy and malformed indices" {
     provide { std.sys.MemFs() } {
         provide { FileAccess(FileContext {}) } {

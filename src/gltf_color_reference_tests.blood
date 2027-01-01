@@ -1,0 +1,6 @@
+namespace bloodray
+
+// Captured from raylib 6.2 using a normalized RGBA glTF triangle.
+test "native glTF vertex colors" {
+    assert gltf_color_fixture() == [Color { r:255,g:0,b:0,a:255 },Color { r:0,g:255,b:0,a:128 },Color { r:0,g:0,b:255,a:255 },]
+}
