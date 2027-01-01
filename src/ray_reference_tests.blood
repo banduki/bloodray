@@ -31,6 +31,8 @@ test "raylib 6.2 GetRayCollisionTriangle" {
 test "raylib 6.2 GetRayCollisionQuad" {
     ray_reference(GetRayCollisionQuad(ray_test_ray(),ray_test_a(),ray_test_b(),ray_test_c(),ray_test_d()),true,[3.0,0.0,0.0,0.0,0.0,0.0,1.0])
     ray_reference(GetRayCollisionQuad(ray_test_reverse(),ray_test_a(),ray_test_b(),ray_test_c(),ray_test_d()),false,[0.0,0.0,0.0,0.0,0.0,0.0,0.0])
+    ray_reference(GetRayCollisionQuad(ray_test_ray(),ray_test_a(),ray_test_b(),Vector3 { z:1.0,..ray_test_c() },ray_test_d()),true,[3.0,0.0,0.0,0.0,0.0,0.0,1.0])
+    ray_reference(GetRayCollisionQuad(Ray { position:Vector3 { x:0.5,y:0.5,z:3.0 },..ray_test_ray() },ray_test_a(),ray_test_b(),Vector3 { z:1.0,..ray_test_c() },ray_test_d()),true,[2.5,0.5,0.5,0.5,-0.40824828,-0.40824828,0.81649655])
 }
 
 test "raylib 6.2 GetRayCollisionMesh" {

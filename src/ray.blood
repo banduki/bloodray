@@ -112,6 +112,6 @@ pub fn GetRayCollisionTriangle(ray: Ray, a: Vector3, b: Vector3, c: Vector3) -> 
     RayCollision { hit: true, distance, point: ray.at(distance), normal: u.cross_product(v).normalize() }
 }
 pub fn GetRayCollisionQuad(ray: Ray, a: Vector3, b: Vector3, c: Vector3, d: Vector3) -> RayCollision {
-    let first = GetRayCollisionTriangle(ray,a,b,c)
-    if first.hit { first } else { GetRayCollisionTriangle(ray,a,c,d) }
+    let first = GetRayCollisionTriangle(ray,a,b,d)
+    if first.hit { first } else { GetRayCollisionTriangle(ray,b,c,d) }
 }

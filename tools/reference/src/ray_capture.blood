@@ -51,6 +51,10 @@ priv fn ray_capture() needs { RayRef,MeshRef,NativeBench,Spatial,std.Unsafe,std.
     emit("}\n\ntest \"raylib 6.2 GetRayCollisionQuad\" {\n")?
     emit_hit("GetRayCollisionQuad(ray_test_ray(),ray_test_a(),ray_test_b(),ray_test_c(),ray_test_d())",RayRef.quad(ray,a,b,c,d))?
     emit_hit("GetRayCollisionQuad(ray_test_reverse(),ray_test_a(),ray_test_b(),ray_test_c(),ray_test_d())",RayRef.quad(reverse,a,b,c,d))?
+    let lifted = Vector3 { z:1.0,..c }
+    emit_hit("GetRayCollisionQuad(ray_test_ray(),ray_test_a(),ray_test_b(),Vector3 { z:1.0,..ray_test_c() },ray_test_d())",RayRef.quad(ray,a,b,lifted,d))?
+    let corner = NativeRay { position:Vector3 { x:0.5,y:0.5,z:3.0 },..ray }
+    emit_hit("GetRayCollisionQuad(Ray { position:Vector3 { x:0.5,y:0.5,z:3.0 },..ray_test_ray() },ray_test_a(),ray_test_b(),Vector3 { z:1.0,..ray_test_c() },ray_test_d())",RayRef.quad(corner,a,b,lifted,d))?
     emit("}\n\ntest \"raylib 6.2 GetRayCollisionMesh\" {\n")?
     let mesh = MeshRef.cube(2.0,2.0,2.0)
     emit_hit("GetRayCollisionMesh(ray_test_ray(),GenMeshCube(2.0,2.0,2.0),MatrixIdentity())",RayRef.mesh(ray,mesh,Spatial.op_MatrixIdentity()))?
