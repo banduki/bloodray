@@ -1,0 +1,29 @@
+namespace reference
+
+extern service MaterialsRef {
+    fn load(path:std.ffi.CStr,mut count:i32) -> Option<std.ffi.Ptr<M3dNativeMaterial>> = "LoadMaterials"
+}
+priv fn mtl_capture() needs { MaterialsRef,MeshMaterialRef,AnimationRef,NativeBench,std.sys.Fs,std.sys.Clock,std.Unsafe,std.mem.Arena,std.sys.Stdio } fails { std.sys.IoError,std.Malformed } {
+    NativeBench.log_level(7); NativeBench.flags(128); NativeBench.open(32,24,c"MTL capture")
+    defer NativeBench.close()
+    let root = ".bloodray-mtl-${std.sys.Clock.now()}"
+    std.sys.Fs.create_dir_mode(root,448)?
+    let path = "${root}/paint.mtl"
+    std.sys.Fs.write(path,std.bytes.of_str("newmtl red\nKd 1 0 0\nd 0.5\nNs 22\nnewmtl blue\nKd 0 0 1\nnewmtl empty\n"))?
+    let count = 0i32
+    let .Some(materials) = MaterialsRef.load(std.ffi.CStr.from_str(path)?,mut count) else { assert false; return }
+    emit("namespace bloodray\n\n// Captured from raylib 6.2 using synthetic MTL materials.\ntest \"raylib 6.2 LoadMaterials\" {\n    let materials = mtl_reference_fixture()\n    assert materials.len() == ${count}\n")?
+    for i in 0i32..count {
+        let material = materials.add(i.to_u64()).read()
+        let maps = std.ffi.Ptr.from_raw<M3dNativeMap>(material.maps)
+        for slot in [0u64,1,2,5] {
+            let entry = maps.add(slot).read()
+            let r=entry.color.r; let g=entry.color.g; let b=entry.color.b; let a=entry.color.a; let v=entry.value
+            emit("    assert materials[${i}].maps[${slot}].color == Color { r:${r},g:${g},b:${b},a:${a} }\n    assert materials[${i}].maps[${slot}].value == ${v}\n")?
+        }
+        MeshMaterialRef.drop_material(material)
+    }
+    AnimationRef.release(std.ffi.Ptr.from_raw<u8>(materials.raw()))
+    emit("}\n")?
+    std.sys.Fs.remove_tree(root)?
+}

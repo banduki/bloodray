@@ -1,5 +1,17 @@
 namespace bloodray
 
+fn mtl_reference_fixture() -> Vec<Material> {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            assert SaveFileText("paint.mtl","newmtl red\nKd 1 0 0\nd 0.5\nNs 22\nnewmtl blue\nKd 0 0 1\nnewmtl empty\n")
+            let count = 0i32
+            let materials = LoadMaterials("paint.mtl",mut count)
+            assert count == 3
+            return move materials
+        }
+    }
+}
+
 test "OBJ parses independent indices, quads, normals and material boundaries" {
     let text = "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nvn 0 0 1\nusemtl red\nf -4/1/1 -3/2/1 -2/3/1 -1/4/1\nusemtl blue\nf 1//1 3//1 4//1\n"
     let m = load_obj(text,[LoadMaterialDefault(),LoadMaterialDefault(),LoadMaterialDefault()],["","red","blue"])
@@ -33,8 +45,8 @@ test "OBJ loads material colors and assignments from neighboring MTL" {
             let m = LoadModel("paint.obj")
             assert IsModelValid(m) && m.materials.len() == 3 && m.meshes.len() == 2
             assert m.meshMaterial[0] == 1 && m.meshMaterial[1] == 2
-            assert m.materials[1].maps[0].color == Color { r:255,g:0,b:0,a:127 }
-            assert m.materials[1].maps[1].value == 22.0
+            assert m.materials[1].maps[0].color == Color { r:255,g:0,b:0,a:255 }
+            assert m.materials[1].maps[2].value == 22.0
             let count = 0i32
             let materials = LoadMaterials("paint.mtl",mut count)
             assert count == 2 && materials[1].maps[0].color == Color { r:0,g:0,b:255 }

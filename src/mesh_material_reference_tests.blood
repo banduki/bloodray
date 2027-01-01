@@ -3,6 +3,9 @@ namespace bloodray
 // Center pixels captured from native raylib mesh and model draws.
 test "raylib 6.2 DrawMesh" {
     assert mesh_material_pixel(false,false) == Color { r:180,g:90,b:230,a:255 }
+}
+
+test "raylib 6.2 DrawMeshInstanced" {
     assert mesh_material_pixel(false,true) == Color { r:180,g:90,b:230,a:255 }
 }
 

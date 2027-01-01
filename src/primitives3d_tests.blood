@@ -22,7 +22,8 @@ fn primitive3d_scene(kind:i32) -> Image {
         else if kind == 10 { DrawRay(Ray { position:Vector3 { x:-0.75,y:0.0,z:0.0 },direction:Vector3 { x:0.00015,y:0.0,z:0.0 } },WHITE) }
         else if kind == 11 { DrawCubeWires(Vector3Zero(),1.5,1.5,1.0,WHITE) }
         else if kind == 12 { DrawCubeWiresV(Vector3Zero(),Vector3 { x:1.5,y:1.5,z:1.0 },WHITE) }
-        else { DrawBoundingBox(BoundingBox { min:Vector3 { x:-0.75,y:-0.75,z:-0.5 },max:Vector3 { x:0.75,y:0.75,z:0.5 } },WHITE) }
+        else if kind == 13 { DrawBoundingBox(BoundingBox { min:Vector3 { x:-0.75,y:-0.75,z:-0.5 },max:Vector3 { x:0.75,y:0.75,z:0.5 } },WHITE) }
+        else { rlSetMatrixModelview(MatrixRotateX(1.5707963)); DrawPlane(Vector3Zero(),Vector2 { x:1.5,y:1.5 },WHITE) }
     }
     recorder.take().replay()
 }

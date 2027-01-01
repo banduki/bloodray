@@ -280,3 +280,23 @@ test "raylib 6.2 DrawBoundingBox" {
     primitive3d_row(image,14,"0011111111111100")
     primitive3d_row(image,15,"0000000000000000")
 }
+
+test "raylib 6.2 DrawPlane" {
+    let image = primitive3d_scene(14)
+    primitive3d_row(image,0,"0000000000000000")
+    primitive3d_row(image,1,"0000000000000000")
+    primitive3d_row(image,2,"0011111111111100")
+    primitive3d_row(image,3,"0011111111111100")
+    primitive3d_row(image,4,"0011111111111100")
+    primitive3d_row(image,5,"0011111111111100")
+    primitive3d_row(image,6,"0011111111111100")
+    primitive3d_row(image,7,"0011111111111100")
+    primitive3d_row(image,8,"0011111111111100")
+    primitive3d_row(image,9,"0011111111111100")
+    primitive3d_row(image,10,"0011111111111100")
+    primitive3d_row(image,11,"0011111111111100")
+    primitive3d_row(image,12,"0011111111111100")
+    primitive3d_row(image,13,"0011111111111100")
+    primitive3d_row(image,14,"0000000000000000")
+    primitive3d_row(image,15,"0000000000000000")
+}
