@@ -8,6 +8,7 @@ struct NativeMesh {
 }
 extern service MeshRef {
     fn tangents(mesh:std.ffi.MutPtr<NativeMesh>) = "GenMeshTangents"
+    fn bounds(move mesh:NativeMesh) -> NativeBounds = "GetMeshBoundingBox"
     fn cube(w:f32,h:f32,d:f32) -> NativeMesh = "GenMeshCube"
     fn plane(w:f32,d:f32,x:i32,z:i32) -> NativeMesh = "GenMeshPlane"
     fn poly(n:i32,r:f32) -> NativeMesh = "GenMeshPoly"

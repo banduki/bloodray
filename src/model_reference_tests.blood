@@ -8,3 +8,20 @@ test "raylib 6.2 LoadModelFromMesh" {
     assert bounds.max == Vector3 { x:1.0,y:2.0,z:3.0 }
     provide { MeshLibrary } { UnloadModel(move model) }
 }
+
+test "raylib 6.2 GetMeshBoundingBox" {
+    let bounds = GetMeshBoundingBox(GenMeshCube(2.0,4.0,6.0))
+    assert bounds.min == Vector3 { x:-1.0,y:-2.0,z:-3.0 }
+    assert bounds.max == Vector3 { x:1.0,y:2.0,z:3.0 }
+}
+
+test "raylib 6.2 GetModelBoundingBox" {
+    let bounds = GetModelBoundingBox(LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0)))
+    assert bounds.min == Vector3 { x:-1.0,y:-2.0,z:-3.0 }
+    assert bounds.max == Vector3 { x:1.0,y:2.0,z:3.0 }
+}
+
+test "raylib 6.2 IsModelValid" {
+    assert IsModelValid(Model {}) == false
+    assert IsModelValid(LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0))) == true
+}

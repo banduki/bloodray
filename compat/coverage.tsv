@@ -502,9 +502,9 @@ DrawRay	src/primitives.blood	untested	untested	untested	untested	untested	untest
 DrawGrid	src/primitives.blood	untested	untested	untested	untested	untested	untested
 LoadModel	src/obj.blood	fixture	untested	untested	untested	untested	untested
 LoadModelFromMesh	src/model.blood	fixture	untested	untested	untested	untested	untested
-IsModelValid	src/model.blood	untested	untested	untested	untested	untested	untested
+IsModelValid	src/model.blood	fixture	untested	untested	untested	untested	untested
 UnloadModel	src/model.blood	untested	untested	untested	untested	untested	untested
-GetModelBoundingBox	src/model.blood	untested	untested	untested	untested	untested	untested
+GetModelBoundingBox	src/model.blood	fixture	untested	untested	untested	untested	untested
 DrawModel	src/model.blood	untested	untested	untested	untested	untested	untested
 DrawModelEx	src/model.blood	untested	untested	untested	untested	untested	untested
 DrawModelWires	src/model.blood	untested	untested	untested	untested	untested	untested
@@ -518,7 +518,7 @@ UpdateMeshBuffer	src/mesh_upload.blood	fixture	untested	untested	untested	untest
 UnloadMesh	src/mesh.blood	untested	untested	untested	untested	untested	untested
 DrawMesh	src/mesh.blood	untested	untested	untested	untested	untested	untested
 DrawMeshInstanced	src/mesh.blood	untested	untested	untested	untested	untested	untested
-GetMeshBoundingBox	src/mesh.blood	untested	untested	untested	untested	untested	untested
+GetMeshBoundingBox	src/mesh.blood	fixture	untested	untested	untested	untested	untested
 GenMeshTangents	src/mesh.blood	fixture	untested	untested	untested	untested	untested
 ExportMesh	src/mesh_export.blood	untested	untested	untested	untested	untested	untested
 ExportMeshAsCode	src/mesh_export.blood	untested	untested	untested	untested	untested	untested

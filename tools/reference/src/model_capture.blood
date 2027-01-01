@@ -12,7 +12,9 @@ priv fn model_capture() needs { ModelRef,MeshRef,MediaRef,NativeBench,std.sys.St
     NativeBench.flags(128)
     NativeBench.open(32,24,c"model capture")
     defer NativeBench.close()
-    let model = ModelRef.from_mesh(MeshRef.cube(2.0,4.0,6.0))
+    let mesh = MeshRef.cube(2.0,4.0,6.0)
+    let meshBounds = MeshRef.bounds(mesh)
+    let model = ModelRef.from_mesh(mesh)
     defer MediaRef.drop_model(model)
     assert ModelRef.valid(model)
     let b = ModelRef.bounds(model)
@@ -23,4 +25,12 @@ priv fn model_capture() needs { ModelRef,MeshRef,MediaRef,NativeBench,std.sys.St
     let y1 = b.max.y
     let z1 = b.max.z
     emit("namespace bloodray\n\ntest \"raylib 6.2 LoadModelFromMesh\" {\n    let model = LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0))\n    assert IsModelValid(model)\n    let bounds = GetModelBoundingBox(model)\n    assert bounds.min == Vector3 { x:${x0},y:${y0},z:${z0} }\n    assert bounds.max == Vector3 { x:${x1},y:${y1},z:${z1} }\n    provide { MeshLibrary } { UnloadModel(move model) }\n}\n")?
+    let mx0 = meshBounds.min.x; let my0 = meshBounds.min.y; let mz0 = meshBounds.min.z
+    let mx1 = meshBounds.max.x; let my1 = meshBounds.max.y; let mz1 = meshBounds.max.z
+    emit("\ntest \"raylib 6.2 GetMeshBoundingBox\" {\n    let bounds = GetMeshBoundingBox(GenMeshCube(2.0,4.0,6.0))\n    assert bounds.min == Vector3 { x:${mx0},y:${my0},z:${mz0} }\n    assert bounds.max == Vector3 { x:${mx1},y:${my1},z:${mz1} }\n}\n")?
+    emit("\ntest \"raylib 6.2 GetModelBoundingBox\" {\n    let bounds = GetModelBoundingBox(LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0)))\n    assert bounds.min == Vector3 { x:${x0},y:${y0},z:${z0} }\n    assert bounds.max == Vector3 { x:${x1},y:${y1},z:${z1} }\n}\n")?
+    let empty = ProbeModel { matrix:model.matrix,meshes:0,materials:0,mesh_ptr:0,material_ptr:0,mapping:0,bone_count:0,bones:0,bind_pose:0,pose:0,matrices:0 }
+    let missing = ModelRef.valid(empty)
+    let valid = ModelRef.valid(model)
+    emit("\ntest \"raylib 6.2 IsModelValid\" {\n    assert IsModelValid(Model {}) == ${missing}\n    assert IsModelValid(LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0))) == ${valid}\n}\n")?
 }
