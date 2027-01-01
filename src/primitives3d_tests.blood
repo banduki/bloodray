@@ -1,14 +1,23 @@
 namespace bloodray
 
-fn primitive3d_strip_pixel(x:i32,y:i32) -> Color {
+fn primitive3d_scene(kind:i32) -> Image {
     let recorder = Recorder.new(16,16)
     defer Recorder.close(move recorder)
     provide { Record(recorder),Matrices(16,16) } {
         ClearBackground(BLACK)
         rlSetMatrixProjection(MatrixIdentity()); rlSetMatrixModelview(MatrixIdentity())
         rlEnableBackfaceCulling()
-        DrawTriangleStrip3D([Vector3 { x:-0.75,y:-0.75,z:0.0 },Vector3 { x:0.75,y:-0.75,z:0.0 },
-            Vector3 { x:-0.75,y:0.75,z:0.0 },Vector3 { x:0.75,y:0.75,z:0.0 }],WHITE)
+        if kind == 0 {
+            DrawTriangleStrip3D([Vector3 { x:-0.75,y:-0.75,z:0.0 },Vector3 { x:0.75,y:-0.75,z:0.0 },
+                Vector3 { x:-0.75,y:0.75,z:0.0 },Vector3 { x:0.75,y:0.75,z:0.0 }],WHITE)
+        } else if kind == 1 { DrawCube(Vector3Zero(),1.5,1.5,1.0,WHITE) }
+        else if kind == 2 { DrawCubeV(Vector3Zero(),Vector3 { x:1.5,y:1.5,z:1.0 },WHITE) }
+        else { DrawTriangle3D(Vector3 { x:-0.75,y:-0.75,z:0.0 },Vector3 { x:0.75,y:-0.75,z:0.0 },Vector3 { x:-0.75,y:0.75,z:0.0 },WHITE) }
     }
-    recorder.take().replay().get_pixel(x,y)
+    recorder.take().replay()
+}
+fn primitive3d_row(image:Image,y:i32,expected:str) {
+    let row = std.bytes.of_str(expected)
+    assert row.len() == 16
+    for x in 0u64..16 { assert image.get_pixel(x.to_i32(),y) == if row[x] == 48 { BLACK } else { WHITE } }
 }

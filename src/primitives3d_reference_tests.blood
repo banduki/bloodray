@@ -1,9 +1,82 @@
 namespace bloodray
 
-// Captured with raylib 6.2 and back-face culling enabled.
+// Full readback from raylib 6.2 with back-face culling enabled.
 test "raylib 6.2 DrawTriangleStrip3D" {
-    assert primitive3d_strip_pixel(5,10) == Color { r:255,g:255,b:255,a:255 }
-    assert primitive3d_strip_pixel(10,10) == Color { r:255,g:255,b:255,a:255 }
-    assert primitive3d_strip_pixel(5,5) == Color { r:255,g:255,b:255,a:255 }
-    assert primitive3d_strip_pixel(10,5) == Color { r:255,g:255,b:255,a:255 }
+    let image = primitive3d_scene(0)
+    primitive3d_row(image,0,"0000000000000000")
+    primitive3d_row(image,1,"0000000000000000")
+    primitive3d_row(image,2,"0011111111111100")
+    primitive3d_row(image,3,"0011111111111100")
+    primitive3d_row(image,4,"0011111111111100")
+    primitive3d_row(image,5,"0011111111111100")
+    primitive3d_row(image,6,"0011111111111100")
+    primitive3d_row(image,7,"0011111111111100")
+    primitive3d_row(image,8,"0011111111111100")
+    primitive3d_row(image,9,"0011111111111100")
+    primitive3d_row(image,10,"0011111111111100")
+    primitive3d_row(image,11,"0011111111111100")
+    primitive3d_row(image,12,"0011111111111100")
+    primitive3d_row(image,13,"0011111111111100")
+    primitive3d_row(image,14,"0000000000000000")
+    primitive3d_row(image,15,"0000000000000000")
+}
+
+test "raylib 6.2 DrawCube" {
+    let image = primitive3d_scene(1)
+    primitive3d_row(image,0,"0000000000000000")
+    primitive3d_row(image,1,"0000000000000000")
+    primitive3d_row(image,2,"0011111111111100")
+    primitive3d_row(image,3,"0011111111111100")
+    primitive3d_row(image,4,"0011111111111100")
+    primitive3d_row(image,5,"0011111111111100")
+    primitive3d_row(image,6,"0011111111111100")
+    primitive3d_row(image,7,"0011111111111100")
+    primitive3d_row(image,8,"0011111111111100")
+    primitive3d_row(image,9,"0011111111111100")
+    primitive3d_row(image,10,"0011111111111100")
+    primitive3d_row(image,11,"0011111111111100")
+    primitive3d_row(image,12,"0011111111111100")
+    primitive3d_row(image,13,"0011111111111100")
+    primitive3d_row(image,14,"0000000000000000")
+    primitive3d_row(image,15,"0000000000000000")
+}
+
+test "raylib 6.2 DrawCubeV" {
+    let image = primitive3d_scene(2)
+    primitive3d_row(image,0,"0000000000000000")
+    primitive3d_row(image,1,"0000000000000000")
+    primitive3d_row(image,2,"0011111111111100")
+    primitive3d_row(image,3,"0011111111111100")
+    primitive3d_row(image,4,"0011111111111100")
+    primitive3d_row(image,5,"0011111111111100")
+    primitive3d_row(image,6,"0011111111111100")
+    primitive3d_row(image,7,"0011111111111100")
+    primitive3d_row(image,8,"0011111111111100")
+    primitive3d_row(image,9,"0011111111111100")
+    primitive3d_row(image,10,"0011111111111100")
+    primitive3d_row(image,11,"0011111111111100")
+    primitive3d_row(image,12,"0011111111111100")
+    primitive3d_row(image,13,"0011111111111100")
+    primitive3d_row(image,14,"0000000000000000")
+    primitive3d_row(image,15,"0000000000000000")
+}
+
+test "raylib 6.2 DrawTriangle3D" {
+    let image = primitive3d_scene(3)
+    primitive3d_row(image,0,"0000000000000000")
+    primitive3d_row(image,1,"0000000000000000")
+    primitive3d_row(image,2,"0000000000000000")
+    primitive3d_row(image,3,"0010000000000000")
+    primitive3d_row(image,4,"0011000000000000")
+    primitive3d_row(image,5,"0011100000000000")
+    primitive3d_row(image,6,"0011110000000000")
+    primitive3d_row(image,7,"0011111000000000")
+    primitive3d_row(image,8,"0011111100000000")
+    primitive3d_row(image,9,"0011111110000000")
+    primitive3d_row(image,10,"0011111111000000")
+    primitive3d_row(image,11,"0011111111100000")
+    primitive3d_row(image,12,"0011111111110000")
+    primitive3d_row(image,13,"0011111111111000")
+    primitive3d_row(image,14,"0000000000000000")
+    primitive3d_row(image,15,"0000000000000000")
 }

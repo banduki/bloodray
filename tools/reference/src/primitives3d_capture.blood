@@ -2,6 +2,9 @@ namespace reference
 
 extern service Primitive3dRef {
     fn strip(@ptr vertices:[Vector3],count:i32,move color:Color) = "DrawTriangleStrip3D"
+    fn cube(move pos:Vector3,w:f32,h:f32,d:f32,move color:Color) = "DrawCube"
+    fn cubev(move pos:Vector3,move size:Vector3,move color:Color) = "DrawCubeV"
+    fn triangle(move a:Vector3,move b:Vector3,move c:Vector3,move color:Color) = "DrawTriangle3D"
 }
 priv fn primitives3d_capture() needs { Primitive3dRef,NativeBench,RasterProfile,Spatial,std.sys.Stdio } fails { std.sys.IoError } {
     NativeBench.log_level(7); NativeBench.flags(128); NativeBench.open(16,16,c"3D primitive capture")
@@ -20,12 +23,40 @@ priv fn primitives3d_capture() needs { Primitive3dRef,NativeBench,RasterProfile,
     RasterProfile.flush()
     let pixels = Vec.filled<u8>(16*16*4,0)
     NativeBench.read(0,0,16,16,0x1908,0x1401,mut pixels)
-    emit("namespace bloodray\n\n// Captured with raylib 6.2 and back-face culling enabled.\ntest \"raylib 6.2 DrawTriangleStrip3D\" {\n")?
-    for y in [5u64,10] { for x in [5u64,10] {
-        let p = (y*16+x)*4
-        let r=pixels[p]; let g=pixels[p+1]; let b=pixels[p+2]; let a=pixels[p+3]
-        let imageY = 15-y
-        emit("    assert primitive3d_strip_pixel(${x},${imageY}) == Color { r:${r},g:${g},b:${b},a:${a} }\n")?
-    } }
+    emit("namespace bloodray\n\n// Full readback from raylib 6.2 with back-face culling enabled.\ntest \"raylib 6.2 DrawTriangleStrip3D\" {\n    let image = primitive3d_scene(0)\n")?
+    for y in 0u64..16 {
+        let row = ""
+        for x in 0u64..16 { row.push(if pixels[((15-y)*16+x)*4] == 0 { "0" } else { "1" }) }
+        emit("    primitive3d_row(image,${y},\"${row}\")\n")?
+    }
+    emit("}\n")?
+    for kind in 0i32..2 {
+        NativeBench.clear()
+        let origin = Vector3 { x:0.0,y:0.0,z:0.0 }
+        let white = Color { r:255,g:255,b:255,a:255 }
+        if kind == 0 { Primitive3dRef.cube(origin,1.5,1.5,1.0,white) }
+        else { Primitive3dRef.cubev(origin,Vector3 { x:1.5,y:1.5,z:1.0 },white) }
+        RasterProfile.flush()
+        NativeBench.read(0,0,16,16,0x1908,0x1401,mut pixels)
+        let name = if kind == 0 { "DrawCube" } else { "DrawCubeV" }
+        let scene = kind+1
+        emit("\ntest \"raylib 6.2 ${name}\" {\n    let image = primitive3d_scene(${scene})\n")?
+        for y in 0u64..16 {
+            let row = ""
+            for x in 0u64..16 { row.push(if pixels[((15-y)*16+x)*4] == 0 { "0" } else { "1" }) }
+            emit("    primitive3d_row(image,${y},\"${row}\")\n")?
+        }
+        emit("}\n")?
+    }
+    NativeBench.clear()
+    Primitive3dRef.triangle(points[0],points[1],points[2],Color { r:255,g:255,b:255,a:255 })
+    RasterProfile.flush()
+    NativeBench.read(0,0,16,16,0x1908,0x1401,mut pixels)
+    emit("\ntest \"raylib 6.2 DrawTriangle3D\" {\n    let image = primitive3d_scene(3)\n")?
+    for y in 0u64..16 {
+        let row = ""
+        for x in 0u64..16 { row.push(if pixels[((15-y)*16+x)*4] == 0 { "0" } else { "1" }) }
+        emit("    primitive3d_row(image,${y},\"${row}\")\n")?
+    }
     emit("}\n")?
 }
