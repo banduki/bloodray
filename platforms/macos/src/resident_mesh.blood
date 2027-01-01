@@ -17,6 +17,7 @@ pub service ResidentDrawing {
     fn retain(mesh:view ResidentMesh) -> u64
     fn retain_skin(skin:view ResidentSkin,palette:[f32]) -> u64
     fn resolved_count() -> u64
+    fn live_compat_meshes() -> u64
 }
 pub fn DrawResidentMesh(mesh:view ResidentMesh,material:bloodray.Material,transforms:[bloodray.Matrix]) -> bool needs { ResidentDrawing,bloodray.Drawing,bloodray.RenderState } {
     if transforms.is_empty() || transforms.len() > 1048576 || !material.program.valid() || material.program.vertex.normal_scale != 0.0 { return false }

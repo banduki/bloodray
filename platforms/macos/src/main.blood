@@ -397,6 +397,9 @@ pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.W
             if sessions.is_empty() { 0u64 } else { sessions[0].resident_draws.len() }
         })
     }
+    fn live_compat_meshes() -> u64 {
+        meshPool.with_mutex(|mut pool:CompatMeshPool| { pool.slots.len() })
+    }
     fn retain(mesh:view ResidentMesh) -> u64 {
         if mesh.queue.raw != renderer.bindings.queue.raw { return 0 }
         std.sync.Shared.with_mutex<Vec<Session>,u64>(state, |mut sessions:Vec<Session>| {

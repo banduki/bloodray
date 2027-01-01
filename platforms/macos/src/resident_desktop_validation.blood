@@ -274,5 +274,17 @@ priv fn desktop_upload_verify(r:view bloodray.Recorder,expectedRecorder:view blo
     let .Some(animateImage) = bloodray.Desktop.capture() else { bloodray.UnloadModel(move gpu); return 162 }
     for y in 0i32..64 { for x in 0i32..64 { if animateImage.get_pixel(x,y) != expectedAnimation.get_pixel(x,y) { bloodray.UnloadModel(move gpu); return 163 } } }
     bloodray.UnloadModel(move gpu)
+    let before = ResidentDrawing.live_compat_meshes()
+    for _ in 0u64..128 {
+        let mesh = source.clone()
+        bloodray.UploadMesh(mut mesh,true)
+        if !mesh.is_uploaded() || ResidentDrawing.live_compat_meshes() != before+1 { return 164 }
+        let alias = mesh.clone()
+        bloodray.UpdateMeshBuffer(mut mesh,3,green,16,0)
+        let model = bloodray.LoadModelFromMesh(move mesh)
+        model.meshes.push(move alias)
+        bloodray.UnloadModel(move model)
+        if ResidentDrawing.live_compat_meshes() != before { return 165 }
+    }
     0
 }
