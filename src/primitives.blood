@@ -72,7 +72,10 @@ pub fn DrawTriangle3D(a: Vector3,b: Vector3,c: Vector3,color: Color) needs { Dra
 }
 pub fn DrawTriangleStrip3D(p: [Vector3],color: Color) needs { Drawing, RenderState } {
     if p.len() < 3 { return }
-    for i in 2..p.len() { DrawTriangle3D(p[i-2],p[i-1],p[i],color) }
+    for i in 2..p.len() {
+        if i%2 == 0 { DrawTriangle3D(p[i-2],p[i-1],p[i],color) }
+        else { DrawTriangle3D(p[i-1],p[i-2],p[i],color) }
+    }
 }
 pub fn DrawGrid(slices: i32, spacing: f32) needs { Drawing, RenderState } {
     if slices < 1 { return }

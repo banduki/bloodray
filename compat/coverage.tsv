@@ -483,7 +483,7 @@ DrawLine3D	src/primitives.blood	untested	untested	untested	untested	untested	unt
 DrawPoint3D	src/primitives.blood	untested	untested	untested	untested	untested	untested
 DrawCircle3D	src/shapes3d.blood	untested	untested	untested	untested	untested	untested
 DrawTriangle3D	src/primitives.blood	untested	untested	untested	untested	untested	untested
-DrawTriangleStrip3D	src/primitives.blood	untested	untested	untested	untested	untested	untested
+DrawTriangleStrip3D	src/primitives.blood	fixture	untested	untested	untested	untested	untested
 DrawCube	src/primitives.blood	untested	untested	untested	untested	untested	untested
 DrawCubeV	src/primitives.blood	untested	untested	untested	untested	untested	untested
 DrawCubeWires	src/primitives.blood	untested	untested	untested	untested	untested	untested

@@ -1,0 +1,31 @@
+namespace reference
+
+extern service Primitive3dRef {
+    fn strip(@ptr vertices:[Vector3],count:i32,move color:Color) = "DrawTriangleStrip3D"
+}
+priv fn primitives3d_capture() needs { Primitive3dRef,NativeBench,RasterProfile,Spatial,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7); NativeBench.flags(128); NativeBench.open(16,16,c"3D primitive capture")
+    defer NativeBench.close()
+    let target = NativeBench.target(16,16)
+    defer NativeBench.release(target)
+    NativeBench.bind(target.id)
+    defer NativeBench.unbind()
+    NativeBench.viewport(0,0,16,16)
+    NativeBench.clear_color(0,0,0,255); NativeBench.clear(); NativeBench.flat(); RasterProfile.cull()
+    let identity = Spatial.op_MatrixIdentity()
+    RasterProfile.projection(identity); RasterProfile.view(identity)
+    let points = [Vector3 { x:-0.75,y:-0.75,z:0.0 },Vector3 { x:0.75,y:-0.75,z:0.0 },
+        Vector3 { x:-0.75,y:0.75,z:0.0 },Vector3 { x:0.75,y:0.75,z:0.0 }]
+    Primitive3dRef.strip(points,4,Color { r:255,g:255,b:255,a:255 })
+    RasterProfile.flush()
+    let pixels = Vec.filled<u8>(16*16*4,0)
+    NativeBench.read(0,0,16,16,0x1908,0x1401,mut pixels)
+    emit("namespace bloodray\n\n// Captured with raylib 6.2 and back-face culling enabled.\ntest \"raylib 6.2 DrawTriangleStrip3D\" {\n")?
+    for y in [5u64,10] { for x in [5u64,10] {
+        let p = (y*16+x)*4
+        let r=pixels[p]; let g=pixels[p+1]; let b=pixels[p+2]; let a=pixels[p+3]
+        let imageY = 15-y
+        emit("    assert primitive3d_strip_pixel(${x},${imageY}) == Color { r:${r},g:${g},b:${b},a:${a} }\n")?
+    } }
+    emit("}\n")?
+}

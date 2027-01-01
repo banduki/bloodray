@@ -1,0 +1,9 @@
+namespace bloodray
+
+// Captured with raylib 6.2 and back-face culling enabled.
+test "raylib 6.2 DrawTriangleStrip3D" {
+    assert primitive3d_strip_pixel(5,10) == Color { r:255,g:255,b:255,a:255 }
+    assert primitive3d_strip_pixel(10,10) == Color { r:255,g:255,b:255,a:255 }
+    assert primitive3d_strip_pixel(5,5) == Color { r:255,g:255,b:255,a:255 }
+    assert primitive3d_strip_pixel(10,5) == Color { r:255,g:255,b:255,a:255 }
+}
