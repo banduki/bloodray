@@ -495,7 +495,7 @@ DrawCylinder	src/shapes3d.blood	fixture	untested	untested	untested	untested	unte
 DrawCylinderEx	src/shapes3d.blood	fixture	untested	untested	untested	untested	untested
 DrawCylinderWires	src/shapes3d.blood	untested	untested	untested	untested	untested	untested
 DrawCylinderWiresEx	src/shapes3d.blood	untested	untested	untested	untested	untested	untested
-DrawCapsule	src/shapes3d.blood	untested	untested	untested	untested	untested	untested
+DrawCapsule	src/shapes3d.blood	fixture	untested	untested	untested	untested	untested
 DrawCapsuleWires	src/shapes3d.blood	untested	untested	untested	untested	untested	untested
 DrawPlane	src/primitives.blood	fixture	untested	untested	untested	untested	untested
 DrawRay	src/primitives.blood	fixture	untested	untested	untested	untested	untested
@@ -537,8 +537,8 @@ LoadMaterials	src/mtl.blood	fixture	untested	untested	untested	untested	untested
 LoadMaterialDefault	src/material_api.blood	fixture	untested	untested	untested	untested	untested
 IsMaterialValid	src/material_api.blood	fixture	untested	untested	untested	untested	untested
 UnloadMaterial	src/material_api.blood	untested	untested	untested	untested	untested	untested
-SetMaterialTexture	src/material_api.blood	untested	untested	untested	untested	untested	untested
-SetModelMeshMaterial	src/model.blood	untested	untested	untested	untested	untested	untested
+SetMaterialTexture	src/material_api.blood	fixture	untested	untested	untested	untested	untested
+SetModelMeshMaterial	src/model.blood	fixture	untested	untested	untested	untested	untested
 LoadModelAnimations	src/gltf_animation.blood	fixture	untested	untested	untested	untested	untested
 UpdateModelAnimation	src/animation.blood	fixture	untested	untested	untested	untested	untested
 UpdateModelAnimationEx	src/animation.blood	fixture	untested	untested	untested	untested	untested

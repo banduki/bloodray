@@ -16,9 +16,14 @@ test "raylib 6.2 GetMeshBoundingBox" {
 }
 
 test "raylib 6.2 GetModelBoundingBox" {
-    let bounds = GetModelBoundingBox(LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0)))
+    let model = LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0))
+    let bounds = GetModelBoundingBox(model)
     assert bounds.min == Vector3 { x:-1.0,y:-2.0,z:-3.0 }
     assert bounds.max == Vector3 { x:1.0,y:2.0,z:3.0 }
+    model.transform = MatrixTranslate(3.0,-1.0,5.0)
+    let moved = GetModelBoundingBox(model)
+    assert moved.min == Vector3 { x:2.0,y:-3.0,z:2.0 }
+    assert moved.max == Vector3 { x:4.0,y:1.0,z:8.0 }
 }
 
 test "raylib 6.2 IsModelValid" {
@@ -27,4 +32,14 @@ test "raylib 6.2 IsModelValid" {
     assert IsModelValid(model) == true
     model.meshMaterial[0] = -1
     assert IsModelValid(model) == true
+}
+
+test "raylib 6.2 SetModelMeshMaterial" {
+    let model = LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0))
+    model.materials.push(LoadMaterialDefault())
+    SetModelMeshMaterial(mut model,0,1)
+    assert model.meshMaterial[0] == 1
+    SetModelMeshMaterial(mut model,1,0)
+    SetModelMeshMaterial(mut model,0,2)
+    assert model.meshMaterial[0] == 1
 }

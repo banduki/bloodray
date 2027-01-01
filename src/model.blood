@@ -40,7 +40,9 @@ pub fn GetModelBoundingBox(model:Model) -> BoundingBox {
             result.max = Vector3 { x:std.num.max(result.max.x,box.max.x),y:std.num.max(result.max.y,box.max.y),z:std.num.max(result.max.z,box.max.z) }
         }
     }
-    result
+    // Compatibility transforms the two stored corners. A rotated box may
+    // need all eight corners transformed to compute enclosing world bounds.
+    BoundingBox { min:Vector3Transform(result.min,model.transform),max:Vector3Transform(result.max,model.transform) }
 }
 priv fn model_draw(model:Model,position:Vector3,axis:Vector3,angle:f32,scale:Vector3,tint:Color,wires:bool) needs { Drawing,RenderState } {
     if !model_data_valid(model) || !angle.is_finite() { return }

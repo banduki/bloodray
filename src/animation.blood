@@ -27,19 +27,21 @@ priv fn transform_matrix(t:Transform) -> Matrix {
 priv fn interpolate_pose(a:Transform,b:Transform,t:f32) -> Transform {
     Transform { translation:Vector3Lerp(a.translation,b.translation,t),rotation:QuaternionSlerp(a.rotation,b.rotation,t),scale:Vector3Lerp(a.scale,b.scale,t) }
 }
-priv fn animation_pose(anim:ModelAnimation,frame:f32,index:u64) -> Transform {
+priv fn animation_pose(anim:ModelAnimation,frame:f32,index:u64,wrappedBlend:bool) -> Transform {
     let count = anim.keyframePoses.len().to_i32()
     let current = frame.to_i32()%count
     let next = (current+1)%count
-    interpolate_pose(anim.keyframePoses[current.to_u64()][index],anim.keyframePoses[next.to_u64()][index],Clamp(frame-frame.to_i32().to_f32(),0.0,1.0))
+    // The extended raylib call derives the fraction after wrapping the index.
+    let base = if wrappedBlend { current } else { frame.to_i32() }
+    interpolate_pose(anim.keyframePoses[current.to_u64()][index],anim.keyframePoses[next.to_u64()][index],Clamp(frame-base.to_f32(),0.0,1.0))
 }
-priv fn apply_animation(mut model:Model,a:ModelAnimation,frameA:f32,b:ModelAnimation,frameB:f32,blend:f32) needs { MeshResources } {
+priv fn apply_animation(mut model:Model,a:ModelAnimation,frameA:f32,b:ModelAnimation,frameB:f32,blend:f32,wrappedBlend:bool) needs { MeshResources } {
     if !animation_data_valid(model,a) || !animation_data_valid(model,b) || !frameA.is_finite() || !frameB.is_finite() ||
         frameA < 0.0 || frameB < 0.0 || frameA > 2147483000.0 || frameB > 2147483000.0 || !blend.is_finite() || blend < 0.0 || blend > 1.0 { return }
     let poses:Vec<Transform> = []
     let matrices:Vec<Matrix> = []
     for i in 0..model.skeleton.bones.len() {
-        let current = interpolate_pose(animation_pose(a,frameA,i),animation_pose(b,frameB,i),Clamp(blend,0.0,1.0))
+        let current = interpolate_pose(animation_pose(a,frameA,i,wrappedBlend),animation_pose(b,frameB,i,wrappedBlend),blend)
         let bind = transform_matrix(model.skeleton.bindPose[i])
         if MatrixDeterminant(bind).abs() < 0.00000001 { return }
         poses.push(current)
@@ -76,8 +78,8 @@ priv fn apply_animation(mut model:Model,a:ModelAnimation,frameA:f32,b:ModelAnima
     model.currentPose = move poses
     model.boneMatrices = move matrices
 }
-pub fn UpdateModelAnimation(mut model:Model,anim:ModelAnimation,frame:f32) needs { MeshResources } { apply_animation(mut model,anim,frame,anim,frame,0.0) }
+pub fn UpdateModelAnimation(mut model:Model,anim:ModelAnimation,frame:f32) needs { MeshResources } { apply_animation(mut model,anim,frame,anim,frame,0.0,false) }
 pub fn UpdateModelAnimationEx(mut model:Model,a:ModelAnimation,frameA:f32,b:ModelAnimation,frameB:f32,blend:f32) needs { MeshResources } {
-    apply_animation(mut model,a,frameA,b,frameB,blend)
+    apply_animation(mut model,a,frameA,b,frameB,blend,true)
 }
 pub fn UnloadModelAnimations(move animations:Vec<ModelAnimation>,count:i32) {}

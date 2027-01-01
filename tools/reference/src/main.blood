@@ -132,9 +132,9 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
         if std.os.args().contains("--gltf") { provide { std.Unsafe,std.mem.Arena,MediaRef } { gltf_capture()? }; return }
         if std.os.args().contains("--obj") { provide { std.Unsafe,std.mem.Arena,MediaRef } { obj_capture()? }; return }
         if std.os.args().contains("--mesh-upload") { provide { MeshUploadRef,MeshMaterialRef,MeshRef,AnimationRef,RasterProfile,Spatial,std.Unsafe } { mesh_upload_capture()? }; return }
-        if std.os.args().contains("--mesh-material") { provide { MeshMaterialRef,ModelRef,MeshRef,MediaRef,RasterProfile,Spatial,std.Unsafe } { mesh_material_capture()? }; return }
+        if std.os.args().contains("--mesh-material") { provide { MeshMaterialRef,ModelRef,MeshRef,MediaRef,RasterProfile,Spatial,AnimationRef,std.Unsafe } { mesh_material_capture()? }; return }
         if std.os.args().contains("--mtl") { provide { MaterialsRef,MeshMaterialRef,AnimationRef,CodecRef,M3dTextureRef,std.Unsafe,std.mem.Arena } { mtl_capture()? }; return }
-        if std.os.args().contains("--models") { provide { ModelRef,MeshRef,MediaRef,std.Unsafe } { model_capture()? }; return }
+        if std.os.args().contains("--models") { provide { ModelRef,MeshRef,MediaRef,AnimationRef,Spatial,std.Unsafe } { model_capture()? }; return }
         if std.os.args().contains("--map-mesh") { provide { std.Unsafe,MeshRef } { map_mesh_capture()? }; return }
         if std.os.args().contains("--periodic-mesh") { provide { std.Unsafe,MeshRef } { periodic_mesh_capture()? }; return }
         if std.os.args().contains("--curved-mesh") { provide { std.Unsafe,MeshRef } { curved_mesh_capture()? }; return }

@@ -6,8 +6,9 @@ extern service ModelRef {
     fn from_mesh(move mesh:NativeMesh) -> ProbeModel = "LoadModelFromMesh"
     fn valid(move model:ProbeModel) -> bool = "IsModelValid"
     fn bounds(move model:ProbeModel) -> NativeBounds = "GetModelBoundingBox"
+    fn set_material(model:std.ffi.MutPtr<ProbeModel>,mesh:i32,material:i32) = "SetModelMeshMaterial"
 }
-priv fn model_capture() needs { ModelRef,MeshRef,MediaRef,NativeBench,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
+priv fn model_capture() needs { ModelRef,MeshRef,MediaRef,AnimationRef,NativeBench,Spatial,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
     NativeBench.log_level(7)
     NativeBench.flags(128)
     NativeBench.open(32,24,c"model capture")
@@ -28,7 +29,10 @@ priv fn model_capture() needs { ModelRef,MeshRef,MediaRef,NativeBench,std.Unsafe
     let mx0 = meshBounds.min.x; let my0 = meshBounds.min.y; let mz0 = meshBounds.min.z
     let mx1 = meshBounds.max.x; let my1 = meshBounds.max.y; let mz1 = meshBounds.max.z
     emit("\ntest \"raylib 6.2 GetMeshBoundingBox\" {\n    let bounds = GetMeshBoundingBox(GenMeshCube(2.0,4.0,6.0))\n    assert bounds.min == Vector3 { x:${mx0},y:${my0},z:${mz0} }\n    assert bounds.max == Vector3 { x:${mx1},y:${my1},z:${mz1} }\n}\n")?
-    emit("\ntest \"raylib 6.2 GetModelBoundingBox\" {\n    let bounds = GetModelBoundingBox(LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0)))\n    assert bounds.min == Vector3 { x:${x0},y:${y0},z:${z0} }\n    assert bounds.max == Vector3 { x:${x1},y:${y1},z:${z1} }\n}\n")?
+    let moved = ModelRef.bounds(ProbeModel { matrix:Spatial.op_MatrixTranslate(3.0,-1.0,5.0),..model })
+    let tx0=moved.min.x; let ty0=moved.min.y; let tz0=moved.min.z
+    let tx1=moved.max.x; let ty1=moved.max.y; let tz1=moved.max.z
+    emit("\ntest \"raylib 6.2 GetModelBoundingBox\" {\n    let model = LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0))\n    let bounds = GetModelBoundingBox(model)\n    assert bounds.min == Vector3 { x:${x0},y:${y0},z:${z0} }\n    assert bounds.max == Vector3 { x:${x1},y:${y1},z:${z1} }\n    model.transform = MatrixTranslate(3.0,-1.0,5.0)\n    let moved = GetModelBoundingBox(model)\n    assert moved.min == Vector3 { x:${tx0},y:${ty0},z:${tz0} }\n    assert moved.max == Vector3 { x:${tx1},y:${ty1},z:${tz1} }\n}\n")?
     let empty = ProbeModel { matrix:model.matrix,meshes:0,materials:0,mesh_ptr:0,material_ptr:0,mapping:0,bone_count:0,bones:0,bind_pose:0,pose:0,matrices:0 }
     let missing = ModelRef.valid(empty)
     let valid = ModelRef.valid(model)
@@ -37,4 +41,15 @@ priv fn model_capture() needs { ModelRef,MeshRef,MediaRef,NativeBench,std.Unsafe
     let invalidMap = ModelRef.valid(model)
     mapping.write(0)
     emit("\ntest \"raylib 6.2 IsModelValid\" {\n    assert IsModelValid(Model {}) == ${missing}\n    let model = LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0))\n    assert IsModelValid(model) == ${valid}\n    model.meshMaterial[0] = -1\n    assert IsModelValid(model) == ${invalidMap}\n}\n")?
+    let memory = AnimationRef.allocate(std.mem.size_of<ProbeModel>().to_u32())
+    defer AnimationRef.release(memory)
+    let pointer = std.ffi.MutPtr.from_raw<ProbeModel>(memory.raw())
+    pointer.write(ProbeModel { materials:2,..model })
+    ModelRef.set_material(pointer,0,1)
+    let changed = mapping.read()
+    ModelRef.set_material(pointer,1,0)
+    ModelRef.set_material(pointer,0,2)
+    let preserved = mapping.read()
+    mapping.write(0)
+    emit("\ntest \"raylib 6.2 SetModelMeshMaterial\" {\n    let model = LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0))\n    model.materials.push(LoadMaterialDefault())\n    SetModelMeshMaterial(mut model,0,1)\n    assert model.meshMaterial[0] == ${changed}\n    SetModelMeshMaterial(mut model,1,0)\n    SetModelMeshMaterial(mut model,0,2)\n    assert model.meshMaterial[0] == ${preserved}\n}\n")?
 }

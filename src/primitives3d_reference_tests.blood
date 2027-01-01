@@ -300,3 +300,23 @@ test "raylib 6.2 DrawPlane" {
     primitive3d_row(image,14,"0000000000000000")
     primitive3d_row(image,15,"0000000000000000")
 }
+
+test "raylib 6.2 DrawCapsule" {
+    let image = primitive3d_scene(15)
+    primitive3d_row(image,0,"0000000000000000")
+    primitive3d_row(image,1,"0000000110000000")
+    primitive3d_row(image,2,"0000001111000000")
+    primitive3d_row(image,3,"0000011111100000")
+    primitive3d_row(image,4,"0000011111100000")
+    primitive3d_row(image,5,"0000011111100000")
+    primitive3d_row(image,6,"0000011111100000")
+    primitive3d_row(image,7,"0000011111100000")
+    primitive3d_row(image,8,"0000011111100000")
+    primitive3d_row(image,9,"0000011111100000")
+    primitive3d_row(image,10,"0000011111100000")
+    primitive3d_row(image,11,"0000011111100000")
+    primitive3d_row(image,12,"0000011111100000")
+    primitive3d_row(image,13,"0000001111000000")
+    primitive3d_row(image,14,"0000000110000000")
+    primitive3d_row(image,15,"0000000000000000")
+}

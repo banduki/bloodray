@@ -21,3 +21,7 @@ test "raylib 6.2 IsMaterialValid" {
     assert IsMaterialValid(Material {}) == false
     assert IsMaterialValid(LoadMaterialDefault()) == true
 }
+
+test "raylib 6.2 SetMaterialTexture" {
+    assert material_texture_pixel() == Color { r:23,g:54,b:91,a:255 }
+}

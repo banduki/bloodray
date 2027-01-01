@@ -16,6 +16,7 @@ extern service Primitive3dRef {
     fn wire_cubev(move pos:Vector3,move size:Vector3,move color:Color) = "DrawCubeWiresV"
     fn bounds(move box:NativeBox,move color:Color) = "DrawBoundingBox"
     fn plane(move pos:Vector3,move size:Vector2,move color:Color) = "DrawPlane"
+    fn capsule(move start:Vector3,move end:Vector3,r:f32,rings:i32,slices:i32,move color:Color) = "DrawCapsule"
 }
 priv fn primitives3d_capture() needs { Primitive3dRef,NativeBench,RasterProfile,Spatial,std.sys.Stdio } fails { std.sys.IoError } {
     NativeBench.log_level(7); NativeBench.flags(128); NativeBench.open(16,16,c"3D primitive capture")
@@ -163,6 +164,18 @@ priv fn primitives3d_capture() needs { Primitive3dRef,NativeBench,RasterProfile,
     RasterProfile.flush()
     NativeBench.read(0,0,16,16,0x1908,0x1401,mut pixels)
     emit("\ntest \"raylib 6.2 DrawPlane\" {\n    let image = primitive3d_scene(14)\n")?
+    for y in 0u64..16 {
+        let row = ""
+        for x in 0u64..16 { row.push(if pixels[((15-y)*16+x)*4] == 0 { "0" } else { "1" }) }
+        emit("    primitive3d_row(image,${y},\"${row}\")\n")?
+    }
+    emit("}\n")?
+    NativeBench.clear()
+    RasterProfile.view(identity)
+    Primitive3dRef.capsule(Vector3 { x:0.0,y:-0.4,z:0.0 },Vector3 { x:0.0,y:0.4,z:0.0 },0.42,8,4,Color { r:255,g:255,b:255,a:255 })
+    RasterProfile.flush()
+    NativeBench.read(0,0,16,16,0x1908,0x1401,mut pixels)
+    emit("\ntest \"raylib 6.2 DrawCapsule\" {\n    let image = primitive3d_scene(15)\n")?
     for y in 0u64..16 {
         let row = ""
         for x in 0u64..16 { row.push(if pixels[((15-y)*16+x)*4] == 0 { "0" } else { "1" }) }

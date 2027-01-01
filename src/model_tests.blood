@@ -1,5 +1,21 @@
 namespace bloodray
 
+fn material_texture_pixel() -> Color {
+    let recorder = Recorder.new(16,16)
+    defer Recorder.close(move recorder)
+    provide { Record(recorder),Matrices(16,16),TextureLibrary } {
+        let texture = LoadTextureFromImage(GenImageColor(2,2,Color { r:23,g:54,b:91,a:255 }))
+        let material = LoadMaterialDefault()
+        SetMaterialTexture(mut material,MATERIAL_MAP_ALBEDO,texture)
+        assert material.maps[0].texture.id == texture.id
+        ClearBackground(BLACK)
+        rlSetMatrixProjection(MatrixIdentity()); rlSetMatrixModelview(MatrixIdentity())
+        DrawMesh(GenMeshCube(1.5,1.5,1.0),material,MatrixIdentity())
+        UnloadTexture(texture)
+    }
+    recorder.take().replay().get_pixel(8,8)
+}
+
 test "model owns meshes and validates material references" {
     let model = LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0))
     assert IsModelValid(model)
