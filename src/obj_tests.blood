@@ -8,7 +8,7 @@ test "OBJ parses independent indices, quads, normals and material boundaries" {
     assert m.meshes[0].vertices.len() == 6 && m.meshes[0].texcoords[0] == Vector2 { x:0.0,y:1.0 }
     assert m.meshes[0].normals[0] == Vector3 { x:0.0,y:0.0,z:1.0 }
     assert m.meshes[0].vertices[5] == Vector3 { x:0.0,y:1.0,z:0.0 }
-    UnloadModel(move m)
+    provide { MeshLibrary } { UnloadModel(move m) }
 }
 test "OBJ loader rejects malformed faces without returning partial geometry" {
     for s in ["v 1 2\nf 1 2 3", "v 0 0 0\nf 1 2 3", "v 0 0 0\nf 0 0 0", "v 0 0 0\nf 1/-1 1 1", "v nan 0 0\nf 1 1 1"] {
@@ -19,7 +19,7 @@ test "OBJ loader rejects malformed faces without returning partial geometry" {
             assert SaveFileText("triangle.obj","v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
             let m = LoadModel("triangle.obj")
             assert IsModelValid(m) && m.meshes[0].normals[0] == Vector3 { x:0.0,y:0.0,z:1.0 }
-            UnloadModel(move m)
+            provide { MeshLibrary } { UnloadModel(move m) }
             assert !IsModelValid(LoadModel("missing.obj"))
         }
     }

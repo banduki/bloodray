@@ -1,0 +1,76 @@
+namespace mac
+
+@derive(Copy)
+priv struct CompatMeshSlot { revision:u64,vertices:Obj,indices:Option<Obj>,index_kind:u64,count:u64 }
+priv struct CompatMeshPool { context:u64,next:u64 = 1,slots:Map<u64,CompatMeshSlot> = Map.new<u64,CompatMeshSlot>() }
+priv fn compat_identity() -> Obj needs { AppKit,Metal } { AppKit.create(Metal.cache_class()) }
+priv fn compat_pool(identity:Obj) -> std.sync.Shared<std.sync.Mutex<CompatMeshPool>> {
+    std.sync.Shared.new_mutex<CompatMeshPool>(CompatMeshPool { context:identity.raw })
+}
+priv fn release_compat_slot(slot:CompatMeshSlot) needs { AppKit } {
+    AppKit.release(slot.vertices)
+    if slot.indices is .Some(indices) { AppKit.release(indices) }
+}
+priv fn release_compat_pool(state:view std.sync.Shared<std.sync.Mutex<CompatMeshPool>>) needs { AppKit } {
+    let pool = state.with_mutex(|mut p:CompatMeshPool| { std.mem.replace(mut p,CompatMeshPool { context:p.context }) })
+    for entry in pool.slots.entries() { release_compat_slot(entry.1) }
+}
+priv fn release_native_resources(window:view std.sync.Shared<std.sync.Mutex<Vec<Session>>>,meshes:view std.sync.Shared<std.sync.Mutex<CompatMeshPool>>,identity:Obj) needs { AppKit,Metal } {
+    release_window(window)
+    release_compat_pool(meshes)
+    AppKit.release(identity)
+}
+priv fn compat_slot(owner:view Renderer,mesh:bloodray.Mesh,dynamic:bool,revision:u64) -> Option<CompatMeshSlot> needs { Metal,AppKit } {
+    let .Some(resource) = owner.upload_mesh(mesh,dynamic) else { return .None }
+    let ResidentMesh { queue,device,buffer,shadow,index_buffer,index_kind,indices } = move resource
+    AppKit.release(queue); AppKit.release(device)
+    let count = if indices.is_empty() { shadow.len() } else { indices.len() }
+    .Some(CompatMeshSlot { revision,vertices:buffer,indices:index_buffer,index_kind,count })
+}
+priv fn compat_create(owner:view Renderer,state:view std.sync.Shared<std.sync.Mutex<CompatMeshPool>>,mesh:bloodray.Mesh,dynamic:bool) -> Option<bloodray.MeshResource> needs { Metal,AppKit } {
+    let .Some(slot) = compat_slot(owner,mesh,dynamic,1) else { return .None }
+    let resource = state.with_mutex(|mut pool:CompatMeshPool| {
+        if pool.next == std.u64.MAX || pool.slots.len() >= 1048576 { return .None }
+        let id = pool.next; pool.next += 1
+        pool.slots.insert(id,slot)
+        .Some(bloodray.MeshResource { context:pool.context,id,revision:1 })
+    })
+    if resource is .None { release_compat_slot(slot) }
+    resource
+}
+priv fn compat_replace(owner:view Renderer,state:view std.sync.Shared<std.sync.Mutex<CompatMeshPool>>,resource:bloodray.MeshResource,mesh:bloodray.Mesh,dynamic:bool) -> Option<bloodray.MeshResource> needs { Metal,AppKit } {
+    if resource.revision == std.u64.MAX { return .None }
+    let valid = state.with_mutex(|mut pool:CompatMeshPool| {
+        if resource.context != pool.context || resource.id == 0 { return false }
+        if pool.slots.lookup(resource.id) is .Some(slot) { slot.revision == resource.revision } else { false }
+    })
+    if !valid { return .None }
+    let next = resource.revision+1
+    let .Some(slot) = compat_slot(owner,mesh,dynamic,next) else { return .None }
+    let old:Option<CompatMeshSlot> = state.with_mutex(|mut pool:CompatMeshPool| {
+        if resource.context != pool.context || resource.id == 0 { return .None }
+        if pool.slots.lookup(resource.id) is .Some(previous) {
+            if previous.revision == resource.revision { pool.slots.insert(resource.id,slot); return .Some(previous) }
+        }
+        .None
+    })
+    let .Some(previous) = old else { release_compat_slot(slot); return .None }
+    release_compat_slot(previous)
+    .Some(bloodray.MeshResource { revision:next,..resource })
+}
+priv fn compat_release(state:view std.sync.Shared<std.sync.Mutex<CompatMeshPool>>,resource:bloodray.MeshResource) needs { AppKit } {
+    let old:Option<CompatMeshSlot> = state.with_mutex(|mut pool:CompatMeshPool| {
+        if resource.context != pool.context || resource.id == 0 { return .None }
+        pool.slots.remove(resource.id)
+    })
+    if old is .Some(slot) { release_compat_slot(slot) }
+}
+priv fn compat_binding(state:view std.sync.Shared<std.sync.Mutex<CompatMeshPool>>,resource:bloodray.MeshResource,token:u64) -> Option<ResidentBinding> needs { Metal } {
+    state.with_mutex(|mut pool:CompatMeshPool| {
+        if resource.context != pool.context || resource.id == 0 { return .None }
+        let .Some(slot) = pool.slots.lookup(resource.id) else { return .None }
+        if slot.revision != resource.revision { return .None }
+        let indices:Option<Obj> = if slot.indices is .Some(index) { .Some(Metal.keep(index)) } else { .None }
+        .Some(ResidentBinding { token,vertices:Metal.keep(slot.vertices),indices,index_kind:slot.index_kind,count:slot.count })
+    })
+}

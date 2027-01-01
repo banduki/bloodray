@@ -142,6 +142,7 @@ pub struct VertexDraw {
     vertices:Vec<ClipVertex> = []
     colors:Vec<Color> = []
     resident:u64 = 0
+    upload:Option<MeshResource> = .None
     skin:Option<SkinSnapshot> = .None
 }
 priv fn vertex_color(c:Vector4) -> Color {

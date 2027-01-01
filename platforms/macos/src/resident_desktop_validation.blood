@@ -108,6 +108,8 @@ priv fn resident_desktop_verify(owner:view Renderer) -> u8 needs { AppKit,Device
         if cleared.get_pixel(32,32) != bloodray.BLUE { return 115 }
         let skinStatus = desktop_skin_verify(owner,other,r,expectedRecorder)
         if skinStatus != 0 { return skinStatus }
+        let uploadStatus = desktop_upload_verify(r,expectedRecorder)
+        if uploadStatus != 0 { return uploadStatus }
     }
     0
 }
@@ -177,5 +179,68 @@ priv fn desktop_skin_verify(owner:view Renderer,other:view Renderer,r:view blood
     bloodray.BeginDrawing(); r.repeat(); bloodray.EndDrawing()
     let .Some(repeated) = bloodray.Desktop.capture() else { return 138 }
     for y in 0i32..64 { for x in 0i32..64 { if repeated.get_pixel(x,y) != expected.get_pixel(x,y) { return 139 } } }
+    0
+}
+
+priv fn desktop_upload_verify(r:view bloodray.Recorder,expectedRecorder:view bloodray.Recorder) -> u8 needs { ResidentDrawing,bloodray.MeshResources,bloodray.WindowHost,bloodray.Desktop } {
+    let source = bloodray.Mesh { vertices:[bloodray.Vector3 { x:-0.35,y:-0.35,z:0.0 },bloodray.Vector3 { x:0.35,y:-0.35,z:0.0 },
+        bloodray.Vector3 { x:0.35,y:0.35,z:0.0 },bloodray.Vector3 { x:-0.35,y:0.35,z:0.0 }],colors:[bloodray.WHITE,bloodray.WHITE,bloodray.WHITE,bloodray.WHITE],indices:[0,1,2,0,2,3] }
+    let colored = source.clone()
+    colored.colors = [bloodray.GREEN,bloodray.GREEN,bloodray.GREEN,bloodray.GREEN]
+    let material = bloodray.LoadMaterialDefault()
+    let left = bloodray.MatrixTranslate(-0.5,0.0,0.0)
+    let right = bloodray.MatrixTranslate(0.5,0.0,0.0)
+    provide { bloodray.Record(expectedRecorder),bloodray.Matrices(64,64) } {
+        bloodray.ClearBackground(bloodray.BLACK)
+        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity()); bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+        bloodray.DrawMesh(source,material,left)
+        bloodray.DrawMeshInstanced(colored,material,[right],1)
+    }
+    let expected = expectedRecorder.take().replay()
+    let mesh = source.clone()
+    bloodray.UploadMesh(mut mesh,false)
+    if !mesh.is_uploaded() { return 150 }
+    let green:Vec<u8> = [0,228,48,255,0,228,48,255,0,228,48,255,0,228,48,255]
+    provide { bloodray.Record(r),bloodray.Matrices(64,64) } {
+        bloodray.BeginDrawing()
+        bloodray.ClearBackground(bloodray.BLACK)
+        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity()); bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+        bloodray.DrawMesh(mesh,material,left)
+        bloodray.UpdateMeshBuffer(mut mesh,3,green,16,0)
+        bloodray.DrawMeshInstanced(mesh,material,[right],1)
+        bloodray.EndDrawing()
+    }
+    if ResidentDrawing.resolved_count() != 1 { bloodray.UnloadMesh(move mesh); return 151 }
+    let .Some(actual) = bloodray.Desktop.capture() else { bloodray.UnloadMesh(move mesh); return 152 }
+    for y in 0i32..64 { for x in 0i32..64 { if actual.get_pixel(x,y) != expected.get_pixel(x,y) { bloodray.UnloadMesh(move mesh); return 153 } } }
+    bloodray.UnloadMesh(move mesh)
+    bloodray.BeginDrawing(); r.repeat(); bloodray.EndDrawing()
+    let .Some(repeated) = bloodray.Desktop.capture() else { return 154 }
+    for y in 0i32..64 { for x in 0i32..64 { if repeated.get_pixel(x,y) != expected.get_pixel(x,y) { return 155 } } }
+
+    let changed = source.clone(); changed.indices = [0,1,2,0,1,2]
+    provide { bloodray.Record(expectedRecorder),bloodray.Matrices(64,64) } {
+        bloodray.ClearBackground(bloodray.BLACK)
+        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity()); bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+        bloodray.DrawMesh(source,material,left)
+        bloodray.DrawMesh(changed,material,right)
+    }
+    let expectedFallback = expectedRecorder.take().replay()
+    let fallback = source.clone()
+    bloodray.UploadMesh(mut fallback,true)
+    if !fallback.is_uploaded() { return 156 }
+    provide { bloodray.Record(r),bloodray.Matrices(64,64) } {
+        bloodray.BeginDrawing()
+        bloodray.ClearBackground(bloodray.BLACK)
+        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity()); bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+        bloodray.DrawMesh(fallback,material,left)
+        bloodray.UpdateMeshBuffer(mut fallback,6,[0u8,0,1,0,2,0],6,6)
+        bloodray.DrawMesh(fallback,material,right)
+        bloodray.UnloadMesh(move fallback)
+        bloodray.EndDrawing()
+    }
+    if ResidentDrawing.resolved_count() != 0 { return 157 }
+    let .Some(fallbackImage) = bloodray.Desktop.capture() else { return 158 }
+    for y in 0i32..64 { for x in 0i32..64 { if fallbackImage.get_pixel(x,y) != expectedFallback.get_pixel(x,y) { return 159 } } }
     0
 }

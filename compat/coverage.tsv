@@ -513,8 +513,8 @@ DrawBoundingBox	src/primitives.blood	untested	untested	untested	untested	unteste
 DrawBillboard	src/billboard.blood	untested	untested	untested	untested	untested	untested
 DrawBillboardRec	src/billboard.blood	untested	untested	untested	untested	untested	untested
 DrawBillboardPro	src/billboard.blood	untested	untested	untested	untested	untested	untested
-UploadMesh	-	untested	untested	untested	untested	untested	untested
-UpdateMeshBuffer	-	untested	untested	untested	untested	untested	untested
+UploadMesh	src/mesh_upload.blood	fixture	untested	untested	untested	untested	untested
+UpdateMeshBuffer	src/mesh_upload.blood	fixture	untested	untested	untested	untested	untested
 UnloadMesh	src/mesh.blood	untested	untested	untested	untested	untested	untested
 DrawMesh	src/mesh.blood	untested	untested	untested	untested	untested	untested
 DrawMeshInstanced	src/mesh.blood	untested	untested	untested	untested	untested	untested

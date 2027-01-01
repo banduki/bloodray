@@ -10,7 +10,7 @@ pub fn mesh_scene() -> bloodray.Frame {
         let cube = bloodray.LoadModelFromMesh(bloodray.GenMeshCube(1.5,1.5,1.5))
         bloodray.DrawModelEx(cube,bloodray.Vector3Zero(),bloodray.Vector3 { x:0.0,y:1.0,z:0.0 },35.0,bloodray.Vector3One(),bloodray.GOLD)
         bloodray.EndMode3D()
-        bloodray.UnloadModel(move cube)
+        provide { bloodray.MeshLibrary } { bloodray.UnloadModel(move cube) }
     }
     r.take()
 }
@@ -33,7 +33,7 @@ pub fn gltf_scene() -> bloodray.Frame {
             bloodray.BeginMode3D(bloodray.Camera3D { position:bloodray.Vector3 { x:2.0,y:2.0,z:4.0 },target:bloodray.Vector3Zero() })
             bloodray.DrawModel(model,bloodray.Vector3Zero(),1.0,bloodray.WHITE)
             bloodray.EndMode3D()
-            bloodray.UnloadModel(move model)
+            provide { bloodray.MeshLibrary } { bloodray.UnloadModel(move model) }
         }
     }
     r.take()
@@ -54,7 +54,7 @@ pub fn animation_scene() -> bloodray.Frame {
         bloodray.BeginMode3D(bloodray.Camera3D { position:bloodray.Vector3 { x:0.0,y:0.0,z:5.0 },target:bloodray.Vector3Zero() })
         bloodray.DrawModel(model,bloodray.Vector3Zero(),1.0,bloodray.WHITE)
         bloodray.EndMode3D()
-        bloodray.UnloadModel(move model)
+        provide { bloodray.MeshLibrary } { bloodray.UnloadModel(move model) }
     }
     r.take()
 }
@@ -103,7 +103,7 @@ pub fn voxel_scene() -> bloodray.Frame {
         bloodray.BeginMode3D(bloodray.Camera3D { position:bloodray.Vector3 { x:1.5,y:1.5,z:6.0 },target:bloodray.Vector3 { x:0.0,y:0.0,z:4.0 } })
         bloodray.DrawModel(model,bloodray.Vector3Zero(),1.0,bloodray.WHITE)
         bloodray.EndMode3D()
-        bloodray.UnloadModel(move model)
+        provide { bloodray.MeshLibrary } { bloodray.UnloadModel(move model) }
     }
     r.take()
 }
@@ -124,7 +124,7 @@ pub fn matrix_instance_scene() -> bloodray.Frame {
             transforms.push(bloodray.MatrixTranslate(x,y,0.0))
         }
         bloodray.DrawMeshInstanced(mesh,bloodray.Material {},transforms,65)
-        bloodray.UnloadMesh(move mesh)
+        provide { bloodray.MeshLibrary } { bloodray.UnloadMesh(move mesh) }
     }
     recorder.take()
 }

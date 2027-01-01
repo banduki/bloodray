@@ -22,5 +22,5 @@ priv fn model_capture() needs { ModelRef,MeshRef,MediaRef,NativeBench,std.sys.St
     let x1 = b.max.x
     let y1 = b.max.y
     let z1 = b.max.z
-    emit("namespace bloodray\n\ntest \"raylib 6.2 LoadModelFromMesh\" {\n    let model = LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0))\n    assert IsModelValid(model)\n    let bounds = GetModelBoundingBox(model)\n    assert bounds.min == Vector3 { x:${x0},y:${y0},z:${z0} }\n    assert bounds.max == Vector3 { x:${x1},y:${y1},z:${z1} }\n    UnloadModel(move model)\n}\n")?
+    emit("namespace bloodray\n\ntest \"raylib 6.2 LoadModelFromMesh\" {\n    let model = LoadModelFromMesh(GenMeshCube(2.0,4.0,6.0))\n    assert IsModelValid(model)\n    let bounds = GetModelBoundingBox(model)\n    assert bounds.min == Vector3 { x:${x0},y:${y0},z:${z0} }\n    assert bounds.max == Vector3 { x:${x1},y:${y1},z:${z1} }\n    provide { MeshLibrary } { UnloadModel(move model) }\n}\n")?
 }

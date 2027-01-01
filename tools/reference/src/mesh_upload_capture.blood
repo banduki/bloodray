@@ -1,0 +1,59 @@
+namespace reference
+
+extern service MeshUploadRef {
+    fn upload(mesh:std.ffi.MutPtr<NativeMesh>,dynamic:bool) = "UploadMesh"
+    fn update(move mesh:NativeMesh,index:i32,@ptr data:[u8],size:i32,offset:i32) = "UpdateMeshBuffer"
+}
+priv fn mesh_upload_capture() needs { MeshUploadRef,MeshMaterialRef,MeshRef,AnimationRef,NativeBench,RasterProfile,Spatial,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(48,16,c"Mesh upload capture")
+    defer NativeBench.close()
+    let target = NativeBench.target(48,16)
+    defer NativeBench.release(target)
+    NativeBench.bind(target.id)
+    defer NativeBench.unbind()
+    NativeBench.clear_color(0,0,0,255); NativeBench.clear(); NativeBench.no_cull(); NativeBench.flat()
+    let identity = Spatial.op_MatrixIdentity()
+    RasterProfile.projection(identity); RasterProfile.view(identity)
+    let memory = AnimationRef.allocate(36)
+    let positions = std.ffi.MutPtr.from_raw<f32>(memory.raw())
+    let values = [-0.8f32,-0.8,0.0,0.8,-0.8,0.0,0.0,0.8,0.0]
+    for i in 0u64..9 { positions.add(i).write(values[i]) }
+    let colorMemory = AnimationRef.allocate(12)
+    let colors = std.ffi.MutPtr.from_raw<u8>(colorMemory.raw())
+    for i in 0u64..12 { colors.add(i).write(255) }
+    let indexMemory = AnimationRef.allocate(6)
+    let indices = std.ffi.MutPtr.from_raw<u16>(indexMemory.raw())
+    indices.write(0); indices.add(1).write(1); indices.add(2).write(2)
+    let mesh = NativeMesh { vertexCount:3,triangleCount:1,vertices:std.ffi.Ptr.from_raw<f32>(memory.raw()),
+        uv:std.ffi.Ptr.from_raw<f32>(0),uv2:0,normals:std.ffi.Ptr.from_raw<f32>(0),tangents:0,colors:colorMemory.raw(),indices:indexMemory.raw(),
+        boneCount:0,boneIndices:0,boneWeights:0,animVertices:0,animNormals:0,vao:0,vbo:0 }
+    let meshMemory = AnimationRef.allocate(std.mem.size_of<NativeMesh>().to_u32())
+    defer AnimationRef.release(meshMemory)
+    let meshPointer = std.ffi.MutPtr.from_raw<NativeMesh>(meshMemory.raw())
+    meshPointer.write(mesh)
+    MeshUploadRef.upload(meshPointer,false)
+    mesh = meshPointer.read()
+    defer MeshRef.unload(mesh)
+    let material = MeshMaterialRef.material()
+    defer MeshMaterialRef.drop_material(material)
+    NativeBench.viewport(0,0,16,16)
+    MeshMaterialRef.mesh(mesh,material,identity)
+    let blue:Vec<u8> = [0,121,241,255,0,121,241,255,0,121,241,255]
+    MeshUploadRef.update(mesh,3,blue,12,0)
+    assert colorMemory.read() == 255
+    NativeBench.viewport(16,0,16,16)
+    MeshMaterialRef.mesh(mesh,material,identity)
+    MeshUploadRef.update(mesh,6,[0u8,0,0,0,0,0],6,0)
+    NativeBench.viewport(32,0,16,16)
+    MeshMaterialRef.mesh(mesh,material,identity)
+    let left:Vec<u8> = [0,0,0,0]; let right:Vec<u8> = [0,0,0,0]; let last:Vec<u8> = [0,0,0,0]
+    NativeBench.read(8,8,1,1,0x1908,0x1401,mut left)
+    NativeBench.read(24,8,1,1,0x1908,0x1401,mut right)
+    NativeBench.read(40,8,1,1,0x1908,0x1401,mut last)
+    let a=left[0]; let b=left[1]; let c=left[2]; let d=left[3]
+    let e=right[0]; let f=right[1]; let g=right[2]; let h=right[3]
+    let j=last[0]; let k=last[1]; let l=last[2]; let m=last[3]
+    emit("namespace bloodray\n\n// Captured from a native indexed triangle with a static upload, color and index updates.\ntest \"raylib 6.2 UploadMesh\" {\n    assert upload_reference_pixel(0) == Color { r:${a},g:${b},b:${c},a:${d} }\n}\n\ntest \"raylib 6.2 UpdateMeshBuffer\" {\n    assert upload_reference_pixel(1) == Color { r:${e},g:${f},b:${g},a:${h} }\n    assert upload_reference_pixel(2) == Color { r:${j},g:${k},b:${l},a:${m} }\n}\n")?
+}

@@ -1,0 +1,11 @@
+namespace bloodray
+
+// Captured from a native indexed triangle with a static upload, color and index updates.
+test "raylib 6.2 UploadMesh" {
+    assert upload_reference_pixel(0) == Color { r:255,g:255,b:255,a:255 }
+}
+
+test "raylib 6.2 UpdateMeshBuffer" {
+    assert upload_reference_pixel(1) == Color { r:0,g:121,b:241,a:255 }
+    assert upload_reference_pixel(2) == Color { r:0,g:0,b:0,a:255 }
+}

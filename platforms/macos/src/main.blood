@@ -382,11 +382,21 @@ priv fn release_window(state: view std.sync.Shared<std.sync.Mutex<Vec<Session>>>
     }
 }
 
-pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.WindowHost,bloodray.CameraControls,bloodray.Desktop,ResidentDrawing needs { AppKit,Metal,Device,FoundationPaths,std.sys.Clock,std.sys.Stdio,std.sys.Fs } {
+pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.WindowHost,bloodray.CameraControls,bloodray.Desktop,ResidentDrawing,bloodray.MeshResources needs { AppKit,Metal,Device,FoundationPaths,std.sys.Clock,std.sys.Stdio,std.sys.Fs } {
     let state: std.sync.Shared<std.sync.Mutex<Vec<Session>>> = std.sync.Shared.new_mutex<Vec<Session>>([])
     let config:std.cell.Cell<u32> = initial_config()
     let tape:std.sync.Shared<std.sync.Mutex<bloodray.EventRecorder>> = new_tape()
-    defer release_window(state)
+    let identity:Obj = compat_identity()
+    let meshPool:std.sync.Shared<std.sync.Mutex<CompatMeshPool>> = compat_pool(identity)
+    defer release_native_resources(state,meshPool,identity)
+    fn create(mesh:bloodray.Mesh,dynamic:bool) -> Option<bloodray.MeshResource> { compat_create(renderer,meshPool,mesh,dynamic) }
+    fn replace(resource:bloodray.MeshResource,mesh:bloodray.Mesh,dynamic:bool) -> Option<bloodray.MeshResource> { compat_replace(renderer,meshPool,resource,mesh,dynamic) }
+    fn release(resource:bloodray.MeshResource) { compat_release(meshPool,resource) }
+    fn resolved_count() -> u64 {
+        std.sync.Shared.with_mutex<Vec<Session>,u64>(state, |mut sessions:Vec<Session>| {
+            if sessions.is_empty() { 0u64 } else { sessions[0].resident_draws.len() }
+        })
+    }
     fn retain(mesh:view ResidentMesh) -> u64 {
         if mesh.queue.raw != renderer.bindings.queue.raw { return 0 }
         std.sync.Shared.with_mutex<Vec<Session>,u64>(state, |mut sessions:Vec<Session>| {
@@ -430,7 +440,7 @@ pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.W
         let s = session(state)
         let pool = AppKit.create(AppKit.pool_class())
         defer AppKit.drain(pool)
-        if !present(mut s,renderer.bindings,ctx.take()) { s.failed = true; s.closing = true }
+        if !present(mut s,renderer.bindings,ctx.take(),meshPool) { s.failed = true; s.closing = true }
         s.drawing = false
         save(state,[move s])
     }
@@ -629,7 +639,7 @@ pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.W
         let pool = AppKit.create(AppKit.pool_class())
         defer AppKit.drain(pool)
         s.drawing = false
-        if !present(mut s,renderer.bindings,ctx.take()) {
+        if !present(mut s,renderer.bindings,ctx.take(),meshPool) {
             s.failed = true
             s.closing = true
         }
@@ -699,9 +709,26 @@ priv fn compact_resident_frame(mut frame:bloodray.Frame,bindings:[ResidentBindin
     frame.vertices = move packed
     true
 }
-priv fn present(mut s:Session,g:Gpu,move f:bloodray.Frame) -> bool needs { Metal,AppKit,Device } {
+priv fn present(mut s:Session,g:Gpu,move f:bloodray.Frame,meshPool:view std.sync.Shared<std.sync.Mutex<CompatMeshPool>>) -> bool needs { Metal,AppKit,Device } {
     if !f.valid() { return false }
     if !f.reuse {
+        for i in 0..f.batches.len() {
+            let batch = f.batches[i].clone()
+            if batch.upload is .Some(resource) {
+                if s.next_resident != std.u64.MAX && s.resident_pending.len() < 65536 {
+                    let token = s.next_resident
+                    if compat_binding(meshPool,resource,token) is .Some(binding) {
+                        if binding.count == batch.count {
+                            s.next_resident += 1
+                            s.resident_pending.push(binding)
+                            batch.resident = token
+                        } else { release_resident_bindings([binding]) }
+                    }
+                }
+                batch.upload = .None
+                f.batches[i] = move batch
+            }
+        }
         if !compact_resident_frame(mut f,s.resident_pending) { return false }
         let next:Option<Obj> = .None
         if !f.vertices.is_empty() {

@@ -1,0 +1,81 @@
+namespace bloodray
+
+fn upload_test_mesh() -> Mesh {
+    Mesh { vertices:[Vector3 { x:-0.8,y:-0.8,z:0.0 },Vector3 { x:0.8,y:-0.8,z:0.0 },Vector3 { x:0.0,y:0.8,z:0.0 }],
+        colors:[WHITE,WHITE,WHITE],indices:[0,1,2] }
+}
+test "mesh upload freezes buffers and applies transactional byte updates" {
+    provide { MeshLibrary } {
+        let mesh = upload_test_mesh()
+        assert mesh.upload(false) && !mesh.upload(true)
+        let alias = mesh.clone()
+        let .Some(initial) = mesh.uploaded.clone() else { assert false; return }
+        assert initial.resource.id != 0 && initial.resource.revision == 1 && initial.buffers[0].len() == 36 && initial.buffers[6].len() == 6
+        let before = Recorder.new(16,16)
+        defer Recorder.close(move before)
+        provide { Record(before),Matrices(16,16) } {
+            ClearBackground(BLACK); rlSetMatrixProjection(MatrixIdentity()); rlSetMatrixModelview(MatrixIdentity())
+            DrawMesh(mesh,LoadMaterialDefault(),MatrixIdentity())
+        }
+        let oldFrame = before.take()
+        assert oldFrame.valid() && oldFrame.batches[0].upload == .Some(initial.resource)
+        let blue:Vec<u8> = [0,121,241,255,0,121,241,255,0,121,241,255]
+        assert mesh.update_buffer(3,blue,12,0)
+        assert !alias.update_buffer(3,blue,12,0)
+        let .Some(updated) = mesh.uploaded.clone() else { assert false; return }
+        assert updated.resource.revision == 2 && mesh.colors[0] == WHITE
+        assert !mesh.update_buffer(3,blue,13,0) && !mesh.update_buffer(3,blue,1,12) && !mesh.update_buffer(5,blue,1,0)
+        assert !mesh.update_buffer(6,[3u8,0],2,0) && !mesh.update_buffer(0,[0u8,0,128,127],4,0)
+        assert mesh.uploaded is .Some(latest) && latest.resource == updated.resource
+        provide { Record(before),Matrices(16,16) } {
+            ClearBackground(BLACK); rlSetMatrixProjection(MatrixIdentity()); rlSetMatrixModelview(MatrixIdentity())
+            DrawMesh(mesh,LoadMaterialDefault(),MatrixIdentity())
+        }
+        let newFrame = before.take()
+        assert oldFrame.replay().get_pixel(8,8) == WHITE
+        assert newFrame.replay().get_pixel(8,8) == BLUE
+        assert oldFrame.batches[0].upload == .Some(initial.resource) && newFrame.batches[0].upload == .Some(updated.resource)
+        UnloadMesh(move mesh)
+    }
+}
+
+test "mesh buffer updates handle individual attributes and preserve CPU arrays" {
+    provide { MeshLibrary } {
+        let mesh = upload_test_mesh()
+        mesh.texcoords = [Vector2Zero(),Vector2Zero(),Vector2Zero()]
+        mesh.normals = [Vector3 { x:0.0,y:0.0,z:1.0 },Vector3 { x:0.0,y:0.0,z:1.0 },Vector3 { x:0.0,y:0.0,z:1.0 }]
+        mesh.tangents = [Vector4 { x:1.0,y:0.0,z:0.0,w:1.0 },Vector4 { x:1.0,y:0.0,z:0.0,w:1.0 },Vector4 { x:1.0,y:0.0,z:0.0,w:1.0 }]
+        mesh.boneIndices = [[0u8,0,0,0],[0u8,0,0,0],[0u8,0,0,0]]
+        mesh.boneWeights = [Vector4 { x:1.0,y:0.0,z:0.0,w:0.0 },Vector4 { x:1.0,y:0.0,z:0.0,w:0.0 },Vector4 { x:1.0,y:0.0,z:0.0,w:0.0 }]
+        assert mesh.upload(false)
+        let one:Vec<u8> = [0,0,128,63]
+        assert mesh.update_buffer(0,one,4,0) && mesh.update_buffer(1,one,4,4) && mesh.update_buffer(2,one,4,0)
+        assert mesh.update_buffer(4,one,4,4) && mesh.update_buffer(7,[2u8],1,0) && mesh.update_buffer(8,one,4,4)
+        let .Some(upload) = mesh.uploaded.clone() else { assert false; return }
+        let .Some(decoded) = mesh_upload_mesh(upload) else { assert false; return }
+        assert decoded.vertices[0].x == 1.0 && decoded.texcoords[0].y == 1.0 && decoded.normals[0].x == 1.0
+        assert decoded.tangents[0].y == 1.0 && decoded.boneIndices[0][0] == 2 && decoded.boneWeights[0].y == 1.0
+        assert mesh.vertices[0].x == -0.8 && mesh.texcoords[0].y == 0.0 && mesh.boneIndices[0][0] == 0
+        assert upload.vertices[0].position.x == 1.0 && upload.vertices[0].uv.y == 1.0 && upload.vertices[0].normal.x == 1.0
+        UnloadMesh(move mesh)
+    }
+}
+
+fn upload_reference_pixel(stage:i32) -> Color {
+    provide { MeshLibrary } {
+        let mesh = upload_test_mesh()
+        UploadMesh(mut mesh,false)
+        if stage >= 1 { UpdateMeshBuffer(mut mesh,3,[0u8,121,241,255,0,121,241,255,0,121,241,255],12,0) }
+        if stage >= 2 { UpdateMeshBuffer(mut mesh,6,[0u8,0,0,0,0,0],6,0) }
+        assert mesh.colors[0] == WHITE
+        let recorder = Recorder.new(16,16)
+        defer Recorder.close(move recorder)
+        provide { Record(recorder),Matrices(16,16) } {
+            ClearBackground(BLACK); rlSetMatrixProjection(MatrixIdentity()); rlSetMatrixModelview(MatrixIdentity())
+            DrawMesh(mesh,LoadMaterialDefault(),MatrixIdentity())
+        }
+        let color = recorder.take().replay().get_pixel(8,8)
+        UnloadMesh(move mesh)
+        color
+    }
+}

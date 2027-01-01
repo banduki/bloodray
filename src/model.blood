@@ -20,7 +20,7 @@ pub fn IsModelValid(model:Model) -> bool {
     }
     true
 }
-pub fn UnloadModel(move model:Model) {}
+pub fn UnloadModel(move model:Model) needs { MeshResources } { for mesh in model.meshes { if mesh.uploaded is .Some(upload) { MeshResources.release(upload.resource) } } }
 pub fn SetModelMeshMaterial(mut model:Model,meshId:i32,materialId:i32) {
     if meshId < 0 || materialId < 0 || meshId.to_u64() >= model.meshMaterial.len() || materialId.to_u64() >= model.materials.len() { return }
     model.meshMaterial[meshId.to_u64()] = materialId

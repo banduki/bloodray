@@ -27,7 +27,7 @@ priv fn obj_capture() needs { MediaRef,NativeBench,std.sys.Fs,std.sys.Clock,std.
         let u = uv.read(); let v = uv.add(1).read()
         emit("    mesh_vertex(mesh,${i},[${x},${y},${z},${a},${b},${c},${u},${v}])\n")?
     }
-    emit("    UnloadModel(move m)\n}\n")?
+    emit("    provide { MeshLibrary } { UnloadModel(move m) }\n}\n")?
     MediaRef.drop_model(model)
     std.sys.Fs.remove_tree(root)?
 }

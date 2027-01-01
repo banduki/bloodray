@@ -1,0 +1,161 @@
+namespace bloodray
+
+// Resource identities are scoped to their backend. Revision changes replace
+// the native buffers; recorded frames retain their own CPU reference stream.
+@derive(Copy,Eq)
+pub struct MeshResource { context:u64,id:u64,revision:u64 }
+pub struct MeshUpload {
+    priv resource:MeshResource,buffers:Vec<Vec<u8>>,vertexCount:u64,indexCount:u64,dynamic:bool,
+    vertices:Vec<ClipVertex> = [],indices:Vec<u32> = []
+}
+pub fn Mesh.is_uploaded(mesh:Mesh) -> bool { mesh.uploaded is .Some(_) }
+pub service MeshResources {
+    fn create(mesh:Mesh,dynamic:bool) -> Option<MeshResource>
+    fn replace(resource:MeshResource,mesh:Mesh,dynamic:bool) -> Option<MeshResource>
+    fn release(resource:MeshResource)
+}
+struct SoftwareMeshPool { next:u64 = 1,versions:Map<u64,u64> = Map.new<u64,u64>() }
+pub layer MeshLibrary: MeshResources {
+    let state:std.sync.Shared<std.sync.Mutex<SoftwareMeshPool>> = std.sync.Shared.new_mutex<SoftwareMeshPool>(SoftwareMeshPool {})
+    fn create(_mesh:Mesh,_dynamic:bool) -> Option<MeshResource> {
+        state.with_mutex(|mut pool:SoftwareMeshPool| {
+            if pool.next == std.u64.MAX { return .None }
+            let id = pool.next; pool.next += 1
+            pool.versions.insert(id,1u64)
+            .Some(MeshResource { context:0,id,revision:1 })
+        })
+    }
+    fn replace(resource:MeshResource,_mesh:Mesh,_dynamic:bool) -> Option<MeshResource> {
+        state.with_mutex(|mut pool:SoftwareMeshPool| {
+            if resource.context != 0 || resource.revision == std.u64.MAX || pool.versions.lookup(resource.id) != .Some(resource.revision) { return .None }
+            let revision = resource.revision+1
+            pool.versions.insert(resource.id,revision)
+            .Some(MeshResource { revision,..resource })
+        })
+    }
+    fn release(resource:MeshResource) {
+        state.with_mutex(|mut pool:SoftwareMeshPool| { if resource.context == 0 { let _removed = pool.versions.remove(resource.id) } })
+    }
+}
+priv fn mesh_word(mut bytes:Vec<u8>,word:u32) {
+    for shift in [0u32,8,16,24] { bytes.push(((word>>shift)&255).to_u8()) }
+}
+priv fn mesh_float(mut bytes:Vec<u8>,v:f32) { mesh_word(mut bytes,v.to_bits()) }
+priv fn mesh_upload_snapshot(mesh:Mesh,dynamic:bool) -> Option<MeshUpload> {
+    let n = mesh.vertices.len()
+    if n == 0 || n > 8388608 || (!mesh.indices.is_empty() && (mesh.indices.len()%3 != 0 || mesh.indices.len() > 8388608)) ||
+        (mesh.indices.is_empty() && n%3 != 0) || (!mesh.texcoords.is_empty() && mesh.texcoords.len() != n) ||
+        (!mesh.normals.is_empty() && mesh.normals.len() != n) || (!mesh.colors.is_empty() && mesh.colors.len() != n) ||
+        (!mesh.tangents.is_empty() && mesh.tangents.len() != n) || (!mesh.boneIndices.is_empty() && mesh.boneIndices.len() != n) ||
+        (!mesh.boneWeights.is_empty() && mesh.boneWeights.len() != n) { return .None }
+    let buffers:Vec<Vec<u8>> = []
+    for _ in 0u64..9 { buffers.push([]) }
+    let positions = if mesh.animVertices.len() == n { mesh.animVertices } else { mesh.vertices }
+    for v in positions { for value in [v.x,v.y,v.z] { if !value.is_finite() { return .None }; mesh_float(mut buffers[0],value) } }
+    for v in mesh.texcoords { for value in [v.x,v.y] { if !value.is_finite() { return .None }; mesh_float(mut buffers[1],value) } }
+    let normals = if mesh.animNormals.len() == n && !mesh.normals.is_empty() { mesh.animNormals } else { mesh.normals }
+    for v in normals { for value in [v.x,v.y,v.z] { if !value.is_finite() { return .None }; mesh_float(mut buffers[2],value) } }
+    for c in mesh.colors { for value in [c.r,c.g,c.b,c.a] { buffers[3].push(value) } }
+    for v in mesh.tangents { for value in [v.x,v.y,v.z,v.w] { if !value.is_finite() { return .None }; mesh_float(mut buffers[4],value) } }
+    for index in mesh.indices {
+        if index > 65535 || index.to_u64() >= n { return .None }
+        buffers[6].push((index&255).to_u8()); buffers[6].push((index>>8).to_u8())
+    }
+    for ids in mesh.boneIndices { for id in ids { buffers[7].push(id) } }
+    for v in mesh.boneWeights { for value in [v.x,v.y,v.z,v.w] { if !value.is_finite() || value < 0.0 { return .None }; mesh_float(mut buffers[8],value) } }
+    .Some(MeshUpload { resource:MeshResource { context:0,id:0,revision:0 },buffers:move buffers,vertexCount:n,indexCount:mesh.indices.len(),dynamic })
+}
+priv fn mesh_upload_f32(data:[u8],at:u64) -> Option<f32> {
+    let value = f32.from_bits(read_word(data,at,4))
+    if !value.is_finite() { return .None }
+    .Some(value)
+}
+fn mesh_upload_mesh(upload:MeshUpload) -> Option<Mesh> {
+    let n = upload.vertexCount
+    if upload.buffers.len() != 9 || n == 0 || n > 8388608 || upload.indexCount > 8388608 ||
+        (upload.indexCount == 0 && n%3 != 0) || (upload.indexCount != 0 && upload.indexCount%3 != 0) || upload.buffers[0].len() != n*12 ||
+        (!upload.buffers[1].is_empty() && upload.buffers[1].len() != n*8) || (!upload.buffers[2].is_empty() && upload.buffers[2].len() != n*12) ||
+        (!upload.buffers[3].is_empty() && upload.buffers[3].len() != n*4) || (!upload.buffers[4].is_empty() && upload.buffers[4].len() != n*16) ||
+        !upload.buffers[5].is_empty() || upload.buffers[6].len() != upload.indexCount*2 ||
+        (!upload.buffers[7].is_empty() && upload.buffers[7].len() != n*4) || (!upload.buffers[8].is_empty() && upload.buffers[8].len() != n*16) { return .None }
+    let mesh = Mesh {}
+    for i in 0..n {
+        let .Some(x) = mesh_upload_f32(upload.buffers[0],i*12) else { return .None }
+        let .Some(y) = mesh_upload_f32(upload.buffers[0],i*12+4) else { return .None }
+        let .Some(z) = mesh_upload_f32(upload.buffers[0],i*12+8) else { return .None }
+        mesh.vertices.push(Vector3 { x,y,z })
+        if !upload.buffers[1].is_empty() {
+            let .Some(u) = mesh_upload_f32(upload.buffers[1],i*8) else { return .None }
+            let .Some(v) = mesh_upload_f32(upload.buffers[1],i*8+4) else { return .None }
+            mesh.texcoords.push(Vector2 { x:u,y:v })
+        }
+        if !upload.buffers[2].is_empty() {
+            let .Some(x) = mesh_upload_f32(upload.buffers[2],i*12) else { return .None }
+            let .Some(y) = mesh_upload_f32(upload.buffers[2],i*12+4) else { return .None }
+            let .Some(z) = mesh_upload_f32(upload.buffers[2],i*12+8) else { return .None }
+            mesh.normals.push(Vector3 { x,y,z })
+        }
+        if !upload.buffers[3].is_empty() { let c = upload.buffers[3]; mesh.colors.push(Color { r:c[i*4],g:c[i*4+1],b:c[i*4+2],a:c[i*4+3] }) }
+        if !upload.buffers[4].is_empty() {
+            let .Some(x) = mesh_upload_f32(upload.buffers[4],i*16) else { return .None }
+            let .Some(y) = mesh_upload_f32(upload.buffers[4],i*16+4) else { return .None }
+            let .Some(z) = mesh_upload_f32(upload.buffers[4],i*16+8) else { return .None }
+            let .Some(w) = mesh_upload_f32(upload.buffers[4],i*16+12) else { return .None }
+            mesh.tangents.push(Vector4 { x,y,z,w })
+        }
+        if !upload.buffers[7].is_empty() { let ids = upload.buffers[7]; mesh.boneIndices.push([ids[i*4],ids[i*4+1],ids[i*4+2],ids[i*4+3]]) }
+        if !upload.buffers[8].is_empty() {
+            let .Some(x) = mesh_upload_f32(upload.buffers[8],i*16) else { return .None }
+            let .Some(y) = mesh_upload_f32(upload.buffers[8],i*16+4) else { return .None }
+            let .Some(z) = mesh_upload_f32(upload.buffers[8],i*16+8) else { return .None }
+            let .Some(w) = mesh_upload_f32(upload.buffers[8],i*16+12) else { return .None }
+            if x < 0.0 || y < 0.0 || z < 0.0 || w < 0.0 { return .None }
+            mesh.boneWeights.push(Vector4 { x,y,z,w })
+        }
+    }
+    for i in 0..upload.indexCount {
+        let index = read_word(upload.buffers[6],i*2,2)
+        if index.to_u64() >= n { return .None }
+        mesh.indices.push(index)
+    }
+    .Some(move mesh)
+}
+priv fn mesh_upload_geometry(mut upload:MeshUpload,mesh:Mesh) {
+    let vertices = Vec.with_capacity<ClipVertex>(mesh.vertices.len())
+    for i in 0..mesh.vertices.len() {
+        let p = mesh.vertices[i]
+        let uv = if i < mesh.texcoords.len() { mesh.texcoords[i] } else { Vector2Zero() }
+        let normal = if i < mesh.normals.len() { mesh.normals[i] } else { Vector3 { x:0.0,y:0.0,z:1.0 } }
+        let color = if i < mesh.colors.len() { mesh.colors[i] } else { WHITE }
+        vertices.push(ClipVertex { position:Vector4 { x:p.x,y:p.y,z:p.z,w:1.0 },uv,normal,color })
+    }
+    upload.vertices = move vertices
+    upload.indices = mesh.indices.clone()
+}
+// The boolean methods expose validation failures for idiomatic Blood callers.
+pub fn Mesh.upload(mut mesh:Mesh,dynamic:bool) -> bool needs { MeshResources } {
+    if mesh.uploaded is .Some(_) { return false }
+    let .Some(snapshot) = mesh_upload_snapshot(mesh,dynamic) else { return false }
+    let .Some(source) = mesh_upload_mesh(snapshot) else { return false }
+    mesh_upload_geometry(mut snapshot,source)
+    let .Some(resource) = MeshResources.create(source,dynamic) else { return false }
+    snapshot.resource = resource
+    mesh.uploaded = .Some(move snapshot)
+    true
+}
+pub fn UploadMesh(mut mesh:Mesh,dynamic:bool) needs { MeshResources } { let _ok = mesh.upload(dynamic) }
+pub fn Mesh.update_buffer(mut mesh:Mesh,index:i32,data:[u8],size:i32,offset:i32) -> bool needs { MeshResources } {
+    if index < 0 || index >= 9 || size < 0 || offset < 0 || size.to_u64() > data.len() { return false }
+    let .Some(snapshot) = mesh.uploaded.clone() else { return false }
+    let slot = index.to_u64(); let start = offset.to_u64(); let length = size.to_u64()
+    if snapshot.buffers[slot].is_empty() || start > snapshot.buffers[slot].len() || length > snapshot.buffers[slot].len()-start { return false }
+    if length == 0 { return true }
+    for i in 0..length { snapshot.buffers[slot][start+i] = data[i] }
+    let .Some(source) = mesh_upload_mesh(snapshot) else { return false }
+    let .Some(resource) = MeshResources.replace(snapshot.resource,source,snapshot.dynamic) else { return false }
+    mesh_upload_geometry(mut snapshot,source)
+    snapshot.resource = resource
+    mesh.uploaded = .Some(move snapshot)
+    true
+}
+pub fn UpdateMeshBuffer(mut mesh:Mesh,index:i32,data:[u8],size:i32,offset:i32) needs { MeshResources } { let _ok = mesh.update_buffer(index,data,size,offset) }

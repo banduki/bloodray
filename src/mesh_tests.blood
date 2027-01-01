@@ -7,7 +7,7 @@ test "mesh bounds account for signed coordinates and empty input" {
     let box = GetMeshBoundingBox(mesh)
     assert box.min == Vector3 { x:-3.0,y:-2.0,z:2.0 }
     assert box.max == Vector3 { x:5.0,y:4.0,z:9.0 }
-    UnloadMesh(move mesh)
+    provide { MeshLibrary } { UnloadMesh(move mesh) }
 }
 
 test "mesh ray collision finds nearest transformed indexed triangle" {
@@ -40,7 +40,7 @@ test "mesh drawing retains indexed geometry and transformed normals" {
     provide { Record(r),Matrices(16,16) } {
         let m = GenMeshPlane(2.0,2.0,1,1)
         DrawMesh(m,Material {},MatrixTranslate(2.0,3.0,4.0))
-        UnloadMesh(move m)
+        provide { MeshLibrary } { UnloadMesh(move m) }
         let f = r.take()
         assert f.vertices.len() == 6 && f.batches.len() == 1
         assert f.vertices[0].position.x == 1.0 && f.vertices[0].position.y == 3.0 && f.vertices[0].position.z == 5.0

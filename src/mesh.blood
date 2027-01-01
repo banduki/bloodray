@@ -12,6 +12,7 @@ pub struct Mesh {
     boneWeights:Vec<Vector4> = []
     animVertices:Vec<Vector3> = []
     animNormals:Vec<Vector3> = []
+    uploaded:Option<MeshUpload> = .None
 }
 
 pub fn GetMeshBoundingBox(mesh:Mesh) -> BoundingBox {
@@ -25,7 +26,7 @@ pub fn GetMeshBoundingBox(mesh:Mesh) -> BoundingBox {
     BoundingBox { min:lo,max:hi }
 }
 
-pub fn UnloadMesh(move mesh:Mesh) {}
+pub fn UnloadMesh(move mesh:Mesh) needs { MeshResources } { if mesh.uploaded is .Some(upload) { MeshResources.release(upload.resource) } }
 
 pub fn GetRayCollisionMesh(ray:Ray,mesh:Mesh,transform:Matrix) -> RayCollision {
     let best = RayCollision {}
@@ -46,25 +47,36 @@ pub fn GetRayCollisionMesh(ray:Ray,mesh:Mesh,transform:Matrix) -> RayCollision {
 // Expand indexed vertices for the shared renderer. Recorded frames own their
 // copy, so disposing the source mesh cannot invalidate pending draws.
 pub fn DrawMesh(mesh:Mesh,material:Material,transform:Matrix) needs { Drawing,RenderState } {
-    let count = if mesh.indices.is_empty() { mesh.vertices.len() } else { mesh.indices.len() }
+    if mesh.animVertices.is_empty() && mesh.uploaded is .Some(upload) {
+        if material.program.vertex.normal_scale == 0.0 { draw_uploaded(upload,material,[transform]); return }
+        let .Some(source) = mesh_upload_mesh(upload) else { return }
+        draw_mesh_source(source,material,transform,.Some(upload.resource))
+    } else { draw_mesh_source(mesh,material,transform,.None) }
+}
+priv fn draw_mesh_source(source:Mesh,material:Material,transform:Matrix,resource:Option<MeshResource>) needs { Drawing,RenderState } {
+    let gpu = resource is .Some(_) && material.program.vertex.normal_scale == 0.0
+    if gpu { for value in MatrixToFloatV(transform) { if !value.is_finite() { return } } }
+    let count = if source.indices.is_empty() { source.vertices.len() } else { source.indices.len() }
     if count%3 != 0 || count == 0 { return }
     let vertices = Vec.with_capacity<ClipVertex>(count)
     let normal_matrix = MatrixTranspose(MatrixInvert(transform))
     for i in 0..count {
-        let index = if mesh.indices.is_empty() { i } else { mesh.indices[i].to_u64() }
-        if index >= mesh.vertices.len() { return }
-        let source = if mesh.animVertices.len() == mesh.vertices.len() { mesh.animVertices[index] } else { mesh.vertices[index] }
-        let p = Vector3Transform(source,transform)
-        let uv = if index < mesh.texcoords.len() { mesh.texcoords[index] } else { Vector2Zero() }
-        let color = if index < mesh.colors.len() { mesh.colors[index] } else { WHITE }
-        let normal = if index < mesh.normals.len() { mesh_normal(if mesh.animNormals.len() == mesh.normals.len() { mesh.animNormals[index] } else { mesh.normals[index] },normal_matrix) } else { Vector3 { x:0.0,y:0.0,z:1.0 } }
+        let index = if source.indices.is_empty() { i } else { source.indices[i].to_u64() }
+        if index >= source.vertices.len() { return }
+        let vertex = if source.animVertices.len() == source.vertices.len() { source.animVertices[index] } else { source.vertices[index] }
+        let p = if gpu { vertex } else { Vector3Transform(vertex,transform) }
+        let uv = if index < source.texcoords.len() { source.texcoords[index] } else { Vector2Zero() }
+        let color = if index < source.colors.len() { source.colors[index] } else { WHITE }
+        let normal = if index < source.normals.len() { let n = if source.animNormals.len() == source.normals.len() { source.animNormals[index] } else { source.normals[index] }; if gpu { n } else { mesh_normal(n,normal_matrix) } } else { Vector3 { x:0.0,y:0.0,z:1.0 } }
         vertices.push(ClipVertex { position:Vector4 { x:p.x,y:p.y,z:p.z,w:1.0 },color,uv,normal })
     }
     let previous = Drawing.material()
     let style = material.clone()
     if !style.maps.is_empty() { style.program.fragment.diffuse = ColorTint(style.program.fragment.diffuse,style.maps[0].color) }
+    if gpu { style.program.vertex.matrix_instances = true }
     Drawing.bind(style)
-    submit_array(VertexDraw { vertices:move vertices })
+    if gpu { submit_array(VertexDraw { vertices:move vertices,transforms:[transform],upload:resource }) }
+    else { submit_array(VertexDraw { vertices:move vertices }) }
     Drawing.restore(previous)
 }
 
@@ -119,16 +131,41 @@ pub fn DrawMeshInstanced(mesh:Mesh,material:Material,transforms:[Matrix],instanc
         for i in 0..instances.to_u64() { DrawMesh(mesh,material,transforms[i]) }
         return
     }
-    let count = if mesh.indices.is_empty() { mesh.vertices.len() } else { mesh.indices.len() }
+    if mesh.animVertices.is_empty() && mesh.uploaded is .Some(upload) {
+        draw_uploaded(upload,material,transforms[0..instances.to_u64()])
+        return
+    } else { draw_mesh_instances(mesh,material,transforms,instances,.None) }
+}
+priv fn draw_uploaded(upload:MeshUpload,material:Material,transforms:[Matrix]) needs { Drawing,RenderState } {
+    if transforms.is_empty() { return }
+    for transform in transforms { for value in MatrixToFloatV(transform) { if !value.is_finite() { return } } }
+    let count = if upload.indices.is_empty() { upload.vertices.len() } else { upload.indices.len() }
+    if count == 0 || count%3 != 0 { return }
+    let vertices = Vec.with_capacity<ClipVertex>(count)
+    for i in 0..count {
+        let index = if upload.indices.is_empty() { i } else { upload.indices[i].to_u64() }
+        if index >= upload.vertices.len() { return }
+        vertices.push(upload.vertices[index])
+    }
+    let style = material.clone()
+    if !style.maps.is_empty() { style.program.fragment.diffuse = ColorTint(style.program.fragment.diffuse,style.maps[0].color) }
+    style.program.vertex.matrix_instances = true
+    let prior = Drawing.material()
+    Drawing.bind(style)
+    submit_array(VertexDraw { vertices:move vertices,transforms:transforms.to_vec(),upload:.Some(upload.resource) })
+    Drawing.restore(prior)
+}
+priv fn draw_mesh_instances(source:Mesh,material:Material,transforms:[Matrix],instances:i32,resource:Option<MeshResource>) needs { Drawing,RenderState } {
+    let count = if source.indices.is_empty() { source.vertices.len() } else { source.indices.len() }
     if count%3 != 0 || count == 0 { return }
     let vertices = Vec.with_capacity<ClipVertex>(count)
     for i in 0..count {
-        let index = if mesh.indices.is_empty() { i } else { mesh.indices[i].to_u64() }
-        if index >= mesh.vertices.len() { return }
-        let p = if mesh.animVertices.len() == mesh.vertices.len() { mesh.animVertices[index] } else { mesh.vertices[index] }
-        let uv = if index < mesh.texcoords.len() { mesh.texcoords[index] } else { Vector2Zero() }
-        let color = if index < mesh.colors.len() { mesh.colors[index] } else { WHITE }
-        let normal = if index < mesh.normals.len() { mesh.normals[index] } else { Vector3 { x:0.0,y:0.0,z:1.0 } }
+        let index = if source.indices.is_empty() { i } else { source.indices[i].to_u64() }
+        if index >= source.vertices.len() { return }
+        let p = if source.animVertices.len() == source.vertices.len() { source.animVertices[index] } else { source.vertices[index] }
+        let uv = if index < source.texcoords.len() { source.texcoords[index] } else { Vector2Zero() }
+        let color = if index < source.colors.len() { source.colors[index] } else { WHITE }
+        let normal = if index < source.normals.len() { source.normals[index] } else { Vector3 { x:0.0,y:0.0,z:1.0 } }
         vertices.push(ClipVertex { position:Vector4 { x:p.x,y:p.y,z:p.z,w:1.0 },color,uv,normal })
     }
     let matrices:Vec<Matrix> = []
@@ -141,6 +178,6 @@ pub fn DrawMeshInstanced(mesh:Mesh,material:Material,transforms:[Matrix],instanc
     if !style.maps.is_empty() { style.program.fragment.diffuse = ColorTint(style.program.fragment.diffuse,style.maps[0].color) }
     style.program.vertex.matrix_instances = true
     Drawing.bind(style)
-    submit_array(VertexDraw { vertices:move vertices,transforms:move matrices })
+    submit_array(VertexDraw { vertices:move vertices,transforms:move matrices,upload:resource })
     Drawing.restore(prior)
 }
