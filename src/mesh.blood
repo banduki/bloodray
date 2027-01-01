@@ -4,6 +4,7 @@ namespace bloodray
 pub struct Mesh {
     vertices:Vec<Vector3> = []
     texcoords:Vec<Vector2> = []
+    texcoords2:Vec<Vector2> = []
     normals:Vec<Vector3> = []
     colors:Vec<Color> = []
     tangents:Vec<Vector4> = []

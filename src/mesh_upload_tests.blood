@@ -43,6 +43,7 @@ test "mesh buffer updates handle individual attributes and preserve CPU arrays" 
     provide { MeshLibrary } {
         let mesh = upload_test_mesh()
         mesh.texcoords = [Vector2Zero(),Vector2Zero(),Vector2Zero()]
+        mesh.texcoords2 = [Vector2Zero(),Vector2Zero(),Vector2Zero()]
         mesh.normals = [Vector3 { x:0.0,y:0.0,z:1.0 },Vector3 { x:0.0,y:0.0,z:1.0 },Vector3 { x:0.0,y:0.0,z:1.0 }]
         mesh.tangents = [Vector4 { x:1.0,y:0.0,z:0.0,w:1.0 },Vector4 { x:1.0,y:0.0,z:0.0,w:1.0 },Vector4 { x:1.0,y:0.0,z:0.0,w:1.0 }]
         mesh.boneIndices = [[0u8,0,0,0],[0u8,0,0,0],[0u8,0,0,0]]
@@ -50,12 +51,12 @@ test "mesh buffer updates handle individual attributes and preserve CPU arrays" 
         assert mesh.upload(false)
         let one:Vec<u8> = [0,0,128,63]
         assert mesh.update_buffer(0,one,4,0) && mesh.update_buffer(1,one,4,4) && mesh.update_buffer(2,one,4,0)
-        assert mesh.update_buffer(4,one,4,4) && mesh.update_buffer(7,[2u8],1,0) && mesh.update_buffer(8,one,4,4)
+        assert mesh.update_buffer(4,one,4,4) && mesh.update_buffer(5,one,4,4) && mesh.update_buffer(7,[2u8],1,0) && mesh.update_buffer(8,one,4,4)
         let .Some(upload) = mesh.uploaded.clone() else { assert false; return }
         let .Some(decoded) = mesh_upload_mesh(upload) else { assert false; return }
         assert decoded.vertices[0].x == 1.0 && decoded.texcoords[0].y == 1.0 && decoded.normals[0].x == 1.0
-        assert decoded.tangents[0].y == 1.0 && decoded.boneIndices[0][0] == 2 && decoded.boneWeights[0].y == 1.0
-        assert mesh.vertices[0].x == -0.8 && mesh.texcoords[0].y == 0.0 && mesh.boneIndices[0][0] == 0
+        assert decoded.tangents[0].y == 1.0 && decoded.texcoords2[0].y == 1.0 && decoded.boneIndices[0][0] == 2 && decoded.boneWeights[0].y == 1.0
+        assert mesh.vertices[0].x == -0.8 && mesh.texcoords[0].y == 0.0 && mesh.texcoords2[0].y == 0.0 && mesh.boneIndices[0][0] == 0
         assert upload.vertices[0].position.x == 1.0 && upload.vertices[0].uv.y == 1.0 && upload.vertices[0].normal.x == 1.0
         UnloadMesh(move mesh)
     }
@@ -85,13 +86,17 @@ test "animated uploaded meshes preserve independent buffer updates and pose snap
         let model = skeleton_model()
         let anim = moving_animation()
         model.meshes[0].colors = [WHITE,WHITE,WHITE]
+        model.meshes[0].texcoords2 = [Vector2Zero(),Vector2Zero(),Vector2Zero()]
         assert model.meshes[0].upload(true)
         let blue:Vec<u8> = [0,121,241,255,0,121,241,255,0,121,241,255]
         assert model.meshes[0].update_buffer(3,blue,12,0)
+        assert model.meshes[0].update_buffer(5,[0u8,0,128,63],4,0)
         let alias = model.clone()
         UpdateModelAnimation(mut model,anim,0.5)
         let .Some(pose) = model.meshes[0].uploaded.clone() else { assert false; return }
-        assert pose.animated && pose.resource.revision == 3 && pose.vertices[0].position.x == 2.0 && pose.vertices[0].color == BLUE
+        assert pose.animated && pose.resource.revision == 4 && pose.vertices[0].position.x == 2.0 && pose.vertices[0].color == BLUE
+        let .Some(decoded) = mesh_upload_mesh(pose) else { assert false; return }
+        assert decoded.texcoords2[0].x == 1.0
         let recorder = Recorder.new(16,16)
         defer Recorder.close(move recorder)
         provide { Record(recorder),Matrices(16,16) } {

@@ -121,6 +121,7 @@ priv fn gltf_mesh(data:GltfData,primitive:std.json.Cursor) -> Option<Mesh> fails
     let n = data.accessors[positions].count
     let norm = attributes.u64_or("NORMAL",65536)?
     let uv = attributes.u64_or("TEXCOORD_0",65536)?
+    let uv2 = attributes.u64_or("TEXCOORD_1",65536)?
     let joints = attributes.u64_or("JOINTS_0",65536)?
     let weights = attributes.u64_or("WEIGHTS_0",65536)?
     if (joints == 65536) != (weights == 65536) { return .None }
@@ -133,7 +134,8 @@ priv fn gltf_mesh(data:GltfData,primitive:std.json.Cursor) -> Option<Mesh> fails
             (w.kind != 5126 && w.kind != 5121 && w.kind != 5123) { return .None }
     }
     if (norm != 65536 && (norm >= data.accessors.len() || data.accessors[norm].count != n)) ||
-        (uv != 65536 && (uv >= data.accessors.len() || data.accessors[uv].count != n)) { return .None }
+        (uv != 65536 && (uv >= data.accessors.len() || data.accessors[uv].count != n)) ||
+        (uv2 != 65536 && (uv2 >= data.accessors.len() || data.accessors[uv2].count != n)) { return .None }
     let mesh = Mesh {}
     for i in 0..n {
         let .Some(p) = gltf_vec3(data,positions,i) else { return .None }
@@ -156,6 +158,7 @@ priv fn gltf_mesh(data:GltfData,primitive:std.json.Cursor) -> Option<Mesh> fails
         }
         if norm != 65536 { let .Some(v) = gltf_vec3(data,norm,i) else { return .None }; mesh.normals.push(v) }
         if uv != 65536 { let .Some(v) = gltf_vec2(data,uv,i) else { return .None }; mesh.texcoords.push(v) }
+        if uv2 != 65536 { let .Some(v) = gltf_vec2(data,uv2,i) else { return .None }; mesh.texcoords2.push(v) }
     }
     let indices = primitive.u64_or("indices",65536)?
     if indices != 65536 {

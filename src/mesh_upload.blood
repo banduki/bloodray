@@ -44,7 +44,7 @@ priv fn mesh_float(mut bytes:Vec<u8>,v:f32) { mesh_word(mut bytes,v.to_bits()) }
 priv fn mesh_upload_snapshot(mesh:Mesh,dynamic:bool) -> Option<MeshUpload> {
     let n = mesh.vertices.len()
     if n == 0 || n > 8388608 || (!mesh.indices.is_empty() && (mesh.indices.len()%3 != 0 || mesh.indices.len() > 8388608)) ||
-        (mesh.indices.is_empty() && n%3 != 0) || (!mesh.texcoords.is_empty() && mesh.texcoords.len() != n) ||
+        (mesh.indices.is_empty() && n%3 != 0) || (!mesh.texcoords.is_empty() && mesh.texcoords.len() != n) || (!mesh.texcoords2.is_empty() && mesh.texcoords2.len() != n) ||
         (!mesh.normals.is_empty() && mesh.normals.len() != n) || (!mesh.colors.is_empty() && mesh.colors.len() != n) ||
         (!mesh.tangents.is_empty() && mesh.tangents.len() != n) || (!mesh.boneIndices.is_empty() && mesh.boneIndices.len() != n) ||
         (!mesh.boneWeights.is_empty() && mesh.boneWeights.len() != n) { return .None }
@@ -57,6 +57,7 @@ priv fn mesh_upload_snapshot(mesh:Mesh,dynamic:bool) -> Option<MeshUpload> {
     for v in normals { for value in [v.x,v.y,v.z] { if !value.is_finite() { return .None }; mesh_float(mut buffers[2],value) } }
     for c in mesh.colors { for value in [c.r,c.g,c.b,c.a] { buffers[3].push(value) } }
     for v in mesh.tangents { for value in [v.x,v.y,v.z,v.w] { if !value.is_finite() { return .None }; mesh_float(mut buffers[4],value) } }
+    for v in mesh.texcoords2 { for value in [v.x,v.y] { if !value.is_finite() { return .None }; mesh_float(mut buffers[5],value) } }
     for index in mesh.indices {
         if index > 65535 || index.to_u64() >= n { return .None }
         buffers[6].push((index&255).to_u8()); buffers[6].push((index>>8).to_u8())
@@ -99,7 +100,7 @@ fn mesh_upload_mesh(upload:MeshUpload) -> Option<Mesh> {
         (upload.indexCount == 0 && n%3 != 0) || (upload.indexCount != 0 && upload.indexCount%3 != 0) || upload.buffers[0].len() != n*12 ||
         (!upload.buffers[1].is_empty() && upload.buffers[1].len() != n*8) || (!upload.buffers[2].is_empty() && upload.buffers[2].len() != n*12) ||
         (!upload.buffers[3].is_empty() && upload.buffers[3].len() != n*4) || (!upload.buffers[4].is_empty() && upload.buffers[4].len() != n*16) ||
-        !upload.buffers[5].is_empty() || upload.buffers[6].len() != upload.indexCount*2 ||
+        (!upload.buffers[5].is_empty() && upload.buffers[5].len() != n*8) || upload.buffers[6].len() != upload.indexCount*2 ||
         (!upload.buffers[7].is_empty() && upload.buffers[7].len() != n*4) || (!upload.buffers[8].is_empty() && upload.buffers[8].len() != n*16) { return .None }
     let mesh = Mesh {}
     for i in 0..n {
@@ -125,6 +126,11 @@ fn mesh_upload_mesh(upload:MeshUpload) -> Option<Mesh> {
             let .Some(z) = mesh_upload_f32(upload.buffers[4],i*16+8) else { return .None }
             let .Some(w) = mesh_upload_f32(upload.buffers[4],i*16+12) else { return .None }
             mesh.tangents.push(Vector4 { x,y,z,w })
+        }
+        if !upload.buffers[5].is_empty() {
+            let .Some(u) = mesh_upload_f32(upload.buffers[5],i*8) else { return .None }
+            let .Some(v) = mesh_upload_f32(upload.buffers[5],i*8+4) else { return .None }
+            mesh.texcoords2.push(Vector2 { x:u,y:v })
         }
         if !upload.buffers[7].is_empty() { let ids = upload.buffers[7]; mesh.boneIndices.push([ids[i*4],ids[i*4+1],ids[i*4+2],ids[i*4+3]]) }
         if !upload.buffers[8].is_empty() {

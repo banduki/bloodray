@@ -11,6 +11,24 @@ priv fn triangle_binary() -> Vec<u8> {
 priv fn triangle_json(uri:str) -> str {
     "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":42${uri}}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":6}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1}]}],\"nodes\":[{\"translation\":[2,3,4],\"children\":[1]},{\"mesh\":0,\"scale\":[2,2,2]}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}"
 }
+test "glTF imports and validates secondary texture coordinates" {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            let data = Vec.filled<u8>(60,0)
+            write_word(mut data,12,4,1.0f32.to_bits())
+            write_word(mut data,28,4,1.0f32.to_bits())
+            write_word(mut data,44,4,1.0f32.to_bits())
+            write_word(mut data,56,4,1.0f32.to_bits())
+            let encoded = encode_base64(data)
+            let json = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":60,\"uri\":\"data:application/octet-stream;base64,${encoded}\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":24}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5126,\"count\":3,\"type\":\"VEC2\"}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"TEXCOORD_1\":1}}]}],\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}"
+            let model = load_gltf_bytes("uv.gltf",std.bytes.of_str(json))
+            assert IsModelValid(model) && model.meshes[0].texcoords.is_empty()
+            assert model.meshes[0].texcoords2 == [Vector2Zero(),Vector2 { x:1.0,y:0.0 },Vector2 { x:0.0,y:1.0 }]
+            let invalid = std.text.replace(json,"\"TEXCOORD_1\":1","\"TEXCOORD_1\":0")
+            assert !IsModelValid(load_gltf_bytes("uv.gltf",std.bytes.of_str(invalid)))
+        }
+    }
+}
 test "glTF external buffers, indexed vertices, hierarchy and malformed indices" {
     provide { std.sys.MemFs() } {
         provide { FileAccess(FileContext {}) } {
