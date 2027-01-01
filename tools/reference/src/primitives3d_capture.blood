@@ -7,6 +7,11 @@ extern service Primitive3dRef {
     fn triangle(move a:Vector3,move b:Vector3,move c:Vector3,move color:Color) = "DrawTriangle3D"
     fn sphere(move pos:Vector3,r:f32,rings:i32,slices:i32,move color:Color) = "DrawSphereEx"
     fn sphere_default(move pos:Vector3,r:f32,move color:Color) = "DrawSphere"
+    fn cylinder(move pos:Vector3,top:f32,bottom:f32,height:f32,sides:i32,move color:Color) = "DrawCylinder"
+    fn cylinder_ex(move start:Vector3,move end:Vector3,r0:f32,r1:f32,sides:i32,move color:Color) = "DrawCylinderEx"
+    fn line(move a:Vector3,move b:Vector3,move color:Color) = "DrawLine3D"
+    fn point(move p:Vector3,move color:Color) = "DrawPoint3D"
+    fn ray(move ray:NativeRay,move color:Color) = "DrawRay"
 }
 priv fn primitives3d_capture() needs { Primitive3dRef,NativeBench,RasterProfile,Spatial,std.sys.Stdio } fails { std.sys.IoError } {
     NativeBench.log_level(7); NativeBench.flags(128); NativeBench.open(16,16,c"3D primitive capture")
@@ -83,4 +88,41 @@ priv fn primitives3d_capture() needs { Primitive3dRef,NativeBench,RasterProfile,
         emit("    primitive3d_row(image,${y},\"${row}\")\n")?
     }
     emit("}\n")?
+    for kind in 0i32..2 {
+        NativeBench.clear()
+        let start = Vector3 { x:0.0,y:-0.5,z:0.0 }; let end = Vector3 { x:0.0,y:0.5,z:0.0 }
+        let white = Color { r:255,g:255,b:255,a:255 }
+        if kind == 0 { Primitive3dRef.cylinder(start,0.6,0.6,1.0,8,white) }
+        else { Primitive3dRef.cylinder_ex(start,end,0.6,0.6,8,white) }
+        RasterProfile.flush()
+        NativeBench.read(0,0,16,16,0x1908,0x1401,mut pixels)
+        let name = if kind == 0 { "DrawCylinder" } else { "DrawCylinderEx" }
+        let scene = kind+6
+        emit("\ntest \"raylib 6.2 ${name}\" {\n    let image = primitive3d_scene(${scene})\n")?
+        for y in 0u64..16 {
+            let row = ""
+            for x in 0u64..16 { row.push(if pixels[((15-y)*16+x)*4] == 0 { "0" } else { "1" }) }
+            emit("    primitive3d_row(image,${y},\"${row}\")\n")?
+        }
+        emit("}\n")?
+    }
+    for kind in 0i32..3 {
+        NativeBench.clear()
+        let a = Vector3 { x:-0.75,y:0.0,z:0.0 }; let b = Vector3 { x:0.75,y:0.0,z:0.0 }
+        let white = Color { r:255,g:255,b:255,a:255 }
+        if kind == 0 { Primitive3dRef.line(a,b,white) }
+        else if kind == 1 { Primitive3dRef.point(a,white) }
+        else { Primitive3dRef.ray(NativeRay { position:a,direction:Vector3 { x:0.00015,y:0.0,z:0.0 } },white) }
+        RasterProfile.flush()
+        NativeBench.read(0,0,16,16,0x1908,0x1401,mut pixels)
+        let name = if kind == 0 { "DrawLine3D" } else if kind == 1 { "DrawPoint3D" } else { "DrawRay" }
+        let scene = kind+8
+        emit("\ntest \"raylib 6.2 ${name}\" {\n    let image = primitive3d_scene(${scene})\n")?
+        for y in 0u64..16 {
+            let row = ""
+            for x in 0u64..16 { row.push(if pixels[((15-y)*16+x)*4] == 0 { "0" } else { "1" }) }
+            emit("    primitive3d_row(image,${y},\"${row}\")\n")?
+        }
+        emit("}\n")?
+    }
 }

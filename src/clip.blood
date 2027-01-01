@@ -43,6 +43,7 @@ priv fn clipped_line(mut img: Image, vertices: [ClipVertex],pass:Pass,shader:Fra
     if a.position.w <= 0.0 || b.position.w <= 0.0 { return }
     let first = screen(a.position,pass.viewport)
     let last = screen(b.position,pass.viewport)
+    if first.x == last.x && first.y == last.y { return }
     let steps = std.num.max(1u64,std.num.max((first.x-last.x).abs(),(first.y-last.y).abs()).ceil().to_u64())
     for i in 0..steps {
         let t = i.to_f32()/steps.to_f32()

@@ -1,8 +1,20 @@
 namespace bloodray
 
 // Center pixels captured from native raylib mesh and model draws.
-test "native mesh material color" {
+test "raylib 6.2 DrawMesh" {
     assert mesh_material_pixel(false,false) == Color { r:180,g:90,b:230,a:255 }
-    assert mesh_material_pixel(true,false) == Color { r:77,g:77,b:180,a:255 }
     assert mesh_material_pixel(false,true) == Color { r:180,g:90,b:230,a:255 }
+}
+
+test "raylib 6.2 DrawModel" {
+    assert mesh_material_pixel(true,false) == Color { r:77,g:77,b:180,a:255 }
+}
+
+test "raylib 6.2 LoadMaterialDefault" {
+    assert IsMaterialValid(LoadMaterialDefault()) == true
+}
+
+test "raylib 6.2 IsMaterialValid" {
+    assert IsMaterialValid(Material {}) == false
+    assert IsMaterialValid(LoadMaterialDefault()) == true
 }

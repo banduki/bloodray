@@ -2,6 +2,7 @@ namespace reference
 
 extern service MeshMaterialRef {
     fn material() -> M3dNativeMaterial = "LoadMaterialDefault"
+    fn valid(move material:M3dNativeMaterial) -> bool = "IsMaterialValid"
     fn drop_material(move material:M3dNativeMaterial) = "UnloadMaterial"
     fn mesh(move mesh:NativeMesh,move material:M3dNativeMaterial,move transform:Matrix) = "DrawMesh"
     fn model(move model:ProbeModel,move position:Vector3,scale:f32,move tint:Color) = "DrawModel"
@@ -25,6 +26,9 @@ priv fn mesh_material_capture() needs { MeshMaterialRef,MeshRef,ModelRef,MediaRe
     let mesh = MeshRef.cube(1.5,1.5,1.0)
     let material = MeshMaterialRef.material()
     defer MeshMaterialRef.drop_material(material)
+    let materialValid = MeshMaterialRef.valid(material)
+    let empty = M3dNativeMaterial { shader:M3dNativeShader { id:0,locations:0 },maps:0,params:[0.0;4] }
+    let emptyValid = MeshMaterialRef.valid(empty)
     let map = std.ffi.MutPtr.from_raw<M3dNativeMap>(material.maps)
     let diffuse = map.read()
     diffuse.color = Color { r:180,g:90,b:230,a:255 }
@@ -46,5 +50,6 @@ priv fn mesh_material_capture() needs { MeshMaterialRef,MeshRef,ModelRef,MediaRe
     NativeBench.read(24,8,1,1,0x1908,0x1401,mut right)
     let a=left[0]; let b=left[1]; let c=left[2]; let d=left[3]
     let e=right[0]; let f=right[1]; let g=right[2]; let h=right[3]
-    emit("namespace bloodray\n\n// Center pixels captured from native raylib mesh and model draws.\ntest \"native mesh material color\" {\n    assert mesh_material_pixel(false,false) == Color { r:${a},g:${b},b:${c},a:${d} }\n    assert mesh_material_pixel(true,false) == Color { r:${e},g:${f},b:${g},a:${h} }\n    assert mesh_material_pixel(false,true) == Color { r:${a},g:${b},b:${c},a:${d} }\n}\n")?
+    emit("namespace bloodray\n\n// Center pixels captured from native raylib mesh and model draws.\ntest \"raylib 6.2 DrawMesh\" {\n    assert mesh_material_pixel(false,false) == Color { r:${a},g:${b},b:${c},a:${d} }\n    assert mesh_material_pixel(false,true) == Color { r:${a},g:${b},b:${c},a:${d} }\n}\n\ntest \"raylib 6.2 DrawModel\" {\n    assert mesh_material_pixel(true,false) == Color { r:${e},g:${f},b:${g},a:${h} }\n}\n")?
+    emit("\ntest \"raylib 6.2 LoadMaterialDefault\" {\n    assert IsMaterialValid(LoadMaterialDefault()) == ${materialValid}\n}\n\ntest \"raylib 6.2 IsMaterialValid\" {\n    assert IsMaterialValid(Material {}) == ${emptyValid}\n    assert IsMaterialValid(LoadMaterialDefault()) == ${materialValid}\n}\n")?
 }

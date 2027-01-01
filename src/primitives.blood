@@ -64,7 +64,7 @@ pub fn DrawLine3D(a: Vector3,b: Vector3,c: Color) needs { Drawing, RenderState }
     submit_geometry([object_point(a,c),object_point(b,c)])
 }
 pub fn DrawPoint3D(p: Vector3,c: Color) needs { Drawing, RenderState } {
-    DrawLine3D(p,p.add(Vector3 { x: 0.1,y: 0.0,z: 0.0 }),c)
+    DrawLine3D(p,p.add(Vector3 { x: 0.0,y: 0.0,z: 0.1 }),c)
 }
 pub fn DrawRay(ray: Ray,c: Color) needs { Drawing, RenderState } { DrawLine3D(ray.position,ray.at(10000.0),c) }
 pub fn DrawTriangle3D(a: Vector3,b: Vector3,c: Vector3,color: Color) needs { Drawing, RenderState } {
