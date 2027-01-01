@@ -11,7 +11,11 @@ pub struct ModelSkeleton { bones:Vec<BoneInfo> = [],bindPose:Vec<Transform> = []
 pub struct ModelAnimation { name:str = "",boneCount:i32 = 0,keyframePoses:Vec<Vec<Transform>> = [] }
 pub fn IsModelAnimationValid(model:Model,anim:ModelAnimation) -> bool {
     let count = model.skeleton.bones.len()
-    if count == 0 || count > 256 || anim.boneCount < 0 || anim.boneCount.to_u64() != count ||
+    anim.boneCount >= 0 && anim.boneCount.to_u64() == count
+}
+priv fn animation_data_valid(model:Model,anim:ModelAnimation) -> bool {
+    let count = model.skeleton.bones.len()
+    if !IsModelAnimationValid(model,anim) || count == 0 || count > 256 ||
         model.skeleton.bindPose.len() != count || anim.keyframePoses.is_empty() { return false }
     for pose in anim.keyframePoses { if pose.len() != count { return false } }
     true
@@ -30,7 +34,7 @@ priv fn animation_pose(anim:ModelAnimation,frame:f32,index:u64) -> Transform {
     interpolate_pose(anim.keyframePoses[current.to_u64()][index],anim.keyframePoses[next.to_u64()][index],Clamp(frame-frame.to_i32().to_f32(),0.0,1.0))
 }
 priv fn apply_animation(mut model:Model,a:ModelAnimation,frameA:f32,b:ModelAnimation,frameB:f32,blend:f32) needs { MeshResources } {
-    if !IsModelAnimationValid(model,a) || !IsModelAnimationValid(model,b) || !frameA.is_finite() || !frameB.is_finite() ||
+    if !animation_data_valid(model,a) || !animation_data_valid(model,b) || !frameA.is_finite() || !frameB.is_finite() ||
         frameA < 0.0 || frameB < 0.0 || frameA > 2147483000.0 || frameB > 2147483000.0 || !blend.is_finite() { return }
     let poses:Vec<Transform> = []
     let matrices:Vec<Matrix> = []

@@ -10,6 +10,7 @@ extern service AnimationRef {
     fn identity() -> Matrix = "MatrixIdentity"
     fn update(move model:ProbeModel,move anim:NativeAnimation,frame:f32) = "UpdateModelAnimation"
     fn update_ex(move model:ProbeModel,move a:NativeAnimation,frameA:f32,move b:NativeAnimation,frameB:f32,blend:f32) = "UpdateModelAnimationEx"
+    fn valid(move model:ProbeModel,move anim:NativeAnimation) -> bool = "IsModelAnimationValid"
 }
 priv fn animation_capture() needs { AnimationRef,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
     let bind = AnimationRef.allocate(40)
@@ -58,6 +59,11 @@ priv fn animation_capture() needs { AnimationRef,std.Unsafe,std.sys.Stdio } fail
         emit("    provide { MeshLibrary } { UpdateModelAnimationEx(mut m,a,0.0,a,1.0,${blend}) }\n    assert m.currentPose[0].translation == Vector3 { x:${x},y:${y},z:${z} }\n")?
     }
     emit("}\n")?
+    let same = AnimationRef.valid(model,anim)
+    let incomplete = AnimationRef.valid(model,NativeAnimation { frameCount:0,poses:0,..anim })
+    let mismatched = AnimationRef.valid(model,NativeAnimation { boneCount:0,..anim })
+    let empty = AnimationRef.valid(ProbeModel { bone_count:0,..model },NativeAnimation { boneCount:0,frameCount:0,poses:0,..anim })
+    emit("\ntest \"raylib 6.2 IsModelAnimationValid\" {\n    let model = single_bone_model()\n    assert IsModelAnimationValid(model,single_bone_animation()) == ${same}\n    assert IsModelAnimationValid(model,ModelAnimation { boneCount:1 }) == ${incomplete}\n    assert IsModelAnimationValid(model,ModelAnimation {}) == ${mismatched}\n    assert IsModelAnimationValid(Model {},ModelAnimation {}) == ${empty}\n}\n")?
 }
 
 extern service AnimationFileRef {

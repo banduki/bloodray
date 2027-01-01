@@ -39,7 +39,8 @@ test "animation blending checks pose sizes and preserves source geometry" {
     assert model.currentPose[0].translation.x == 3.0
     assert model.meshes[0].vertices[0].x == 1.0 && model.meshes[0].animVertices[0].x == 4.0
     let bad = ModelAnimation { boneCount:2,keyframePoses:[[Transform {}]] }
-    assert !IsModelAnimationValid(model,bad)
+    assert IsModelAnimationValid(model,bad)
+    assert !IsModelAnimationValid(model,ModelAnimation { boneCount:1 })
     provide { MeshLibrary } { UpdateModelAnimation(mut model,bad,0.0) }
     assert model.currentPose[0].translation.x == 3.0
     UnloadModelAnimations([a,b,bad],3)
