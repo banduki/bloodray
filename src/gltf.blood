@@ -123,6 +123,7 @@ priv fn gltf_mesh(data:GltfData,primitive:std.json.Cursor) -> Option<Mesh> fails
     let uv = attributes.u64_or("TEXCOORD_0",65536)?
     let uv2 = attributes.u64_or("TEXCOORD_1",65536)?
     let color = attributes.u64_or("COLOR_0",65536)?
+    let tangent = attributes.u64_or("TANGENT",65536)?
     let joints = attributes.u64_or("JOINTS_0",65536)?
     let weights = attributes.u64_or("WEIGHTS_0",65536)?
     if (joints == 65536) != (weights == 65536) { return .None }
@@ -140,6 +141,11 @@ priv fn gltf_mesh(data:GltfData,primitive:std.json.Cursor) -> Option<Mesh> fails
         if c.count != n || (c.components != 3 && c.components != 4) ||
             (c.kind != 5126 && c.kind != 5121 && c.kind != 5123) ||
             (c.kind != 5126 && !c.normalized) { return .None }
+    }
+    if tangent != 65536 {
+        if tangent >= data.accessors.len() { return .None }
+        let t = data.accessors[tangent]
+        if t.count != n || t.components != 4 || t.kind != 5126 || t.normalized { return .None }
     }
     if (norm != 65536 && (norm >= data.accessors.len() || data.accessors[norm].count != n)) ||
         (uv != 65536 && (uv >= data.accessors.len() || data.accessors[uv].count != n)) ||
@@ -167,6 +173,13 @@ priv fn gltf_mesh(data:GltfData,primitive:std.json.Cursor) -> Option<Mesh> fails
         if norm != 65536 { let .Some(v) = gltf_vec3(data,norm,i) else { return .None }; mesh.normals.push(v) }
         if uv != 65536 { let .Some(v) = gltf_vec2(data,uv,i) else { return .None }; mesh.texcoords.push(v) }
         if uv2 != 65536 { let .Some(v) = gltf_vec2(data,uv2,i) else { return .None }; mesh.texcoords2.push(v) }
+        if tangent != 65536 {
+            let .Some(x) = gltf_value(data,tangent,i,0) else { return .None }
+            let .Some(y) = gltf_value(data,tangent,i,1) else { return .None }
+            let .Some(z) = gltf_value(data,tangent,i,2) else { return .None }
+            let .Some(w) = gltf_value(data,tangent,i,3) else { return .None }
+            mesh.tangents.push(Vector4 { x,y,z,w })
+        }
         if color != 65536 {
             let channels:[f32;4] = [1.0,1.0,1.0,1.0]
             for k in 0..data.accessors[color].components {
@@ -229,6 +242,11 @@ priv fn gltf_node(root:std.json.Cursor,index:u64,parent:Matrix,depth:i32,mut bui
             }
             for j in 0..mesh.vertices.len() { mesh.vertices[j] = Vector3Transform(mesh.vertices[j],world) }
             for j in 0..mesh.normals.len() { mesh.normals[j] = mesh_normal(mesh.normals[j],normal) }
+            for j in 0..mesh.tangents.len() {
+                let t = mesh.tangents[j]
+                let transformed = Vector3Transform(Vector3 { x:t.x,y:t.y,z:t.z },world)
+                mesh.tangents[j] = Vector4 { x:transformed.x,y:transformed.y,z:transformed.z,w:t.w }
+            }
             build.model.meshes.push(move mesh)
             build.model.meshMaterial.push(build.materialIds[i])
         }

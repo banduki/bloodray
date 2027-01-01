@@ -1,0 +1,10 @@
+namespace bloodray
+
+// Captured from raylib 6.2 using transformed glTF tangents.
+test "native glTF tangents" {
+    let tangents = gltf_tangent_fixture()
+    assert tangents.len() == 3
+    assert tangents[0] == Vector4 { x:4.0,y:3.0,z:4.0,w:1.0 }
+    assert tangents[1] == Vector4 { x:4.0,y:3.0,z:4.0,w:1.0 }
+    assert tangents[2] == Vector4 { x:4.0,y:3.0,z:4.0,w:1.0 }
+}

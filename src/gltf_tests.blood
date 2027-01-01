@@ -49,6 +49,23 @@ fn gltf_color_fixture() -> Vec<Color> {
 test "glTF imports normalized vertex colors and rejects invalid accessors" {
     assert gltf_color_fixture().len() == 3
 }
+fn gltf_tangent_fixture() -> Vec<Vector4> {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            let data = Vec.filled<u8>(84,0)
+            write_word(mut data,12,4,1.0f32.to_bits()); write_word(mut data,28,4,1.0f32.to_bits())
+            for i in 0u64..3 { write_word(mut data,36+i*16,4,1.0f32.to_bits()); write_word(mut data,48+i*16,4,1.0f32.to_bits()) }
+            let encoded = encode_base64(data)
+            let json = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"byteLength\":84,\"uri\":\"data:application/octet-stream;base64,${encoded}\"}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36},{\"buffer\":0,\"byteOffset\":36,\"byteLength\":48}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5126,\"count\":3,\"type\":\"VEC4\"}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"TANGENT\":1}}]}],\"nodes\":[{\"mesh\":0,\"translation\":[2,3,4],\"scale\":[2,3,4]}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}"
+            let model = load_gltf_bytes("tangents.gltf",std.bytes.of_str(json))
+            assert IsModelValid(model)
+            let invalid = std.text.replace(json,"\"TANGENT\":1","\"TANGENT\":0")
+            assert !IsModelValid(load_gltf_bytes("tangents.gltf",std.bytes.of_str(invalid)))
+            return model.meshes[0].tangents.clone()
+        }
+    }
+}
+test "glTF validates tangent accessors" { assert gltf_tangent_fixture().len() == 3 }
 test "glTF external buffers, indexed vertices, hierarchy and malformed indices" {
     provide { std.sys.MemFs() } {
         provide { FileAccess(FileContext {}) } {
