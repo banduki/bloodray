@@ -5,6 +5,8 @@ extern service Primitive3dRef {
     fn cube(move pos:Vector3,w:f32,h:f32,d:f32,move color:Color) = "DrawCube"
     fn cubev(move pos:Vector3,move size:Vector3,move color:Color) = "DrawCubeV"
     fn triangle(move a:Vector3,move b:Vector3,move c:Vector3,move color:Color) = "DrawTriangle3D"
+    fn sphere(move pos:Vector3,r:f32,rings:i32,slices:i32,move color:Color) = "DrawSphereEx"
+    fn sphere_default(move pos:Vector3,r:f32,move color:Color) = "DrawSphere"
 }
 priv fn primitives3d_capture() needs { Primitive3dRef,NativeBench,RasterProfile,Spatial,std.sys.Stdio } fails { std.sys.IoError } {
     NativeBench.log_level(7); NativeBench.flags(128); NativeBench.open(16,16,c"3D primitive capture")
@@ -53,6 +55,28 @@ priv fn primitives3d_capture() needs { Primitive3dRef,NativeBench,RasterProfile,
     RasterProfile.flush()
     NativeBench.read(0,0,16,16,0x1908,0x1401,mut pixels)
     emit("\ntest \"raylib 6.2 DrawTriangle3D\" {\n    let image = primitive3d_scene(3)\n")?
+    for y in 0u64..16 {
+        let row = ""
+        for x in 0u64..16 { row.push(if pixels[((15-y)*16+x)*4] == 0 { "0" } else { "1" }) }
+        emit("    primitive3d_row(image,${y},\"${row}\")\n")?
+    }
+    emit("}\n")?
+    NativeBench.clear()
+    Primitive3dRef.sphere(Vector3 { x:0.0,y:0.0,z:0.0 },0.75,4,8,Color { r:255,g:255,b:255,a:255 })
+    RasterProfile.flush()
+    NativeBench.read(0,0,16,16,0x1908,0x1401,mut pixels)
+    emit("\ntest \"raylib 6.2 DrawSphereEx\" {\n    let image = primitive3d_scene(4)\n")?
+    for y in 0u64..16 {
+        let row = ""
+        for x in 0u64..16 { row.push(if pixels[((15-y)*16+x)*4] == 0 { "0" } else { "1" }) }
+        emit("    primitive3d_row(image,${y},\"${row}\")\n")?
+    }
+    emit("}\n")?
+    NativeBench.clear()
+    Primitive3dRef.sphere_default(Vector3 { x:0.0,y:0.0,z:0.0 },0.75,Color { r:255,g:255,b:255,a:255 })
+    RasterProfile.flush()
+    NativeBench.read(0,0,16,16,0x1908,0x1401,mut pixels)
+    emit("\ntest \"raylib 6.2 DrawSphere\" {\n    let image = primitive3d_scene(5)\n")?
     for y in 0u64..16 {
         let row = ""
         for x in 0u64..16 { row.push(if pixels[((15-y)*16+x)*4] == 0 { "0" } else { "1" }) }

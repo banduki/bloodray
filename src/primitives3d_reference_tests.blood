@@ -80,3 +80,43 @@ test "raylib 6.2 DrawTriangle3D" {
     primitive3d_row(image,14,"0000000000000000")
     primitive3d_row(image,15,"0000000000000000")
 }
+
+test "raylib 6.2 DrawSphereEx" {
+    let image = primitive3d_scene(4)
+    primitive3d_row(image,0,"0000000000000000")
+    primitive3d_row(image,1,"0000000000000000")
+    primitive3d_row(image,2,"0000000110000000")
+    primitive3d_row(image,3,"0000111111110000")
+    primitive3d_row(image,4,"0001111111111000")
+    primitive3d_row(image,5,"0001111111111000")
+    primitive3d_row(image,6,"0001111111111000")
+    primitive3d_row(image,7,"0011111111111100")
+    primitive3d_row(image,8,"0011111111111100")
+    primitive3d_row(image,9,"0001111111111000")
+    primitive3d_row(image,10,"0001111111111000")
+    primitive3d_row(image,11,"0001111111111000")
+    primitive3d_row(image,12,"0000111111110000")
+    primitive3d_row(image,13,"0000000110000000")
+    primitive3d_row(image,14,"0000000000000000")
+    primitive3d_row(image,15,"0000000000000000")
+}
+
+test "raylib 6.2 DrawSphere" {
+    let image = primitive3d_scene(5)
+    primitive3d_row(image,0,"0000000000000000")
+    primitive3d_row(image,1,"0000000000000000")
+    primitive3d_row(image,2,"0000001111000000")
+    primitive3d_row(image,3,"0000111111110000")
+    primitive3d_row(image,4,"0001111111111000")
+    primitive3d_row(image,5,"0001111111111000")
+    primitive3d_row(image,6,"0011111111111100")
+    primitive3d_row(image,7,"0011111111111100")
+    primitive3d_row(image,8,"0011111111111100")
+    primitive3d_row(image,9,"0011111111111100")
+    primitive3d_row(image,10,"0001111111111000")
+    primitive3d_row(image,11,"0001111111111000")
+    primitive3d_row(image,12,"0000111111110000")
+    primitive3d_row(image,13,"0000001111000000")
+    primitive3d_row(image,14,"0000000000000000")
+    primitive3d_row(image,15,"0000000000000000")
+}

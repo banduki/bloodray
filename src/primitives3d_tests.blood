@@ -12,7 +12,9 @@ fn primitive3d_scene(kind:i32) -> Image {
                 Vector3 { x:-0.75,y:0.75,z:0.0 },Vector3 { x:0.75,y:0.75,z:0.0 }],WHITE)
         } else if kind == 1 { DrawCube(Vector3Zero(),1.5,1.5,1.0,WHITE) }
         else if kind == 2 { DrawCubeV(Vector3Zero(),Vector3 { x:1.5,y:1.5,z:1.0 },WHITE) }
-        else { DrawTriangle3D(Vector3 { x:-0.75,y:-0.75,z:0.0 },Vector3 { x:0.75,y:-0.75,z:0.0 },Vector3 { x:-0.75,y:0.75,z:0.0 },WHITE) }
+        else if kind == 3 { DrawTriangle3D(Vector3 { x:-0.75,y:-0.75,z:0.0 },Vector3 { x:0.75,y:-0.75,z:0.0 },Vector3 { x:-0.75,y:0.75,z:0.0 },WHITE) }
+        else if kind == 4 { DrawSphereEx(Vector3Zero(),0.75,4,8,WHITE) }
+        else { DrawSphere(Vector3Zero(),0.75,WHITE) }
     }
     recorder.take().replay()
 }
