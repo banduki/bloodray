@@ -344,7 +344,7 @@ priv fn skin_checks(owner:view Renderer) -> u8 needs { Metal,AppKit,Device } {
     let model = bloodray.LoadModelFromMesh(source.clone())
     model.skeleton = bloodray.ModelSkeleton { bones:[bloodray.BoneInfo { name:"left" },bloodray.BoneInfo { name:"right" }],bindPose:[bloodray.Transform {},bloodray.Transform {}] }
     let anim = bloodray.ModelAnimation { boneCount:2,keyframePoses:[[bloodray.Transform { translation:bloodray.Vector3 { x:0.01,y:0.0,z:0.0 } },bloodray.Transform { translation:bloodray.Vector3 { x:-0.02,y:0.0,z:0.0 } }]] }
-    bloodray.UpdateModelAnimation(mut model,anim,0.0)
+    provide { bloodray.MeshLibrary } { bloodray.UpdateModelAnimation(mut model,anim,0.0) }
     let transforms:Vec<bloodray.Matrix> = []
     for i in 0i32..65 { transforms.push(bloodray.MatrixTranslate(-0.9+(i%13).to_f32()*0.15,-0.8+(i/13).to_f32()*0.4,0.0)) }
     let material = bloodray.LoadMaterialDefault()

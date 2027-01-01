@@ -79,3 +79,33 @@ fn upload_reference_pixel(stage:i32) -> Color {
         color
     }
 }
+
+test "animated uploaded meshes preserve independent buffer updates and pose snapshots" {
+    provide { MeshLibrary } {
+        let model = skeleton_model()
+        let anim = moving_animation()
+        model.meshes[0].colors = [WHITE,WHITE,WHITE]
+        assert model.meshes[0].upload(true)
+        let blue:Vec<u8> = [0,121,241,255,0,121,241,255,0,121,241,255]
+        assert model.meshes[0].update_buffer(3,blue,12,0)
+        let alias = model.clone()
+        UpdateModelAnimation(mut model,anim,0.5)
+        let .Some(pose) = model.meshes[0].uploaded.clone() else { assert false; return }
+        assert pose.animated && pose.resource.revision == 3 && pose.vertices[0].position.x == 2.0 && pose.vertices[0].color == BLUE
+        let recorder = Recorder.new(16,16)
+        defer Recorder.close(move recorder)
+        provide { Record(recorder),Matrices(16,16) } {
+            DrawMesh(model.meshes[0],LoadMaterialDefault(),MatrixIdentity())
+        }
+        assert recorder.take().batches[0].upload == .Some(pose.resource)
+        UpdateModelAnimation(mut alias,anim,1.0)
+        let .Some(stale) = alias.meshes[0].uploaded.clone() else { assert false; return }
+        assert !stale.animated && alias.meshes[0].animVertices[0].x == 3.0
+        provide { Record(recorder),Matrices(16,16) } {
+            DrawMesh(alias.meshes[0],LoadMaterialDefault(),MatrixIdentity())
+        }
+        let fallback = recorder.take()
+        assert fallback.batches[0].upload is .None && fallback.vertices[0].position.x == 3.0
+        UnloadModel(move model)
+    }
+}

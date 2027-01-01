@@ -1,0 +1,69 @@
+namespace bloodray
+
+// Captured from raylib 6.2 using generated indexed meshes.
+test "raylib 6.2 GenMeshTangents" {
+    {
+        let mesh = GenMeshCube(2.0,4.0,6.0)
+        GenMeshTangents(mut mesh)
+        assert mesh.tangents.len() == 24
+        tangent_reference(mesh,0,[1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,1,[1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,2,[1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,3,[1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,4,[-1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,5,[-1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,6,[-1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,7,[-1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,8,[1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,9,[1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,10,[1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,11,[1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,12,[-1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,13,[-1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,14,[-1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,15,[-1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,16,[0.0,0.0,-1.0,1.0])
+        tangent_reference(mesh,17,[0.0,0.0,-1.0,1.0])
+        tangent_reference(mesh,18,[0.0,0.0,-1.0,1.0])
+        tangent_reference(mesh,19,[0.0,0.0,-1.0,1.0])
+        tangent_reference(mesh,20,[0.0,0.0,1.0,1.0])
+        tangent_reference(mesh,21,[0.0,0.0,1.0,1.0])
+        tangent_reference(mesh,22,[0.0,0.0,1.0,1.0])
+        tangent_reference(mesh,23,[0.0,0.0,1.0,1.0])
+    }
+    {
+        let mesh = GenMeshPlane(4.0,6.0,2,3)
+        GenMeshTangents(mut mesh)
+        assert mesh.tangents.len() == 12
+        tangent_reference(mesh,0,[1.0,0.0,0.0,-1.0])
+        tangent_reference(mesh,1,[1.0,0.0,0.0,-1.0])
+        tangent_reference(mesh,2,[1.0,0.0,0.0,-1.0])
+        tangent_reference(mesh,3,[1.0,0.0,0.0,-1.0])
+        tangent_reference(mesh,4,[1.0,0.0,0.0,-1.0])
+        tangent_reference(mesh,5,[1.0,0.0,0.0,-1.0])
+        tangent_reference(mesh,6,[1.0,0.0,-9.93411e-9,-1.0])
+        tangent_reference(mesh,7,[1.0,0.0,-9.93411e-9,-1.0])
+        tangent_reference(mesh,8,[1.0,0.0,-9.93411e-9,-1.0])
+        tangent_reference(mesh,9,[1.0,0.0,-1.4901165e-8,-1.0])
+        tangent_reference(mesh,10,[1.0,0.0,-9.93411e-9,-1.0])
+        tangent_reference(mesh,11,[1.0,0.0,0.0,-1.0])
+    }
+    {
+        let mesh = GenMeshPlane(4.0,6.0,2,3)
+        for uv in mut mesh.texcoords { uv.x = -uv.x }
+        GenMeshTangents(mut mesh)
+        assert mesh.tangents.len() == 12
+        tangent_reference(mesh,0,[-1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,1,[-1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,2,[-1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,3,[-1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,4,[-1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,5,[-1.0,0.0,0.0,1.0])
+        tangent_reference(mesh,6,[-1.0,0.0,9.93411e-9,1.0])
+        tangent_reference(mesh,7,[-1.0,0.0,9.93411e-9,1.0])
+        tangent_reference(mesh,8,[-1.0,0.0,9.93411e-9,1.0])
+        tangent_reference(mesh,9,[-1.0,0.0,1.4901165e-8,1.0])
+        tangent_reference(mesh,10,[-1.0,0.0,9.93411e-9,1.0])
+        tangent_reference(mesh,11,[-1.0,0.0,0.0,1.0])
+    }
+}

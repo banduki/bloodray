@@ -8,7 +8,7 @@ test "lazy skin snapshots replay like CPU animation and materialize transactiona
     let model = LoadModelFromMesh(source.clone())
     model.skeleton = ModelSkeleton { bones:[BoneInfo { name:"a" },BoneInfo { name:"b" }],bindPose:[Transform {},Transform {}] }
     let anim = ModelAnimation { boneCount:2,keyframePoses:[[Transform { translation:Vector3 { x:0.1,y:0.0,z:0.0 } },Transform { translation:Vector3 { x:-0.1,y:0.0,z:0.0 } }]] }
-    UpdateModelAnimation(mut model,anim,0.0)
+    provide { MeshLibrary } { UpdateModelAnimation(mut model,anim,0.0) }
     let normals:Vec<Matrix> = []
     for bone in model.boneMatrices { normals.push(MatrixTranspose(MatrixInvert(bone))) }
     let influences:Vec<SkinInfluence> = [SkinInfluence { ids:[0,0,0,0],weights:[1.0,0.0,0.0,0.0] },

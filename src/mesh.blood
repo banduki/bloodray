@@ -47,7 +47,7 @@ pub fn GetRayCollisionMesh(ray:Ray,mesh:Mesh,transform:Matrix) -> RayCollision {
 // Expand indexed vertices for the shared renderer. Recorded frames own their
 // copy, so disposing the source mesh cannot invalidate pending draws.
 pub fn DrawMesh(mesh:Mesh,material:Material,transform:Matrix) needs { Drawing,RenderState } {
-    if mesh.animVertices.is_empty() && mesh.uploaded is .Some(upload) {
+    if mesh.uploaded is .Some(upload) && (mesh.animVertices.is_empty() || upload.animated) {
         if material.program.vertex.normal_scale == 0.0 { draw_uploaded(upload,material,[transform]); return }
         let .Some(source) = mesh_upload_mesh(upload) else { return }
         draw_mesh_source(source,material,transform,.Some(upload.resource))
@@ -131,7 +131,7 @@ pub fn DrawMeshInstanced(mesh:Mesh,material:Material,transforms:[Matrix],instanc
         for i in 0..instances.to_u64() { DrawMesh(mesh,material,transforms[i]) }
         return
     }
-    if mesh.animVertices.is_empty() && mesh.uploaded is .Some(upload) {
+    if mesh.uploaded is .Some(upload) && (mesh.animVertices.is_empty() || upload.animated) {
         draw_uploaded(upload,material,transforms[0..instances.to_u64()])
         return
     } else { draw_mesh_instances(mesh,material,transforms,instances,.None) }

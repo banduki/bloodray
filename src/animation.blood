@@ -29,7 +29,7 @@ priv fn animation_pose(anim:ModelAnimation,frame:f32,index:u64) -> Transform {
     let next = (current+1)%count
     interpolate_pose(anim.keyframePoses[current.to_u64()][index],anim.keyframePoses[next.to_u64()][index],Clamp(frame-frame.to_i32().to_f32(),0.0,1.0))
 }
-priv fn apply_animation(mut model:Model,a:ModelAnimation,frameA:f32,b:ModelAnimation,frameB:f32,blend:f32) {
+priv fn apply_animation(mut model:Model,a:ModelAnimation,frameA:f32,b:ModelAnimation,frameB:f32,blend:f32) needs { MeshResources } {
     if !IsModelAnimationValid(model,a) || !IsModelAnimationValid(model,b) || !frameA.is_finite() || !frameB.is_finite() ||
         frameA < 0.0 || frameB < 0.0 || frameA > 2147483000.0 || frameB > 2147483000.0 || !blend.is_finite() { return }
     let poses:Vec<Transform> = []
@@ -68,12 +68,13 @@ priv fn apply_animation(mut model:Model,a:ModelAnimation,frameA:f32,b:ModelAnima
         mesh.animVertices = move vertices
         mesh.animNormals = move normals
     }
+    for mesh in mut meshes { if !mesh.animVertices.is_empty() { mesh_sync_animation(mut mesh) } }
     model.meshes = move meshes
     model.currentPose = move poses
     model.boneMatrices = move matrices
 }
-pub fn UpdateModelAnimation(mut model:Model,anim:ModelAnimation,frame:f32) { apply_animation(mut model,anim,frame,anim,frame,0.0) }
-pub fn UpdateModelAnimationEx(mut model:Model,a:ModelAnimation,frameA:f32,b:ModelAnimation,frameB:f32,blend:f32) {
+pub fn UpdateModelAnimation(mut model:Model,anim:ModelAnimation,frame:f32) needs { MeshResources } { apply_animation(mut model,anim,frame,anim,frame,0.0) }
+pub fn UpdateModelAnimationEx(mut model:Model,a:ModelAnimation,frameA:f32,b:ModelAnimation,frameB:f32,blend:f32) needs { MeshResources } {
     apply_animation(mut model,a,frameA,b,frameB,blend)
 }
 pub fn UnloadModelAnimations(move animations:Vec<ModelAnimation>,count:i32) {}

@@ -6,7 +6,7 @@ namespace bloodray
 pub struct MeshResource { context:u64,id:u64,revision:u64 }
 pub struct MeshUpload {
     priv resource:MeshResource,buffers:Vec<Vec<u8>>,vertexCount:u64,indexCount:u64,dynamic:bool,
-    vertices:Vec<ClipVertex> = [],indices:Vec<u32> = []
+    vertices:Vec<ClipVertex> = [],indices:Vec<u32> = [],animated:bool = false
 }
 pub fn Mesh.is_uploaded(mesh:Mesh) -> bool { mesh.uploaded is .Some(_) }
 pub service MeshResources {
@@ -63,7 +63,30 @@ priv fn mesh_upload_snapshot(mesh:Mesh,dynamic:bool) -> Option<MeshUpload> {
     }
     for ids in mesh.boneIndices { for id in ids { buffers[7].push(id) } }
     for v in mesh.boneWeights { for value in [v.x,v.y,v.z,v.w] { if !value.is_finite() || value < 0.0 { return .None }; mesh_float(mut buffers[8],value) } }
-    .Some(MeshUpload { resource:MeshResource { context:0,id:0,revision:0 },buffers:move buffers,vertexCount:n,indexCount:mesh.indices.len(),dynamic })
+    .Some(MeshUpload { resource:MeshResource { context:0,id:0,revision:0 },buffers:move buffers,vertexCount:n,indexCount:mesh.indices.len(),dynamic,animated:mesh.animVertices.len() == n })
+}
+// Replace a pose as one revision, preserving independently updated attributes.
+// A failed replacement falls back to the CPU pose for subsequent draws.
+fn mesh_sync_animation(mut mesh:Mesh) needs { MeshResources } {
+    let .Some(previous) = mesh.uploaded.clone() else { return }
+    previous.animated = false
+    mesh.uploaded = .Some(previous.clone())
+    if mesh.animVertices.len() != previous.vertexCount ||
+        (!previous.buffers[2].is_empty() && mesh.animNormals.len() != previous.vertexCount) { return }
+    let positions:Vec<u8> = []
+    for v in mesh.animVertices { for value in [v.x,v.y,v.z] { if !value.is_finite() { return }; mesh_float(mut positions,value) } }
+    previous.buffers[0] = move positions
+    if !previous.buffers[2].is_empty() {
+        let normals:Vec<u8> = []
+        for v in mesh.animNormals { for value in [v.x,v.y,v.z] { if !value.is_finite() { return }; mesh_float(mut normals,value) } }
+        previous.buffers[2] = move normals
+    }
+    let .Some(source) = mesh_upload_mesh(previous) else { return }
+    let .Some(resource) = MeshResources.replace(previous.resource,source,previous.dynamic) else { return }
+    mesh_upload_geometry(mut previous,source)
+    previous.resource = resource
+    previous.animated = true
+    mesh.uploaded = .Some(move previous)
 }
 priv fn mesh_upload_f32(data:[u8],at:u64) -> Option<f32> {
     let value = f32.from_bits(read_word(data,at,4))

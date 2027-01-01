@@ -25,6 +25,11 @@ priv fn mesh_vertex(m:Mesh,i:i32,expected:[f32;8]) {
     let got = [v.x,v.y,v.z,n.x,n.y,n.z,uv.x,uv.y]
     for k in 0u64..8 { assert (got[k]-expected[k]).abs() < 0.00001 }
 }
+priv fn tangent_reference(mesh:Mesh,i:i32,expected:[f32;4]) {
+    let v = mesh.tangents[i.to_u64()]
+    let actual = [v.x,v.y,v.z,v.w]
+    for k in 0u64..4 { assert (actual[k]-expected[k]).abs() < 0.00001 }
+}
 priv fn mesh_indices(m:Mesh,expected:[u16]) {
     assert m.indices.len() == expected.len()
     for i in 0..expected.len() { assert m.indices[i] == expected[i].to_u32() }

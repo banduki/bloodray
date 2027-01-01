@@ -7,6 +7,7 @@ struct NativeMesh {
     boneWeights:u64,animVertices:u64,animNormals:u64,vao:u32,vbo:u64
 }
 extern service MeshRef {
+    fn tangents(mesh:std.ffi.MutPtr<NativeMesh>) = "GenMeshTangents"
     fn cube(w:f32,h:f32,d:f32) -> NativeMesh = "GenMeshCube"
     fn plane(w:f32,d:f32,x:i32,z:i32) -> NativeMesh = "GenMeshPlane"
     fn poly(n:i32,r:f32) -> NativeMesh = "GenMeshPoly"
@@ -19,6 +20,39 @@ extern service MeshRef {
     fn heightmap(move image:Image,move size:Vector3) -> NativeMesh = "GenMeshHeightmap"
     fn cubicmap(move image:Image,move size:Vector3) -> NativeMesh = "GenMeshCubicmap"
     fn unload(move mesh:NativeMesh) = "UnloadMesh"
+}
+priv fn tangent_capture() needs { MeshRef,AnimationRef,NativeBench,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7)
+    NativeBench.flags(128)
+    NativeBench.open(32,24,c"tangent capture")
+    defer NativeBench.close()
+    emit("namespace bloodray\n\n// Captured from raylib 6.2 using generated indexed meshes.\ntest \"raylib 6.2 GenMeshTangents\" {\n")?
+    for kind in 0i32..3 {
+        let mesh = if kind == 0 { MeshRef.cube(2.0,4.0,6.0) } else { MeshRef.plane(4.0,6.0,2,3) }
+        if kind == 2 {
+            let uv = std.ffi.MutPtr.from_raw<f32>(mesh.uv.raw())
+            for i in 0i32..mesh.vertexCount { let p = uv.add((2*i).to_u64()); p.write(-p.read()) }
+        }
+        let memory = AnimationRef.allocate(std.mem.size_of<NativeMesh>().to_u32())
+        let pointer = std.ffi.MutPtr.from_raw<NativeMesh>(memory.raw())
+        pointer.write(mesh)
+        MeshRef.tangents(pointer)
+        let result = pointer.read()
+        let call = if kind == 0 { "GenMeshCube(2.0,4.0,6.0)" } else { "GenMeshPlane(4.0,6.0,2,3)" }
+        emit("    {\n        let mesh = ${call}\n")?
+        if kind == 2 { emit("        for uv in mut mesh.texcoords { uv.x = -uv.x }\n")? }
+        emit("        GenMeshTangents(mut mesh)\n        assert mesh.tangents.len() == ${result.vertexCount}\n")?
+        let values = std.ffi.Ptr.from_raw<f32>(result.tangents)
+        for i in 0i32..result.vertexCount {
+            let p = values.add((4*i).to_u64())
+            let x = p.read(); let y = p.add(1).read(); let z = p.add(2).read(); let w = p.add(3).read()
+            emit("        tangent_reference(mesh,${i},[${x},${y},${z},${w}])\n")?
+        }
+        emit("    }\n")?
+        MeshRef.unload(result)
+        AnimationRef.release(memory)
+    }
+    emit("}\n")?
 }
 priv fn mesh_capture() needs { MeshRef,NativeBench,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
     NativeBench.log_level(7)

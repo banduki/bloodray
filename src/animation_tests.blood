@@ -18,29 +18,29 @@ test "skeletal animation interpolates poses and weighted vertices" {
     let model = skeleton_model()
     let anim = moving_animation()
     assert IsModelAnimationValid(model,anim)
-    UpdateModelAnimation(mut model,anim,0.5)
+    provide { MeshLibrary } { UpdateModelAnimation(mut model,anim,0.5) }
     assert model.currentPose[0].translation == Vector3 { x:1.0,y:0.0,z:0.0 }
     assert model.currentPose[1].translation == Vector3 { x:0.0,y:2.0,z:0.0 }
     assert model.meshes[0].animVertices[0] == Vector3 { x:2.0,y:0.0,z:0.0 }
     assert model.meshes[0].animVertices[1] == Vector3 { x:0.5,y:2.0,z:0.0 }
     assert model.meshes[0].animNormals[0] == Vector3 { x:0.0,y:0.0,z:1.0 }
-    UpdateModelAnimation(mut model,anim,2.5)
+    provide { MeshLibrary } { UpdateModelAnimation(mut model,anim,2.5) }
     assert model.currentPose[0].translation.x == 1.0
     let original = model.meshes[0].animVertices.clone()
     model.meshes[0].boneIndices[0][0] = 7
-    UpdateModelAnimation(mut model,anim,0.0)
+    provide { MeshLibrary } { UpdateModelAnimation(mut model,anim,0.0) }
     assert model.meshes[0].animVertices == original
 }
 test "animation blending checks pose sizes and preserves source geometry" {
     let model = skeleton_model()
     let a = moving_animation()
     let b = ModelAnimation { boneCount:2,keyframePoses:[[Transform { translation:Vector3 { x:4.0,y:0.0,z:0.0 } },Transform {}]] }
-    UpdateModelAnimationEx(mut model,a,1.0,b,0.0,0.5)
+    provide { MeshLibrary } { UpdateModelAnimationEx(mut model,a,1.0,b,0.0,0.5) }
     assert model.currentPose[0].translation.x == 3.0
     assert model.meshes[0].vertices[0].x == 1.0 && model.meshes[0].animVertices[0].x == 4.0
     let bad = ModelAnimation { boneCount:2,keyframePoses:[[Transform {}]] }
     assert !IsModelAnimationValid(model,bad)
-    UpdateModelAnimation(mut model,bad,0.0)
+    provide { MeshLibrary } { UpdateModelAnimation(mut model,bad,0.0) }
     assert model.currentPose[0].translation.x == 3.0
     UnloadModelAnimations([a,b,bad],3)
 }

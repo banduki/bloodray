@@ -104,7 +104,7 @@ test "IQM mesh and animation load together and skin a weighted triangle" {
     let animations = iqm_animations(bytes,mut count)
     assert IsModelValid(model) && count == 1 && IsModelAnimationValid(model,animations[0])
     assert model.skeleton.bones.len() == 1 && model.meshes[0].boneWeights[0].x == 1.0
-    UpdateModelAnimation(mut model,animations[0],0.5)
+    provide { MeshLibrary } { UpdateModelAnimation(mut model,animations[0],0.5) }
     assert (model.meshes[0].animVertices[1].x-2.0).abs() < 0.00001
     let broken = bytes.clone()
     broken[444] = 3

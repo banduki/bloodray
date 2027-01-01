@@ -126,8 +126,8 @@ priv fn desktop_skin_verify(owner:view Renderer,other:view Renderer,r:view blood
     let animationB = bloodray.ModelAnimation { boneCount:2,keyframePoses:[[bloodray.Transform { translation:bloodray.Vector3 { x:-0.07,y:0.05,z:0.0 },
         rotation:bloodray.QuaternionFromAxisAngle(bloodray.Vector3 { x:0.0,y:0.0,z:1.0 },0.23),scale:bloodray.Vector3 { x:1.2,y:0.8,z:1.0 } },
         bloodray.Transform { translation:bloodray.Vector3 { x:0.07,y:-0.05,z:0.0 } }]] }
-    bloodray.UpdateModelAnimation(mut a,animationA,0.0)
-    bloodray.UpdateModelAnimation(mut b,animationB,0.0)
+    provide { bloodray.MeshLibrary } { bloodray.UpdateModelAnimation(mut a,animationA,0.0) }
+    provide { bloodray.MeshLibrary } { bloodray.UpdateModelAnimation(mut b,animationB,0.0) }
     let left = [bloodray.MatrixTranslate(-0.5,0.0,0.0)]
     let right = [bloodray.MatrixTranslate(0.5,0.0,0.0)]
     let material = bloodray.LoadMaterialDefault()
@@ -242,5 +242,37 @@ priv fn desktop_upload_verify(r:view bloodray.Recorder,expectedRecorder:view blo
     if ResidentDrawing.resolved_count() != 0 { return 157 }
     let .Some(fallbackImage) = bloodray.Desktop.capture() else { return 158 }
     for y in 0i32..64 { for x in 0i32..64 { if fallbackImage.get_pixel(x,y) != expectedFallback.get_pixel(x,y) { return 159 } } }
+
+    let skinned = source.clone()
+    skinned.boneIndices = [[0u8,0,0,0],[0u8,0,0,0],[0u8,0,0,0],[0u8,0,0,0]]
+    skinned.boneWeights = [bloodray.Vector4 { x:1.0,y:0.0,z:0.0,w:0.0 },bloodray.Vector4 { x:1.0,y:0.0,z:0.0,w:0.0 },bloodray.Vector4 { x:1.0,y:0.0,z:0.0,w:0.0 },bloodray.Vector4 { x:1.0,y:0.0,z:0.0,w:0.0 }]
+    let cpu = bloodray.LoadModelFromMesh(skinned.clone())
+    cpu.skeleton = bloodray.ModelSkeleton { bones:[bloodray.BoneInfo { name:"root" }],bindPose:[bloodray.Transform {}] }
+    let animation = bloodray.ModelAnimation { boneCount:1,keyframePoses:[[bloodray.Transform {}],[bloodray.Transform { translation:bloodray.Vector3 { x:0.2,y:0.0,z:0.0 } }]] }
+    let gpu = cpu.clone()
+    bloodray.UploadMesh(mut gpu.meshes[0],true)
+    if !gpu.meshes[0].is_uploaded() { return 160 }
+    provide { bloodray.Record(expectedRecorder),bloodray.Matrices(64,64) } {
+        bloodray.ClearBackground(bloodray.BLACK)
+        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity()); bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+        bloodray.UpdateModelAnimation(mut cpu,animation,0.0)
+        bloodray.DrawMesh(cpu.meshes[0],material,left)
+        bloodray.UpdateModelAnimation(mut cpu,animation,1.0)
+        bloodray.DrawMesh(cpu.meshes[0],material,right)
+    }
+    let expectedAnimation = expectedRecorder.take().replay()
+    provide { bloodray.Record(r),bloodray.Matrices(64,64) } {
+        bloodray.BeginDrawing(); bloodray.ClearBackground(bloodray.BLACK)
+        bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity()); bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+        bloodray.UpdateModelAnimation(mut gpu,animation,0.0)
+        bloodray.DrawMesh(gpu.meshes[0],material,left)
+        bloodray.UpdateModelAnimation(mut gpu,animation,1.0)
+        bloodray.DrawMesh(gpu.meshes[0],material,right)
+        bloodray.EndDrawing()
+    }
+    if ResidentDrawing.resolved_count() != 1 { bloodray.UnloadModel(move gpu); return 161 }
+    let .Some(animateImage) = bloodray.Desktop.capture() else { bloodray.UnloadModel(move gpu); return 162 }
+    for y in 0i32..64 { for x in 0i32..64 { if animateImage.get_pixel(x,y) != expectedAnimation.get_pixel(x,y) { bloodray.UnloadModel(move gpu); return 163 } } }
+    bloodray.UnloadModel(move gpu)
     0
 }

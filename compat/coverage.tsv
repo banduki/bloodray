@@ -519,7 +519,7 @@ UnloadMesh	src/mesh.blood	untested	untested	untested	untested	untested	untested
 DrawMesh	src/mesh.blood	untested	untested	untested	untested	untested	untested
 DrawMeshInstanced	src/mesh.blood	untested	untested	untested	untested	untested	untested
 GetMeshBoundingBox	src/mesh.blood	untested	untested	untested	untested	untested	untested
-GenMeshTangents	src/mesh.blood	untested	untested	untested	untested	untested	untested
+GenMeshTangents	src/mesh.blood	fixture	untested	untested	untested	untested	untested
 ExportMesh	src/mesh_export.blood	untested	untested	untested	untested	untested	untested
 ExportMeshAsCode	src/mesh_export.blood	untested	untested	untested	untested	untested	untested
 GenMeshPoly	src/mesh_generate.blood	fixture	untested	untested	untested	untested	untested
