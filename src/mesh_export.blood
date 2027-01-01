@@ -34,6 +34,18 @@ pub fn ExportMesh(mesh:Mesh,path:str) -> bool needs { FileHooks,std.sys.Fs } {
 }
 pub fn ExportMeshAsCode(mesh:Mesh,path:str) -> bool needs { FileHooks,std.sys.Fs } {
     if !mesh_valid_topology(mesh) { return false }
+    let count = mesh.vertices.len()
+    if (!mesh.texcoords2.is_empty() && mesh.texcoords2.len() != count) || (!mesh.colors.is_empty() && mesh.colors.len() != count) ||
+        (!mesh.tangents.is_empty() && mesh.tangents.len() != count) || (!mesh.boneIndices.is_empty() && mesh.boneIndices.len() != count) ||
+        (!mesh.boneWeights.is_empty() && mesh.boneWeights.len() != count) || (!mesh.animVertices.is_empty() && mesh.animVertices.len() != count) ||
+        (!mesh.animNormals.is_empty() && mesh.animNormals.len() != count) { return false }
+    for v in mesh.normals { if !v.x.is_finite() || !v.y.is_finite() || !v.z.is_finite() { return false } }
+    for v in mesh.texcoords { if !v.x.is_finite() || !v.y.is_finite() { return false } }
+    for v in mesh.texcoords2 { if !v.x.is_finite() || !v.y.is_finite() { return false } }
+    for v in mesh.tangents { if !v.x.is_finite() || !v.y.is_finite() || !v.z.is_finite() || !v.w.is_finite() { return false } }
+    for v in mesh.boneWeights { if !v.x.is_finite() || !v.y.is_finite() || !v.z.is_finite() || !v.w.is_finite() { return false } }
+    for v in mesh.animVertices { if !v.x.is_finite() || !v.y.is_finite() || !v.z.is_finite() { return false } }
+    for v in mesh.animNormals { if !v.x.is_finite() || !v.y.is_finite() || !v.z.is_finite() { return false } }
     let name = TextToLower(asset_symbol(path))
     if name.is_empty() { return false }
     let out = "namespace ${name}\n\npub fn load() -> bloodray.Mesh {\n    bloodray.Mesh {\n        vertices:[\n"
@@ -42,6 +54,20 @@ pub fn ExportMeshAsCode(mesh:Mesh,path:str) -> bool needs { FileHooks,std.sys.Fs
     for p in mesh.normals { out.push("            bloodray.Vector3 { x:${obj_number(p.x)},y:${obj_number(p.y)},z:${obj_number(p.z)} },\n") }
     out.push("        ],\n        texcoords:[\n")
     for t in mesh.texcoords { out.push("            bloodray.Vector2 { x:${obj_number(t.x)},y:${obj_number(t.y)} },\n") }
+    out.push("        ],\n        texcoords2:[\n")
+    for t in mesh.texcoords2 { out.push("            bloodray.Vector2 { x:${obj_number(t.x)},y:${obj_number(t.y)} },\n") }
+    out.push("        ],\n        colors:[\n")
+    for c in mesh.colors { out.push("            bloodray.Color { r:${c.r},g:${c.g},b:${c.b},a:${c.a} },\n") }
+    out.push("        ],\n        tangents:[\n")
+    for t in mesh.tangents { out.push("            bloodray.Vector4 { x:${obj_number(t.x)},y:${obj_number(t.y)},z:${obj_number(t.z)},w:${obj_number(t.w)} },\n") }
+    out.push("        ],\n        boneIndices:[\n")
+    for ids in mesh.boneIndices { out.push("            [${ids[0]},${ids[1]},${ids[2]},${ids[3]}],\n") }
+    out.push("        ],\n        boneWeights:[\n")
+    for v in mesh.boneWeights { out.push("            bloodray.Vector4 { x:${obj_number(v.x)},y:${obj_number(v.y)},z:${obj_number(v.z)},w:${obj_number(v.w)} },\n") }
+    out.push("        ],\n        animVertices:[\n")
+    for v in mesh.animVertices { out.push("            bloodray.Vector3 { x:${obj_number(v.x)},y:${obj_number(v.y)},z:${obj_number(v.z)} },\n") }
+    out.push("        ],\n        animNormals:[\n")
+    for v in mesh.animNormals { out.push("            bloodray.Vector3 { x:${obj_number(v.x)},y:${obj_number(v.y)},z:${obj_number(v.z)} },\n") }
     out.push("        ],\n        indices:[")
     for i in mesh.indices { out.push("${i},") }
     out.push("],\n    }\n}\n")

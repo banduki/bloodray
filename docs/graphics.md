@@ -115,6 +115,8 @@ The `--outlines` generator builds a minimal original sfnt in Blood. One glyph is
 
 ## Phase 8 initial model rendering
 
+`ExportMeshAsCode` writes Blood source for mesh geometry, both UV sets, colors, tangents, bone influences and animated arrays. Floating-point values currently use six decimal places, and uploaded GPU resources are not exported.
+
 A generated cube renders through the model API. The 64×64 Metal validation scene matched software replay without mismatched pixels. The reference capture checks model validity and bounding boxes. An original OBJ triangle also compares positions, UVs and normals with raylib. The OBJ importer supports positive and negative indices, independent UV and normal indices, polygon fans, material groups and basic MTL colors, opacity and shininess.
 
 Mesh drawing currently expands indexed triangles into a recorded vertex stream and applies object transformations on the CPU. Instanced draws share one recorded vertex stream and submit per-instance matrices with Metal instanced draws in groups of up to 64. A custom vertex stage that depends on normals still uses separate draws. Persistent Metal mesh buffers remain open. OBJ texture maps, richer MTL parameters and non-OBJ model loading remain open. The native capture test files contain generated geometry only.

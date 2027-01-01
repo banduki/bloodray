@@ -95,6 +95,29 @@ test "exported OBJ round trips indexed geometry and texture coordinates" {
     }
 }
 
+test "Blood mesh export retains secondary UVs, colors, tangents and skin data" {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            let mesh = upload_test_mesh()
+            mesh.texcoords2 = Vec.filled<Vector2>(3,Vector2 { x:0.25,y:0.75 })
+            mesh.tangents = Vec.filled<Vector4>(3,Vector4 { x:1.0,y:0.0,z:0.0,w:-1.0 })
+            mesh.boneIndices = Vec.filled<[u8;4]>(3,[2u8,3,0,0])
+            mesh.boneWeights = Vec.filled<Vector4>(3,Vector4 { x:0.75,y:0.25,z:0.0,w:0.0 })
+            mesh.animVertices = mesh.vertices.clone()
+            mesh.animNormals = Vec.filled<Vector3>(3,Vector3 { x:0.0,y:0.0,z:1.0 })
+            assert ExportMeshAsCode(mesh,"skin.blood")
+            let .Some(source) = LoadFileText("skin.blood") else { assert false; return }
+            assert source.contains("texcoords2:[") && source.contains("x:0.250000,y:0.750000")
+            assert source.contains("colors:[") && source.contains("r:255,g:255,b:255,a:255")
+            assert source.contains("tangents:[") && source.contains("w:-1.000000")
+            assert source.contains("boneIndices:[") && source.contains("[2,3,0,0]") && source.contains("boneWeights:[")
+            assert source.contains("animVertices:[") && source.contains("animNormals:[")
+            mesh.texcoords2 = [Vector2Zero()]
+            assert !ExportMeshAsCode(mesh,"bad.blood") && !FileExists("bad.blood")
+        }
+    }
+}
+
 test "spherical mesh bounds, UV seams and invalid subdivisions" {
     let sphere = GenMeshSphere(2.0,8,16)
     assert sphere.vertices.len() == 8*16*6
