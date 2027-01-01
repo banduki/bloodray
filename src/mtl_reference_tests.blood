@@ -3,7 +3,7 @@ namespace bloodray
 // Captured from raylib 6.2 using synthetic MTL materials.
 test "raylib 6.2 LoadMaterials" {
     let materials = mtl_reference_fixture()
-    assert materials.len() == 3
+    assert materials.len() == 4
     assert materials[0].maps[0].color == Color { r:255,g:0,b:0,a:255 }
     assert materials[0].maps[0].value == 0.0
     assert materials[0].maps[1].color == Color { r:0,g:0,b:0,a:255 }
@@ -28,4 +28,13 @@ test "raylib 6.2 LoadMaterials" {
     assert materials[2].maps[2].value == 1.0
     assert materials[2].maps[5].color == Color { r:0,g:0,b:0,a:255 }
     assert materials[2].maps[5].value == 0.0
+    assert mtl_reference_texture(materials[3]) == Color { r:23,g:54,b:91,a:255 }
+    assert materials[3].maps[0].color == Color { r:255,g:255,b:255,a:255 }
+    assert materials[3].maps[0].value == 0.0
+    assert materials[3].maps[1].color == Color { r:0,g:0,b:0,a:255 }
+    assert materials[3].maps[1].value == 0.0
+    assert materials[3].maps[2].color == Color { r:255,g:255,b:255,a:255 }
+    assert materials[3].maps[2].value == 1.0
+    assert materials[3].maps[5].color == Color { r:0,g:0,b:0,a:255 }
+    assert materials[3].maps[5].value == 0.0
 }

@@ -3,11 +3,40 @@ namespace bloodray
 fn mtl_reference_fixture() -> Vec<Material> {
     provide { std.sys.MemFs() } {
         provide { FileAccess(FileContext {}) } {
-            assert SaveFileText("paint.mtl","newmtl red\nKd 1 0 0\nd 0.5\nNs 22\nnewmtl blue\nKd 0 0 1\nnewmtl empty\n")
+            assert MakeDirectory("assets") == 0
+            assert ExportImage(GenImageColor(2,1,Color { r:23,g:54,b:91,a:255 }),"assets/tile.png")
+            assert SaveFileText("assets/paint.mtl","newmtl red\nKd 1 0 0\nd 0.5\nNs 22\nnewmtl blue\nKd 0 0 1\nnewmtl empty\nnewmtl tile\nKd 1 0 0\nmap_Kd tile.png\n")
             let count = 0i32
-            let materials = LoadMaterials("paint.mtl",mut count)
-            assert count == 3
+            let materials = LoadMaterials("assets/paint.mtl",mut count)
+            assert count == 4
             return move materials
+        }
+    }
+}
+fn mtl_reference_texture(material:Material) -> Color {
+    let .Some(texture) = material.program.fragment.texture else { return BLANK }
+    assert material.base_texture && texture.image.width() == 2
+    texture.image.get_pixel(1,0)
+}
+
+test "OBJ draws the diffuse texture from its neighboring material library" {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            assert MakeDirectory("models/images") == 0
+            assert ExportImage(GenImageColor(2,1,BLUE),"models/images/tile.png")
+            assert SaveFileText("models/paint.mtl","newmtl tile\nKd 1 0 0\nmap_Kd images/tile.png\n")
+            assert SaveFileText("models/paint.obj","mtllib paint.mtl\nv -0.8 -0.8 0\nv 0.8 -0.8 0\nv 0 0.8 0\nvt 0.5 0.5\nusemtl tile\nf 1/1 2/1 3/1\n")
+            let model = LoadModel("models/paint.obj")
+            assert IsModelValid(model) && model.materials[1].base_texture
+            let recorder = Recorder.new(16,16)
+            defer Recorder.close(move recorder)
+            provide { Record(recorder),Matrices(16,16) } {
+                ClearBackground(BLACK)
+                rlSetMatrixProjection(MatrixIdentity())
+                rlSetMatrixModelview(MatrixIdentity())
+                DrawModel(model,Vector3Zero(),1.0,WHITE)
+            }
+            assert recorder.take().replay().get_pixel(8,8) == BLUE
         }
     }
 }

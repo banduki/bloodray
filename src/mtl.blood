@@ -1,9 +1,10 @@
 namespace bloodray
 
 struct ObjMaterials { names:Vec<str> = [""],values:Vec<Material> = [LoadMaterialDefault()] }
-priv fn parse_mtl(text:str) -> ObjMaterials {
+priv fn parse_mtl(text:str,path:str) -> ObjMaterials needs { FileHooks,std.sys.Fs } {
     let result = ObjMaterials {}
     let index = 0u64
+    let parent = path[0..path.len()-file_name(path).len()]
     for raw in std.text.lines(text) {
         let fields = std.text.split_whitespace(raw.split("#")[0])
         if fields.is_empty() { continue }
@@ -26,6 +27,14 @@ priv fn parse_mtl(text:str) -> ObjMaterials {
             result.values[index].maps[map].color = Color { r:unit(a),g:unit(b),b:unit(c),a:old.a }
         } else if key == "Ns" && fields.len() >= 2 && index != 0 {
             result.values[index].maps[2].value = obj_float(fields[1]) ?? 0.0
+        } else if key == "map_Kd" && fields.len() == 2 && index != 0 {
+            let file = fields[1]
+            let image = LoadImage(if is_absolute(file) { file } else { "${parent}${file}" })
+            if IsImageValid(image) {
+                result.values[index].maps[0].color = WHITE
+                result.values[index].program.fragment.texture = .Some(TextureSample { image:move image,sampler:SamplerState {} })
+                result.values[index].base_texture = true
+            }
         }
     }
     result
@@ -40,7 +49,7 @@ priv fn obj_materials(text:str,path:str) -> ObjMaterials needs { FileHooks,std.s
             let file = fields[i]
             if file != file_name(file) { continue }
             let .Some(content) = LoadFileText("${parent}${file}") else { continue }
-            let parsed = parse_mtl(content)
+            let parsed = parse_mtl(content,"${parent}${file}")
             for j in 1..parsed.names.len() { result.names.push(parsed.names[j].clone()); result.values.push(parsed.values[j].clone()) }
         }
     }
@@ -50,7 +59,7 @@ pub fn LoadMaterials(path:str,mut materialCount:i32) -> Vec<Material> needs { Fi
     materialCount = 0
     if !has_extension(path,".mtl") { return [] }
     let .Some(content) = LoadFileText(path) else { return [] }
-    let parsed = parse_mtl(content)
+    let parsed = parse_mtl(content,path)
     let out:Vec<Material> = []
     for i in 1..parsed.values.len() { out.push(parsed.values[i].clone()) }
     materialCount = out.len().to_i32()
