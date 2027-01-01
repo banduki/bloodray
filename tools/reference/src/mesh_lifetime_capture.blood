@@ -1,0 +1,26 @@
+namespace reference
+
+extern service MeshLifetimeRef {
+    fn buffer_live(id:u32) -> u8 = "glIsBuffer"
+}
+
+priv fn mesh_lifetime_capture() needs { MeshLifetimeRef,MeshRef,ModelRef,MediaRef,NativeBench,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7); NativeBench.flags(128)
+    NativeBench.open(32,24,c"mesh lifetime capture")
+    defer NativeBench.close()
+    for kind in 0i32..2 {
+        let name = if kind == 0 { "UnloadMesh" } else { "UnloadModel" }
+        let before = true
+        let after = false
+        for _ in 0i32..8 {
+            let mesh = MeshRef.cube(2.0,2.0,2.0)
+            assert mesh.vbo != 0
+            let buffer = std.ffi.Ptr.from_raw<u32>(mesh.vbo).read()
+            before = before && MeshLifetimeRef.buffer_live(buffer) != 0
+            if kind == 0 { MeshRef.unload(mesh) }
+            else { MediaRef.drop_model(ModelRef.from_mesh(mesh)) }
+            after = after || MeshLifetimeRef.buffer_live(buffer) != 0
+        }
+        emit("test \"raylib 6.2 ${name}\" {\n    assert mesh_lifetime_reference(${kind},false) == ${before}\n    assert mesh_lifetime_reference(${kind},true) == ${after}\n}\n")?
+    }
+}

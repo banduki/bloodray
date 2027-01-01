@@ -1,0 +1,11 @@
+namespace bloodray
+
+// Captured raylib 6.2 vertex-buffer lifetime across eight load and unload cycles.
+test "raylib 6.2 UnloadMesh" {
+    assert mesh_lifetime_reference(0,false) == true
+    assert mesh_lifetime_reference(0,true) == false
+}
+test "raylib 6.2 UnloadModel" {
+    assert mesh_lifetime_reference(1,false) == true
+    assert mesh_lifetime_reference(1,true) == false
+}

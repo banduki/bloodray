@@ -1,5 +1,21 @@
 namespace bloodray
 
+fn mesh_lifetime_reference(kind:i32,release:bool) -> bool {
+    provide { MeshLibrary } {
+        let mesh = upload_test_mesh()
+        assert mesh.upload(true)
+        let alias = mesh.clone()
+        if release {
+            if kind == 0 { UnloadMesh(move mesh) }
+            else { UnloadModel(LoadModelFromMesh(move mesh)) }
+            return alias.update_buffer(3,[0u8],1,0)
+        }
+        let live = alias.update_buffer(3,[0u8],1,0)
+        UnloadMesh(move mesh)
+        return live
+    }
+}
+
 fn upload_test_mesh() -> Mesh {
     Mesh { vertices:[Vector3 { x:-0.8,y:-0.8,z:0.0 },Vector3 { x:0.8,y:-0.8,z:0.0 },Vector3 { x:0.0,y:0.8,z:0.0 }],
         colors:[WHITE,WHITE,WHITE],indices:[0,1,2] }

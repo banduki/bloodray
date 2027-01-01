@@ -1,19 +1,32 @@
 namespace bloodray
 
-test "billboard centers the texture and retains its sampled pixels" {
-    let r = Recorder.new(32,32)
-    defer Recorder.close(move r)
-    provide { Record(r),Matrices(32,32),TextureLibrary } {
-        let camera = Camera3D { position:Vector3 { x:0.0,y:0.0,z:5.0 },target:Vector3Zero() }
-        let tex = LoadTextureFromImage(GenImageColor(4,2,RED))
-        DrawBillboard(camera,tex,Vector3Zero(),2.0,WHITE)
-        UnloadTexture(tex)
-        let frame = r.take()
-        assert frame.vertices.len() == 6
-        let first = frame.vertices[0]
-        assert first.position.x == -2.0 && first.position.y == -1.0 && first.uv == Vector2 { x:0.0,y:1.0 }
-        let .Some(style) = frame.batches[0].material else { assert false; return }
-        let .Some(sample) = style.program.fragment.texture else { assert false; return }
-        assert sample.sample(Vector2Zero()) == RED
+fn billboard_reference_image(kind:i32) -> Image {
+    let recorder = Recorder.new(16,16)
+    defer Recorder.close(move recorder)
+    provide { Record(recorder),Matrices(16,16),TextureLibrary } {
+        let image = GenImageColor(2,2,Color { r:255,g:0,b:0,a:255 })
+        image.set_pixel(1,0,Color { r:0,g:255,b:0,a:255 })
+        image.set_pixel(0,1,Color { r:0,g:0,b:255,a:255 })
+        image.set_pixel(1,1,WHITE)
+        let texture = LoadTextureFromImage(image)
+        defer UnloadTexture(texture)
+        let up = Vector3 { x:0.0,y:1.0,z:0.0 }
+        let camera = Camera3D { position:Vector3 { x:0.0,y:0.0,z:3.0 },target:Vector3Zero(),up,fovy:45.0,projection:CAMERA_PERSPECTIVE }
+        let size = Vector2 { x:1.5,y:1.5 }
+        ClearBackground(BLACK)
+        rlSetMatrixProjection(MatrixIdentity()); rlSetMatrixModelview(MatrixIdentity())
+        rlEnableBackfaceCulling()
+        if kind == 0 { DrawBillboard(camera,texture,Vector3Zero(),1.5,WHITE) }
+        else if kind == 1 { DrawBillboardRec(camera,texture,rect(0,0,1,2),Vector3Zero(),size,WHITE) }
+        else { DrawBillboardPro(camera,texture,rect(0,0,2,2),Vector3Zero(),up,size,size.scale(0.5),90.0,WHITE) }
+    }
+    recorder.take().replay()
+}
+fn billboard_reference_row(image:Image,y:i32,expected:str) {
+    let row = std.bytes.of_str(expected)
+    assert row.len() == 16
+    for x in 0u64..16 {
+        let value = row[x]-48
+        assert image.get_pixel(x.to_i32(),y) == Color { r:(value/4)*255,g:((value/2)%2)*255,b:(value%2)*255 }
     }
 }

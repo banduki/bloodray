@@ -34,6 +34,8 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
         let shapes = 0u64
         let textures = 0u64
         let text = 0u64
+        let models = 0u64
+        let modelFixtures = 0u64
         let report = "function\tfile\tmacos-arm64\twindows\tlinux\tios\tandroid\tweb\n"
         for line in api.lines() {
             if line.is_empty() || line.starts_with("header\t") { continue }
@@ -52,14 +54,20 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
             if file.starts_with("src/") { shared += 1 }
             else if file != "-" { mac += 1 }
             let evidence = if sampled.contains(name) { "fixture" } else { "untested" }
+            if row[1] == "models" {
+                assert file != "-"
+                models += 1
+                if evidence == "fixture" { modelFixtures += 1 }
+            }
             report.push("${name}\t${file}\t${evidence}\tuntested\tuntested\tuntested\tuntested\tuntested\n")
         }
-        assert shapes == 75 && textures == 125 && text == 59
+        assert shapes == 75 && textures == 125 && text == 59 && models == 73
         assert seen.len() == 940 && rlgl == 163
         for name in sampled.items_view() { assert seen.contains(name) && sources.contains(name) }
         std.sys.write_text("compat/coverage.tsv", report)?
         let count = sampled.len()
         let total = shared+mac
         std.sys.Stdio.write_out("${total}/940 named functions (${shared} shared, ${mac} macOS), ${count} with fixtures. All ${rlgl} rlgl names and 259 Phase 7 names present. Run blood test to verify.\n")?
+        std.sys.Stdio.write_out("Phase 8: ${models}/73 model names present, ${modelFixtures}/73 with native fixtures.\n")?
     }
 }

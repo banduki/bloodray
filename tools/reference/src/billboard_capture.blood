@@ -1,0 +1,54 @@
+namespace reference
+
+extern service BillboardRef {
+    fn draw(move camera:Camera3D,move texture:M3dNativeTexture,move pos:Vector3,scale:f32,move tint:Color) = "DrawBillboard"
+    fn draw_region(move camera:Camera3D,move texture:M3dNativeTexture,move rec:Rectangle,move pos:Vector3,move size:Vector2,move tint:Color) = "DrawBillboardRec"
+    fn pro(move camera:Camera3D,move texture:M3dNativeTexture,move rec:Rectangle,move pos:Vector3,move up:Vector3,move size:Vector2,move origin:Vector2,angle:f32,move tint:Color) = "DrawBillboardPro"
+}
+priv fn billboard_capture() needs { BillboardRef,MeshMaterialRef,TextureRef,NativeBench,RasterProfile,Spatial,Raster,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7); NativeBench.flags(128); NativeBench.open(16,16,c"billboard capture")
+    defer NativeBench.close()
+    let target = NativeBench.target(16,16)
+    defer NativeBench.release(target)
+    NativeBench.bind(target.id)
+    defer NativeBench.unbind()
+    NativeBench.viewport(0,0,16,16)
+    NativeBench.clear_color(0,0,0,255); NativeBench.flat(); RasterProfile.cull()
+    let identity = Spatial.op_MatrixIdentity()
+    RasterProfile.projection(identity); RasterProfile.view(identity)
+    let origin = Vector3 { x:0.0,y:0.0,z:0.0 }
+    let up = Vector3 { x:0.0,y:1.0,z:0.0 }
+    let camera = Camera3D { position:Vector3 { x:0.0,y:0.0,z:3.0 },target:origin,up,fovy:45.0,projection:0 }
+    let image = Raster.create(2,2,Color { r:255,g:0,b:0,a:255 })
+    defer Raster.unload(image)
+    Raster.pixel(mut image,1,0,Color { r:0,g:255,b:0,a:255 })
+    Raster.pixel(mut image,0,1,Color { r:0,g:0,b:255,a:255 })
+    Raster.pixel(mut image,1,1,Color { r:255,g:255,b:255,a:255 })
+    let texture = MeshMaterialRef.texture(image)
+    defer TextureRef.drop(texture.id)
+    let white = Color { r:255,g:255,b:255,a:255 }
+    let size = Vector2 { x:1.5,y:1.5 }
+    let full = Rectangle { x:0.0,y:0.0,width:2.0,height:2.0 }
+    let pixels = Vec.filled<u8>(16*16*4,0)
+    emit("namespace bloodray\n\n// Full images captured from raylib 6.2 using a synthetic four-color texture.\n")?
+    for kind in 0i32..3 {
+        NativeBench.clear()
+        if kind == 0 { BillboardRef.draw(camera,texture,origin,1.5,white) }
+        else if kind == 1 { BillboardRef.draw_region(camera,texture,Rectangle { width:1.0,..full },origin,size,white) }
+        else { BillboardRef.pro(camera,texture,full,origin,up,size,Vector2 { x:0.75,y:0.75 },90.0,white) }
+        RasterProfile.flush()
+        NativeBench.read(0,0,16,16,0x1908,0x1401,mut pixels)
+        let name = if kind == 0 { "DrawBillboard" } else if kind == 1 { "DrawBillboardRec" } else { "DrawBillboardPro" }
+        emit("test \"raylib 6.2 ${name}\" {\n    let image = billboard_reference_image(${kind})\n")?
+        for y in 0u64..16 {
+            let row = ""
+            for x in 0u64..16 {
+                let p = ((15-y)*16+x)*4
+                let value = (pixels[p]/255)*4+(pixels[p+1]/255)*2+pixels[p+2]/255
+                row.push("${value}")
+            }
+            emit("    billboard_reference_row(image,${y},\"${row}\")\n")?
+        }
+        emit("}\n")?
+    }
+}

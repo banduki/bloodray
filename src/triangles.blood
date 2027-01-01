@@ -5,6 +5,18 @@ namespace bloodray
 priv fn edge_accept(value: f32, edge: Vector2) -> bool {
     value > 0.0 || (value == 0.0 && (edge.y < 0.0 || (edge.y == 0.0 && edge.x > 0.0)))
 }
+// Shared edges must give opposite signs when the endpoints are swapped.
+// Use the same endpoint and arithmetic in both triangles near a tie.
+priv fn stable_edge(value:f32,tolerance:f32,start:Vector2,end:Vector2,p:Vector2,sign:f32) -> f32 {
+    if value.abs() > tolerance { return value }
+    let forward = start.x < end.x || (start.x == end.x && start.y <= end.y)
+    let a = if forward { start } else { end }
+    let b = if forward { end } else { start }
+    let dx = b.x.to_f64()-a.x.to_f64()
+    let dy = b.y.to_f64()-a.y.to_f64()
+    let cross = dx*(p.y.to_f64()-a.y.to_f64())-dy*(p.x.to_f64()-a.x.to_f64())
+    cross.to_f32()*(if forward { sign } else { -sign })
+}
 priv fn mix3(x: u8, y: u8, z: u8, u: f32, v: f32, w: f32) -> u8 {
     byte((x.to_f32()*u+y.to_f32()*v+z.to_f32()*w).round())
 }
@@ -18,6 +30,9 @@ priv fn triangle_depth(mut img: Image, a: Vector2, b: Vector2, c: Vector2, ca: C
     let ab = b.sub(a).scale(sign)
     let bc = c.sub(b).scale(sign)
     let ca_edge = a.sub(c).scale(sign)
+    let abTolerance = (ab.x.abs()+ab.y.abs())*0.00001
+    let bcTolerance = (bc.x.abs()+bc.y.abs())*0.00001
+    let caTolerance = (ca_edge.x.abs()+ca_edge.y.abs())*0.00001
     let low = a.min(b).min(c).max(Vector2Zero())
     let high = a.max(b).max(c).min(Vector2 { x: img.width().to_f32(), y: img.height().to_f32() })
     if high.x <= low.x || high.y <= low.y { return }
@@ -27,7 +42,9 @@ priv fn triangle_depth(mut img: Image, a: Vector2, b: Vector2, c: Vector2, ca: C
             let u = bc.cross_product(p.sub(b))
             let v = ca_edge.cross_product(p.sub(c))
             let w = ab.cross_product(p.sub(a))
-            if !edge_accept(u,bc) || !edge_accept(v,ca_edge) || !edge_accept(w,ab) { continue }
+            if !edge_accept(stable_edge(u,bcTolerance,b,c,p,sign),bc) ||
+                !edge_accept(stable_edge(v,caTolerance,c,a,p,sign),ca_edge) ||
+                !edge_accept(stable_edge(w,abTolerance,a,b,p,sign),ab) { continue }
             let i = u/area.abs()
             let j = v/area.abs()
             let k = w/area.abs()

@@ -140,8 +140,14 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
         if std.os.args().contains("--curved-mesh") { provide { std.Unsafe,MeshRef } { curved_mesh_capture()? }; return }
         if std.os.args().contains("--mesh-tangents") { provide { std.Unsafe,MeshRef,AnimationRef } { tangent_capture()? }; return }
         if std.os.args().contains("--mesh-export") { provide { std.Unsafe,std.mem.Arena,MeshRef,ModelRef,MediaRef } { mesh_export_capture()? }; return }
+        if std.os.args().contains("--mesh-lifetime") {
+            emit("namespace bloodray\n\n// Captured raylib 6.2 vertex-buffer lifetime across eight load and unload cycles.\n")?
+            provide { std.Unsafe,MeshLifetimeRef,MeshRef,ModelRef,MediaRef } { mesh_lifetime_capture()? }
+            return
+        }
         if std.os.args().contains("--ray-collisions") { provide { RayRef,MeshRef,Spatial,std.Unsafe } { ray_capture()? }; return }
         if std.os.args().contains("--primitives3d") { provide { Primitive3dRef,Spatial,RasterProfile } { primitives3d_capture()? }; return }
+        if std.os.args().contains("--billboards") { provide { BillboardRef,MeshMaterialRef,TextureRef,Spatial,RasterProfile } { billboard_capture()? }; return }
         if std.os.args().contains("--mesh") { provide { std.Unsafe,MeshRef } { mesh_capture()? }; return }
         if std.os.args().contains("--outlines") { provide { std.Unsafe } { provide { OutlineRef } { capture_outlines()? } }; return }
         if std.os.args().contains("--fonts") { provide { std.mem.Arena,FontRef } { capture_fonts()? }; return }

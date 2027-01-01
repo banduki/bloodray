@@ -25,3 +25,11 @@ test "raylib 6.2 IsMaterialValid" {
 test "raylib 6.2 SetMaterialTexture" {
     assert material_texture_pixel() == Color { r:23,g:54,b:91,a:255 }
 }
+
+test "raylib 6.2 DrawModelEx" {
+    let image = model_ex_reference_image()
+    assert image.get_pixel(12,8) == Color { r:77,g:77,b:180,a:255 }
+    assert image.get_pixel(12,10) == Color { r:77,g:77,b:180,a:255 }
+    assert image.get_pixel(14,8) == Color { r:0,g:0,b:0,a:255 }
+    assert image.get_pixel(8,8) == Color { r:0,g:0,b:0,a:255 }
+}

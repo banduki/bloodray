@@ -1,5 +1,19 @@
 namespace bloodray
 
+fn model_ex_reference_image() -> Image {
+    let recorder = Recorder.new(16,16)
+    defer Recorder.close(move recorder)
+    provide { Record(recorder),Matrices(16,16) } {
+        let model = LoadModelFromMesh(GenMeshCube(1.5,1.5,1.0))
+        model.materials[0].maps[0].color = Color { r:180,g:90,b:230,a:255 }
+        ClearBackground(BLACK)
+        rlSetMatrixProjection(MatrixIdentity()); rlSetMatrixModelview(MatrixIdentity())
+        DrawModelEx(model,Vector3 { x:0.5,y:0.0,z:0.0 },Vector3 { x:0.0,y:0.0,z:1.0 },90.0,
+            Vector3 { x:0.5,y:0.25,z:1.0 },Color { r:110,g:220,b:200,a:255 })
+    }
+    recorder.take().replay()
+}
+
 fn material_texture_pixel() -> Color {
     let recorder = Recorder.new(16,16)
     defer Recorder.close(move recorder)
