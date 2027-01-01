@@ -136,6 +136,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
         if std.os.args().contains("--periodic-mesh") { provide { std.Unsafe,MeshRef } { periodic_mesh_capture()? }; return }
         if std.os.args().contains("--curved-mesh") { provide { std.Unsafe,MeshRef } { curved_mesh_capture()? }; return }
         if std.os.args().contains("--mesh-tangents") { provide { std.Unsafe,MeshRef,AnimationRef } { tangent_capture()? }; return }
+        if std.os.args().contains("--mesh-export") { provide { std.Unsafe,std.mem.Arena,MeshRef,ModelRef,MediaRef } { mesh_export_capture()? }; return }
         if std.os.args().contains("--ray-collisions") { provide { RayRef,MeshRef,Spatial,std.Unsafe } { ray_capture()? }; return }
         if std.os.args().contains("--primitives3d") { provide { Primitive3dRef,Spatial,RasterProfile } { primitives3d_capture()? }; return }
         if std.os.args().contains("--mesh") { provide { std.Unsafe,MeshRef } { mesh_capture()? }; return }

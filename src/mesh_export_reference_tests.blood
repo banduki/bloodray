@@ -1,0 +1,18 @@
+namespace bloodray
+
+// Captured from a generated cube exported and reloaded by raylib 6.2.
+test "raylib 6.2 ExportMesh" {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            let mesh = GenMeshCube(2.0,4.0,6.0)
+            assert ExportMesh(mesh,"cube.obj") == true
+            assert ExportMesh(mesh,"cube.txt") == false
+            let model = LoadModel("cube.obj")
+            assert model.meshes.len() == 1 && model.meshes[0].vertices.len() == 36
+            assert mesh_triangle_count(model.meshes[0]) == 12
+            let bounds = GetModelBoundingBox(model)
+            assert bounds.min == Vector3 { x:-1.0,y:-2.0,z:-3.0 }
+            assert bounds.max == Vector3 { x:1.0,y:2.0,z:3.0 }
+        }
+    }
+}

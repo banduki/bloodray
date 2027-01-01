@@ -115,7 +115,7 @@ The `--outlines` generator builds a minimal original sfnt in Blood. One glyph is
 
 ## Phase 8 initial model rendering
 
-`ExportMeshAsCode` writes Blood source for mesh geometry, both UV sets, colors, tangents, bone influences and animated arrays. Floating-point values currently use six decimal places, and uploaded GPU resources are not exported.
+An original cube OBJ exported and reloaded through each implementation matches native vertex and triangle counts and bounds. `ExportMeshAsCode` writes Blood source for mesh geometry, both UV sets, colors, tangents, bone influences and animated arrays. Floating-point values currently use six decimal places, and uploaded GPU resources are not exported.
 
 Native raylib full-image fixtures cover a triangle strip, cube, sphere, cylinder and axis-aligned wire cube. The software reference matches those captured cases. Metal hardware lines can place horizontal wire edges one pixel above the software/raylib reference; the real-window check currently allows only adjacent edge differences. Exact Metal line rasterization remains open.
 

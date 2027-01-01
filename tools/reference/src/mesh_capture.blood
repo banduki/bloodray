@@ -9,6 +9,7 @@ struct NativeMesh {
 extern service MeshRef {
     fn tangents(mesh:std.ffi.MutPtr<NativeMesh>) = "GenMeshTangents"
     fn bounds(move mesh:NativeMesh) -> NativeBounds = "GetMeshBoundingBox"
+    fn export(move mesh:NativeMesh,path:std.ffi.CStr) -> bool = "ExportMesh"
     fn cube(w:f32,h:f32,d:f32) -> NativeMesh = "GenMeshCube"
     fn plane(w:f32,d:f32,x:i32,z:i32) -> NativeMesh = "GenMeshPlane"
     fn poly(n:i32,r:f32) -> NativeMesh = "GenMeshPoly"
@@ -21,6 +22,27 @@ extern service MeshRef {
     fn heightmap(move image:Image,move size:Vector3) -> NativeMesh = "GenMeshHeightmap"
     fn cubicmap(move image:Image,move size:Vector3) -> NativeMesh = "GenMeshCubicmap"
     fn unload(move mesh:NativeMesh) = "UnloadMesh"
+}
+priv fn mesh_export_capture() needs { MeshRef,MediaRef,ModelRef,NativeBench,std.Unsafe,std.mem.Arena,std.sys.Fs,std.sys.Clock,std.sys.Stdio } fails { std.sys.IoError,std.Malformed } {
+    NativeBench.log_level(7); NativeBench.flags(128); NativeBench.open(32,24,c"mesh export capture")
+    defer NativeBench.close()
+    let root = ".bloodray-export-${std.sys.Clock.now()}"
+    std.sys.Fs.create_dir_mode(root,448)?
+    let mesh = MeshRef.cube(2.0,4.0,6.0)
+    defer MeshRef.unload(mesh)
+    let file = "${root}/cube.obj"; let unsupported = "${root}/cube.txt"
+    let written = MeshRef.export(mesh,std.ffi.CStr.from_str(file)?)
+    let invalid = MeshRef.export(mesh,std.ffi.CStr.from_str(unsupported)?)
+    let model = MediaRef.model(std.ffi.CStr.from_str(file)?)
+    defer MediaRef.drop_model(model)
+    assert model.meshes == 1 && model.mesh_ptr != 0
+    let native = std.ffi.Ptr.from_raw<NativeMesh>(model.mesh_ptr).read()
+    let vertices = native.vertexCount; let triangles = native.triangleCount
+    let bounds = ModelRef.bounds(model)
+    let x0=bounds.min.x; let y0=bounds.min.y; let z0=bounds.min.z
+    let x1=bounds.max.x; let y1=bounds.max.y; let z1=bounds.max.z
+    emit("namespace bloodray\n\n// Captured from a generated cube exported and reloaded by raylib 6.2.\ntest \"raylib 6.2 ExportMesh\" {\n    provide { std.sys.MemFs() } {\n        provide { FileAccess(FileContext {}) } {\n            let mesh = GenMeshCube(2.0,4.0,6.0)\n            assert ExportMesh(mesh,\"cube.obj\") == ${written}\n            assert ExportMesh(mesh,\"cube.txt\") == ${invalid}\n            let model = LoadModel(\"cube.obj\")\n            assert model.meshes.len() == 1 && model.meshes[0].vertices.len() == ${vertices}\n            assert mesh_triangle_count(model.meshes[0]) == ${triangles}\n            let bounds = GetModelBoundingBox(model)\n            assert bounds.min == Vector3 { x:${x0},y:${y0},z:${z0} }\n            assert bounds.max == Vector3 { x:${x1},y:${y1},z:${z1} }\n        }\n    }\n}\n")?
+    std.sys.Fs.remove_tree(root)?
 }
 priv fn tangent_capture() needs { MeshRef,AnimationRef,NativeBench,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
     NativeBench.log_level(7)
