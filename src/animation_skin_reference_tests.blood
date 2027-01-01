@@ -1,0 +1,9 @@
+namespace bloodray
+
+// Captured from raylib 6.2 with a nonuniformly scaled bone and partial weights.
+test "native animated mesh normal" {
+    let normals = animated_normal_fixture()
+    assert normals[0] == Vector3 { x:0.5,y:0.0,z:0.0 }
+    assert normals[1] == Vector3 { x:0.125,y:0.0,z:0.0 }
+    assert normals[2] == Vector3 { x:0.25,y:0.0,z:0.0 }
+}

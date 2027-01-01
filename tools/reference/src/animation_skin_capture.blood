@@ -1,0 +1,48 @@
+namespace reference
+
+priv fn native_floats(values:[f32]) -> std.ffi.Ptr<u8> needs { AnimationRef,std.Unsafe } {
+    let memory = AnimationRef.allocate((values.len()*4).to_u32())
+    let pointer = std.ffi.MutPtr.from_raw<f32>(memory.raw())
+    for i in 0..values.len() { pointer.add(i).write(values[i]) }
+    memory
+}
+priv fn animation_skin_capture() needs { AnimationRef,MeshUploadRef,ModelRef,MediaRef,NativeBench,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7); NativeBench.flags(128); NativeBench.open(32,24,c"animation normal capture")
+    defer NativeBench.close()
+    let positions = native_floats([0.0f32,0.0,0.0,1.0,0.0,0.0,0.0,1.0,0.0])
+    let normals = native_floats([1.0f32,0.0,0.0,1.0,0.0,0.0,1.0,0.0,0.0])
+    let weights = native_floats([1.0f32,0.0,0.0,0.0,0.25,0.0,0.0,0.0,0.5,0.0,0.0,0.0])
+    let ids = AnimationRef.allocate(12)
+    let idValues = std.ffi.MutPtr.from_raw<u8>(ids.raw())
+    for i in 0u64..12 { idValues.add(i).write(0) }
+    let animatedPositions = native_floats([0.0f32,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0])
+    let animatedNormals = native_floats([0.0f32,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0])
+    let meshMemory = AnimationRef.allocate(std.mem.size_of<NativeMesh>().to_u32())
+    defer AnimationRef.release(meshMemory)
+    let mesh = std.ffi.MutPtr.from_raw<NativeMesh>(meshMemory.raw())
+    mesh.write(NativeMesh { vertexCount:3,triangleCount:1,vertices:std.ffi.Ptr.from_raw<f32>(positions.raw()),uv:std.ffi.Ptr.from_raw<f32>(0),uv2:0,
+        normals:std.ffi.Ptr.from_raw<f32>(normals.raw()),tangents:0,colors:0,indices:0,boneCount:1,boneIndices:ids.raw(),boneWeights:weights.raw(),
+        animVertices:animatedPositions.raw(),animNormals:animatedNormals.raw(),vao:0,vbo:0 })
+    MeshUploadRef.upload(mesh,true)
+    let base = ModelRef.from_mesh(mesh.read())
+    defer MediaRef.drop_model(base)
+    let bind = AnimationRef.allocate(40); let current = AnimationRef.allocate(40); let bones = AnimationRef.allocate(36); let matrices = AnimationRef.allocate(64)
+    let pose = AnimationRef.allocate(40); let poses = AnimationRef.allocate(8)
+    defer AnimationRef.release(bind); defer AnimationRef.release(current); defer AnimationRef.release(bones); defer AnimationRef.release(matrices)
+    defer AnimationRef.release(pose); defer AnimationRef.release(poses)
+    let identity = NativeTransform { translation:Vector3 { x:0.0,y:0.0,z:0.0 },rotation:Vector4 { x:0.0,y:0.0,z:0.0,w:1.0 },scale:Vector3 { x:1.0,y:1.0,z:1.0 } }
+    let scaled = NativeTransform { scale:Vector3 { x:2.0,y:1.0,z:1.0 },..identity }
+    std.ffi.MutPtr.from_raw<NativeTransform>(bind.raw()).write(identity)
+    std.ffi.MutPtr.from_raw<NativeTransform>(pose.raw()).write(scaled)
+    std.ffi.MutPtr.from_raw<u64>(poses.raw()).write(pose.raw())
+    let model = ProbeModel { bone_count:1,bones:bones.raw(),bind_pose:bind.raw(),pose:current.raw(),matrices:matrices.raw(),..base }
+    let animation = NativeAnimation { name:[0;32],boneCount:1,frameCount:1,poses:poses.raw() }
+    AnimationRef.update(model,animation,0.0)
+    let normal = std.ffi.Ptr.from_raw<f32>(animatedNormals.raw())
+    emit("namespace bloodray\n\n// Captured from raylib 6.2 with a nonuniformly scaled bone and partial weights.\ntest \"native animated mesh normal\" {\n    let normals = animated_normal_fixture()\n")?
+    for i in 0u64..3 {
+        let p = normal.add(i*3); let x=p.read(); let y=p.add(1).read(); let z=p.add(2).read()
+        emit("    assert normals[${i}] == Vector3 { x:${x},y:${y},z:${z} }\n")?
+    }
+    emit("}\n")?
+}

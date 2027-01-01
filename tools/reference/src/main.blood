@@ -119,6 +119,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
         if std.os.args().contains("--codecs") { provide { std.Unsafe } { provide { std.mem.Arena,CodecRef } { capture_codecs()? } }; return }
         if std.os.args().contains("--animation-file") { provide { std.Unsafe,std.mem.Arena,AnimationFileRef } { animation_file_capture()? }; return }
         if std.os.args().contains("--animation") { provide { std.Unsafe,AnimationRef } { animation_capture()? }; return }
+        if std.os.args().contains("--animation-skin") { provide { std.Unsafe,AnimationRef,MeshUploadRef,ModelRef,MediaRef } { animation_skin_capture()? }; return }
         if std.os.args().contains("--iqm-animation") { provide { std.Unsafe,std.mem.Arena,AnimationFileRef } { iqm_animation_capture()? }; return }
         if std.os.args().contains("--m3d-texture") { provide { std.Unsafe,std.mem.Arena,MediaRef,M3dTextureRef,Raster,CoreRef } { m3d_texture_capture()? }; return }
         if std.os.args().contains("--m3d-material") { provide { std.Unsafe,std.mem.Arena,MediaRef } { m3d_material_capture()? }; return }

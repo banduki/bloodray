@@ -64,10 +64,9 @@ priv fn apply_animation(mut model:Model,a:ModelAnimation,frameA:f32,b:ModelAnima
                 vertices[i] = vertices[i].add(Vector3Transform(mesh.vertices[i],matrices[index]).scale(w[slot]))
                 if !normals.is_empty() {
                     let normal_matrix = MatrixTranspose(MatrixInvert(matrices[index]))
-                    normals[i] = normals[i].add(mesh_normal(mesh.normals[i],normal_matrix).scale(w[slot]))
+                    normals[i] = normals[i].add(Vector3Transform(mesh.normals[i],normal_matrix).scale(w[slot]))
                 }
             }
-            if !normals.is_empty() { normals[i] = normals[i].normalize() }
         }
         mesh.animVertices = move vertices
         mesh.animNormals = move normals

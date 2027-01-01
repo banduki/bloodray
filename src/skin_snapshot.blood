@@ -29,9 +29,8 @@ fn SkinSnapshot.vertex(s:SkinSnapshot,index:u64,v:ClipVertex) -> Option<ClipVert
         let bone = influence.ids[j].to_u64()
         if bone >= s.bones.len() || bone >= s.normals.len() { return .None }
         position = Vector3Add(position,Vector3Scale(Vector3Transform(source,s.bones[bone]),weight))
-        normal = Vector3Add(normal,Vector3Scale(mesh_normal(v.normal,s.normals[bone]),weight))
+        normal = Vector3Add(normal,Vector3Scale(Vector3Transform(v.normal,s.normals[bone]),weight))
     }
-    normal = normal.normalize()
     if !position.x.is_finite() || !position.y.is_finite() || !position.z.is_finite() ||
         !normal.x.is_finite() || !normal.y.is_finite() || !normal.z.is_finite() { return .None }
     .Some(ClipVertex { position:Vector4 { x:position.x,y:position.y,z:position.z,w:1.0 },normal,..v })

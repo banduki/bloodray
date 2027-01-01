@@ -54,3 +54,13 @@ priv fn single_bone_model() -> Model {
 priv fn single_bone_animation() -> ModelAnimation {
     ModelAnimation { boneCount:1,keyframePoses:[[Transform {}],[Transform { translation:Vector3 { x:4.0,y:2.0,z:-2.0 } }]] }
 }
+fn animated_normal_fixture() -> Vec<Vector3> {
+    let mesh = Mesh { vertices:[Vector3Zero(),Vector3 { x:1.0,y:0.0,z:0.0 },Vector3 { x:0.0,y:1.0,z:0.0 }],
+        normals:Vec.filled<Vector3>(3,Vector3 { x:1.0,y:0.0,z:0.0 }),boneIndices:Vec.filled<[u8;4]>(3,[0u8,0,0,0]),
+        boneWeights:[Vector4 { x:1.0,y:0.0,z:0.0,w:0.0 },Vector4 { x:0.25,y:0.0,z:0.0,w:0.0 },Vector4 { x:0.5,y:0.0,z:0.0,w:0.0 }] }
+    let model = LoadModelFromMesh(move mesh)
+    model.skeleton = ModelSkeleton { bones:[BoneInfo { name:"root" }],bindPose:[Transform {}] }
+    let anim = ModelAnimation { boneCount:1,keyframePoses:[[Transform { scale:Vector3 { x:2.0,y:1.0,z:1.0 } }]] }
+    provide { MeshLibrary } { UpdateModelAnimation(mut model,anim,0.0) }
+    model.meshes[0].animNormals.clone()
+}
