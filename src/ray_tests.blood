@@ -1,5 +1,19 @@
 namespace bloodray
 
+fn ray_test_box() -> BoundingBox { BoundingBox { min:Vector3 { x:-1.0,y:-1.0,z:-1.0 },max:Vector3One() } }
+fn ray_test_ray() -> Ray { Ray { position:Vector3 { x:0.0,y:0.0,z:3.0 },direction:Vector3 { x:0.0,y:0.0,z:-1.0 } } }
+fn ray_test_reverse() -> Ray { Ray { position:Vector3 { x:0.0,y:0.0,z:3.0 },direction:Vector3 { x:0.0,y:0.0,z:1.0 } } }
+fn ray_test_inside() -> Ray { Ray { position:Vector3Zero(),direction:Vector3 { x:1.0,y:0.0,z:0.0 } } }
+fn ray_test_a() -> Vector3 { Vector3 { x:-1.0,y:-1.0,z:0.0 } }
+fn ray_test_b() -> Vector3 { Vector3 { x:1.0,y:-1.0,z:0.0 } }
+fn ray_test_c() -> Vector3 { Vector3 { x:1.0,y:1.0,z:0.0 } }
+fn ray_test_d() -> Vector3 { Vector3 { x:-1.0,y:1.0,z:0.0 } }
+fn ray_reference(hit:RayCollision,expected:bool,values:[f32;7]) {
+    assert hit.hit == expected
+    let actual = [hit.distance,hit.point.x,hit.point.y,hit.point.z,hit.normal.x,hit.normal.y,hit.normal.z]
+    for i in 0u64..7 { assert (actual[i]-values[i]).abs() < 0.00001 }
+}
+
 test "center picking ray intersects sphere box and quad at expected depths" {
     let eye = Vector3 { x: 0.0, y: 0.0, z: 4.0 }
     let camera = Camera3D { position: eye, target: Vector3Zero() }

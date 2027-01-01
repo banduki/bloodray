@@ -1,0 +1,60 @@
+namespace reference
+
+@repr(C) @derive(Copy) struct NativeRay { position:Vector3,direction:Vector3 }
+@repr(C) @derive(Copy) struct NativeBox { min:Vector3,max:Vector3 }
+@repr(C) @derive(Copy) struct NativeHit { hit:bool,distance:f32,point:Vector3,normal:Vector3 }
+extern service RayRef {
+    fn spheres(move a:Vector3,r:f32,move b:Vector3,s:f32) -> bool = "CheckCollisionSpheres"
+    fn boxes(move a:NativeBox,move b:NativeBox) -> bool = "CheckCollisionBoxes"
+    fn box_sphere(move a:NativeBox,move b:Vector3,r:f32) -> bool = "CheckCollisionBoxSphere"
+    fn sphere(move ray:NativeRay,move center:Vector3,r:f32) -> NativeHit = "GetRayCollisionSphere"
+    fn box(move ray:NativeRay,move bounds:NativeBox) -> NativeHit = "GetRayCollisionBox"
+    fn triangle(move ray:NativeRay,move a:Vector3,move b:Vector3,move c:Vector3) -> NativeHit = "GetRayCollisionTriangle"
+    fn quad(move ray:NativeRay,move a:Vector3,move b:Vector3,move c:Vector3,move d:Vector3) -> NativeHit = "GetRayCollisionQuad"
+    fn mesh(move ray:NativeRay,move mesh:NativeMesh,move transform:Matrix) -> NativeHit = "GetRayCollisionMesh"
+}
+priv fn emit_hit(call:str,hit:NativeHit) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let distance = hit.distance
+    let x = hit.point.x; let y = hit.point.y; let z = hit.point.z
+    let nx = hit.normal.x; let ny = hit.normal.y; let nz = hit.normal.z
+    let hitFlag = hit.hit
+    emit("    ray_reference(${call},${hitFlag},[${distance},${x},${y},${z},${nx},${ny},${nz}])\n")?
+}
+priv fn ray_capture() needs { RayRef,MeshRef,NativeBench,Spatial,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7); NativeBench.flags(128); NativeBench.open(32,24,c"ray capture")
+    defer NativeBench.close()
+    let zero = Vector3 { x:0.0,y:0.0,z:0.0 }
+    let a = Vector3 { x:-1.0,y:-1.0,z:0.0 }; let b = Vector3 { x:1.0,y:-1.0,z:0.0 }
+    let c = Vector3 { x:1.0,y:1.0,z:0.0 }; let d = Vector3 { x:-1.0,y:1.0,z:0.0 }
+    let bounds = NativeBox { min:Vector3 { x:-1.0,y:-1.0,z:-1.0 },max:Vector3 { x:1.0,y:1.0,z:1.0 } }
+    let touching = NativeBox { min:Vector3 { x:1.0,y:0.0,z:0.0 },max:Vector3 { x:2.0,y:1.0,z:1.0 } }
+    let near = Vector3 { x:2.0,y:0.0,z:0.0 }; let far = Vector3 { x:3.0,y:0.0,z:0.0 }
+    let ray = NativeRay { position:Vector3 { x:0.0,y:0.0,z:3.0 },direction:Vector3 { x:0.0,y:0.0,z:-1.0 } }
+    let reverse = NativeRay { position:ray.position,direction:Vector3 { x:0.0,y:0.0,z:1.0 } }
+    let inside = NativeRay { position:zero,direction:Vector3 { x:1.0,y:0.0,z:0.0 } }
+    let s1 = RayRef.spheres(zero,1.0,near,1.0); let s2 = RayRef.spheres(zero,1.0,far,1.0)
+    let b1 = RayRef.boxes(bounds,touching); let b2 = RayRef.box_sphere(bounds,near,1.0)
+    emit("namespace bloodray\n\n// Captured from raylib 6.2 with synthetic collision geometry.\ntest \"raylib 6.2 CheckCollisionSpheres\" {\n    assert CheckCollisionSpheres(Vector3Zero(),1.0,Vector3 { x:2.0,y:0.0,z:0.0 },1.0) == ${s1}\n    assert CheckCollisionSpheres(Vector3Zero(),1.0,Vector3 { x:3.0,y:0.0,z:0.0 },1.0) == ${s2}\n}\n")?
+    emit("test \"raylib 6.2 CheckCollisionBoxes\" {\n    assert CheckCollisionBoxes(ray_test_box(),BoundingBox { min:Vector3 { x:1.0,y:0.0,z:0.0 },max:Vector3 { x:2.0,y:1.0,z:1.0 } }) == ${b1}\n}\n")?
+    emit("test \"raylib 6.2 CheckCollisionBoxSphere\" {\n    assert CheckCollisionBoxSphere(ray_test_box(),Vector3 { x:2.0,y:0.0,z:0.0 },1.0) == ${b2}\n}\n")?
+    emit("test \"raylib 6.2 GetRayCollisionSphere\" {\n")?
+    emit_hit("GetRayCollisionSphere(ray_test_ray(),Vector3Zero(),1.0)",RayRef.sphere(ray,zero,1.0))?
+    emit_hit("GetRayCollisionSphere(ray_test_reverse(),Vector3Zero(),1.0)",RayRef.sphere(reverse,zero,1.0))?
+    emit_hit("GetRayCollisionSphere(ray_test_inside(),Vector3Zero(),1.0)",RayRef.sphere(inside,zero,1.0))?
+    emit("}\n\ntest \"raylib 6.2 GetRayCollisionBox\" {\n")?
+    emit_hit("GetRayCollisionBox(ray_test_ray(),ray_test_box())",RayRef.box(ray,bounds))?
+    emit_hit("GetRayCollisionBox(ray_test_reverse(),ray_test_box())",RayRef.box(reverse,bounds))?
+    emit_hit("GetRayCollisionBox(ray_test_inside(),ray_test_box())",RayRef.box(inside,bounds))?
+    emit("}\n\ntest \"raylib 6.2 GetRayCollisionTriangle\" {\n")?
+    emit_hit("GetRayCollisionTriangle(ray_test_ray(),ray_test_a(),ray_test_b(),ray_test_c())",RayRef.triangle(ray,a,b,c))?
+    emit_hit("GetRayCollisionTriangle(ray_test_reverse(),ray_test_a(),ray_test_b(),ray_test_c())",RayRef.triangle(reverse,a,b,c))?
+    emit("}\n\ntest \"raylib 6.2 GetRayCollisionQuad\" {\n")?
+    emit_hit("GetRayCollisionQuad(ray_test_ray(),ray_test_a(),ray_test_b(),ray_test_c(),ray_test_d())",RayRef.quad(ray,a,b,c,d))?
+    emit_hit("GetRayCollisionQuad(ray_test_reverse(),ray_test_a(),ray_test_b(),ray_test_c(),ray_test_d())",RayRef.quad(reverse,a,b,c,d))?
+    emit("}\n\ntest \"raylib 6.2 GetRayCollisionMesh\" {\n")?
+    let mesh = MeshRef.cube(2.0,2.0,2.0)
+    emit_hit("GetRayCollisionMesh(ray_test_ray(),GenMeshCube(2.0,2.0,2.0),MatrixIdentity())",RayRef.mesh(ray,mesh,Spatial.op_MatrixIdentity()))?
+    emit_hit("GetRayCollisionMesh(ray_test_reverse(),GenMeshCube(2.0,2.0,2.0),MatrixIdentity())",RayRef.mesh(reverse,mesh,Spatial.op_MatrixIdentity()))?
+    MeshRef.unload(mesh)
+    emit("}\n")?
+}

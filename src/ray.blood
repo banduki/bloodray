@@ -87,11 +87,12 @@ pub fn GetRayCollisionBox(ray: Ray, bounds: BoundingBox) -> RayCollision {
         }
         if front > first { first = front; entering = normal }
         if back < last { last = back; leaving = normal }
-        if last < first || last < 0.0 { return RayCollision {} }
+        if last < first { return RayCollision {} }
     }
-    let distance = if first >= 0.0 { first } else { last }
-    let normal = if first >= 0.0 { entering } else { leaving }
-    RayCollision { hit: true, distance, normal, point: ray.at(distance) }
+    let outside = first >= 0.0 || last < 0.0
+    let distance = if outside { first } else { last }
+    let normal = if outside { entering } else { leaving }
+    RayCollision { hit: last >= 0.0, distance, normal, point: ray.at(distance) }
 }
 
 pub fn GetRayCollisionTriangle(ray: Ray, a: Vector3, b: Vector3, c: Vector3) -> RayCollision {

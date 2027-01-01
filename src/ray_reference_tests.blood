@@ -1,0 +1,39 @@
+namespace bloodray
+
+// Captured from raylib 6.2 with synthetic collision geometry.
+test "raylib 6.2 CheckCollisionSpheres" {
+    assert CheckCollisionSpheres(Vector3Zero(),1.0,Vector3 { x:2.0,y:0.0,z:0.0 },1.0) == true
+    assert CheckCollisionSpheres(Vector3Zero(),1.0,Vector3 { x:3.0,y:0.0,z:0.0 },1.0) == false
+}
+test "raylib 6.2 CheckCollisionBoxes" {
+    assert CheckCollisionBoxes(ray_test_box(),BoundingBox { min:Vector3 { x:1.0,y:0.0,z:0.0 },max:Vector3 { x:2.0,y:1.0,z:1.0 } }) == true
+}
+test "raylib 6.2 CheckCollisionBoxSphere" {
+    assert CheckCollisionBoxSphere(ray_test_box(),Vector3 { x:2.0,y:0.0,z:0.0 },1.0) == true
+}
+test "raylib 6.2 GetRayCollisionSphere" {
+    ray_reference(GetRayCollisionSphere(ray_test_ray(),Vector3Zero(),1.0),true,[2.0,0.0,0.0,1.0,0.0,0.0,1.0])
+    ray_reference(GetRayCollisionSphere(ray_test_reverse(),Vector3Zero(),1.0),false,[0.0,0.0,0.0,0.0,0.0,0.0,0.0])
+    ray_reference(GetRayCollisionSphere(ray_test_inside(),Vector3Zero(),1.0),true,[1.0,1.0,0.0,0.0,-1.0,-0.0,-0.0])
+}
+
+test "raylib 6.2 GetRayCollisionBox" {
+    ray_reference(GetRayCollisionBox(ray_test_ray(),ray_test_box()),true,[2.0,0.0,0.0,1.0,0.0,0.0,1.0])
+    ray_reference(GetRayCollisionBox(ray_test_reverse(),ray_test_box()),false,[-4.0,0.0,0.0,-1.0,0.0,0.0,-1.0])
+    ray_reference(GetRayCollisionBox(ray_test_inside(),ray_test_box()),true,[1.0,1.0,0.0,0.0,-1.0,-0.0,-0.0])
+}
+
+test "raylib 6.2 GetRayCollisionTriangle" {
+    ray_reference(GetRayCollisionTriangle(ray_test_ray(),ray_test_a(),ray_test_b(),ray_test_c()),true,[3.0,0.0,0.0,0.0,0.0,0.0,1.0])
+    ray_reference(GetRayCollisionTriangle(ray_test_reverse(),ray_test_a(),ray_test_b(),ray_test_c()),false,[0.0,0.0,0.0,0.0,0.0,0.0,0.0])
+}
+
+test "raylib 6.2 GetRayCollisionQuad" {
+    ray_reference(GetRayCollisionQuad(ray_test_ray(),ray_test_a(),ray_test_b(),ray_test_c(),ray_test_d()),true,[3.0,0.0,0.0,0.0,0.0,0.0,1.0])
+    ray_reference(GetRayCollisionQuad(ray_test_reverse(),ray_test_a(),ray_test_b(),ray_test_c(),ray_test_d()),false,[0.0,0.0,0.0,0.0,0.0,0.0,0.0])
+}
+
+test "raylib 6.2 GetRayCollisionMesh" {
+    ray_reference(GetRayCollisionMesh(ray_test_ray(),GenMeshCube(2.0,2.0,2.0),MatrixIdentity()),true,[2.0,0.0,0.0,1.0,0.0,0.0,1.0])
+    ray_reference(GetRayCollisionMesh(ray_test_reverse(),GenMeshCube(2.0,2.0,2.0),MatrixIdentity()),false,[0.0,0.0,0.0,0.0,0.0,0.0,0.0])
+}
