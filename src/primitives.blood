@@ -107,13 +107,8 @@ pub fn DrawCube(p: Vector3,w: f32,h: f32,d: f32,c: Color) needs { Drawing, Rende
     DrawCubeV(p,Vector3 { x: w,y: h,z: d },c)
 }
 pub fn DrawBoundingBox(bounds: BoundingBox,c: Color) needs { Drawing, RenderState } {
-    let v = box_corners(bounds.min,bounds.max)
-    let steps: [u64;3] = [1,2,4]
-    for i in 0..8 {
-        for step in steps {
-            if (i & step) == 0 { DrawLine3D(v[i],v[i+step],c) }
-        }
-    }
+    let size = Vector3 { x:(bounds.max.x-bounds.min.x).abs(),y:(bounds.max.y-bounds.min.y).abs(),z:(bounds.max.z-bounds.min.z).abs() }
+    DrawCubeWiresV(bounds.min.add(size.scale(0.5)),size,c)
 }
 pub fn DrawCubeWiresV(p: Vector3,size: Vector3,c: Color) needs { Drawing, RenderState } {
     let half = size.scale(0.5)

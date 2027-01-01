@@ -509,7 +509,7 @@ DrawModel	src/model.blood	fixture	untested	untested	untested	untested	untested
 DrawModelEx	src/model.blood	untested	untested	untested	untested	untested	untested
 DrawModelWires	src/model.blood	untested	untested	untested	untested	untested	untested
 DrawModelWiresEx	src/model.blood	untested	untested	untested	untested	untested	untested
-DrawBoundingBox	src/primitives.blood	untested	untested	untested	untested	untested	untested
+DrawBoundingBox	src/primitives.blood	fixture	untested	untested	untested	untested	untested
 DrawBillboard	src/billboard.blood	untested	untested	untested	untested	untested	untested
 DrawBillboardRec	src/billboard.blood	untested	untested	untested	untested	untested	untested
 DrawBillboardPro	src/billboard.blood	untested	untested	untested	untested	untested	untested

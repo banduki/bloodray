@@ -14,6 +14,7 @@ extern service Primitive3dRef {
     fn ray(move ray:NativeRay,move color:Color) = "DrawRay"
     fn wire_cube(move pos:Vector3,w:f32,h:f32,d:f32,move color:Color) = "DrawCubeWires"
     fn wire_cubev(move pos:Vector3,move size:Vector3,move color:Color) = "DrawCubeWiresV"
+    fn bounds(move box:NativeBox,move color:Color) = "DrawBoundingBox"
 }
 priv fn primitives3d_capture() needs { Primitive3dRef,NativeBench,RasterProfile,Spatial,std.sys.Stdio } fails { std.sys.IoError } {
     NativeBench.log_level(7); NativeBench.flags(128); NativeBench.open(16,16,c"3D primitive capture")
@@ -144,4 +145,15 @@ priv fn primitives3d_capture() needs { Primitive3dRef,NativeBench,RasterProfile,
         }
         emit("}\n")?
     }
+    NativeBench.clear()
+    Primitive3dRef.bounds(NativeBox { min:Vector3 { x:-0.75,y:-0.75,z:-0.5 },max:Vector3 { x:0.75,y:0.75,z:0.5 } },Color { r:255,g:255,b:255,a:255 })
+    RasterProfile.flush()
+    NativeBench.read(0,0,16,16,0x1908,0x1401,mut pixels)
+    emit("\ntest \"raylib 6.2 DrawBoundingBox\" {\n    let image = primitive3d_scene(13)\n")?
+    for y in 0u64..16 {
+        let row = ""
+        for x in 0u64..16 { row.push(if pixels[((15-y)*16+x)*4] == 0 { "0" } else { "1" }) }
+        emit("    primitive3d_row(image,${y},\"${row}\")\n")?
+    }
+    emit("}\n")?
 }
