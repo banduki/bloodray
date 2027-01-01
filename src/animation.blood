@@ -49,12 +49,16 @@ priv fn apply_animation(mut model:Model,a:ModelAnimation,frameA:f32,b:ModelAnima
     }
     // Build all output arrays before replacing the currently visible pose.
     let meshes = model.meshes.clone()
+    let normalMatrices:Vec<Matrix> = []
     for mesh in mut meshes {
         let count = mesh.vertices.len()
         if mesh.boneIndices.is_empty() && mesh.boneWeights.is_empty() { continue }
         if mesh.boneIndices.len() != count || mesh.boneWeights.len() != count || (!mesh.normals.is_empty() && mesh.normals.len() != count) { return }
         let vertices = Vec.filled<Vector3>(count,Vector3Zero())
         let normals = if mesh.normals.is_empty() { Vec.new<Vector3>() } else { Vec.filled<Vector3>(count,Vector3Zero()) }
+        if !normals.is_empty() && normalMatrices.is_empty() {
+            for matrix in matrices { normalMatrices.push(MatrixTranspose(MatrixInvert(matrix))) }
+        }
         for i in 0..count {
             let weights = mesh.boneWeights[i]
             let w = [weights.x,weights.y,weights.z,weights.w]
@@ -65,8 +69,7 @@ priv fn apply_animation(mut model:Model,a:ModelAnimation,frameA:f32,b:ModelAnima
                 if index >= matrices.len() { return }
                 vertices[i] = vertices[i].add(Vector3Transform(mesh.vertices[i],matrices[index]).scale(w[slot]))
                 if !normals.is_empty() {
-                    let normal_matrix = MatrixTranspose(MatrixInvert(matrices[index]))
-                    normals[i] = normals[i].add(Vector3Transform(mesh.normals[i],normal_matrix).scale(w[slot]))
+                    normals[i] = normals[i].add(Vector3Transform(mesh.normals[i],normalMatrices[index]).scale(w[slot]))
                 }
             }
         }

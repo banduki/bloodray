@@ -17,6 +17,7 @@ extern service Primitive3dRef {
     fn bounds(move box:NativeBox,move color:Color) = "DrawBoundingBox"
     fn plane(move pos:Vector3,move size:Vector2,move color:Color) = "DrawPlane"
     fn capsule(move start:Vector3,move end:Vector3,r:f32,rings:i32,slices:i32,move color:Color) = "DrawCapsule"
+    fn grid(slices:i32,spacing:f32) = "DrawGrid"
 }
 priv fn primitives3d_capture() needs { Primitive3dRef,NativeBench,RasterProfile,Spatial,std.sys.Stdio } fails { std.sys.IoError } {
     NativeBench.log_level(7); NativeBench.flags(128); NativeBench.open(16,16,c"3D primitive capture")
@@ -180,6 +181,19 @@ priv fn primitives3d_capture() needs { Primitive3dRef,NativeBench,RasterProfile,
         let row = ""
         for x in 0u64..16 { row.push(if pixels[((15-y)*16+x)*4] == 0 { "0" } else { "1" }) }
         emit("    primitive3d_row(image,${y},\"${row}\")\n")?
+    }
+    emit("}\n")?
+    NativeBench.clear()
+    RasterProfile.view(Spatial.op_MatrixRotateX(1.5707963))
+    Primitive3dRef.grid(4,0.375)
+    RasterProfile.flush()
+    NativeBench.read(0,0,16,16,0x1908,0x1401,mut pixels)
+    emit("\ntest \"raylib 6.2 DrawGrid\" {\n    let image = primitive_grid_reference_image()\n")?
+    for point in [[8i32,6],[9i32,8],[0i32,0],[10i32,3]] {
+        let x=point[0]; let y=point[1]
+        let p = ((15-y)*16+x).to_u64()*4
+        let r=pixels[p]; let g=pixels[p+1]; let b=pixels[p+2]; let a=pixels[p+3]
+        emit("    assert image.get_pixel(${x},${y}) == Color { r:${r},g:${g},b:${b},a:${a} }\n")?
     }
     emit("}\n")?
 }

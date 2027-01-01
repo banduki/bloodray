@@ -499,7 +499,7 @@ DrawCapsule	src/shapes3d.blood	fixture	untested	untested	untested	untested	untes
 DrawCapsuleWires	src/shapes3d.blood	untested	untested	untested	untested	untested	untested
 DrawPlane	src/primitives.blood	fixture	untested	untested	untested	untested	untested
 DrawRay	src/primitives.blood	fixture	untested	untested	untested	untested	untested
-DrawGrid	src/primitives.blood	untested	untested	untested	untested	untested	untested
+DrawGrid	src/primitives.blood	fixture	untested	untested	untested	untested	untested
 LoadModel	src/obj.blood	fixture	untested	untested	untested	untested	untested
 LoadModelFromMesh	src/model.blood	fixture	untested	untested	untested	untested	untested
 IsModelValid	src/model.blood	fixture	untested	untested	untested	untested	untested

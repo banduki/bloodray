@@ -78,12 +78,13 @@ pub fn DrawTriangleStrip3D(p: [Vector3],color: Color) needs { Drawing, RenderSta
     }
 }
 pub fn DrawGrid(slices: i32, spacing: f32) needs { Drawing, RenderState } {
-    if slices < 1 { return }
+    if slices < 1 || !spacing.is_finite() { return }
     let half = slices/2
     let extent = half.to_f32()*spacing
     for i in 0i32..half*2+1 {
         let v = (i-half).to_f32()*spacing
-        let color = if i == half { DARKGRAY } else { LIGHTGRAY }
+        let gray:u8 = if i == half { 127 } else { 191 }
+        let color = Color { r:gray,g:gray,b:gray }
         DrawLine3D(Vector3 { x: v,y: 0.0,z: -extent },Vector3 { x: v,y: 0.0,z: extent },color)
         DrawLine3D(Vector3 { x: -extent,y: 0.0,z: v },Vector3 { x: extent,y: 0.0,z: v },color)
     }

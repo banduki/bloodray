@@ -33,3 +33,13 @@ fn primitive3d_row(image:Image,y:i32,expected:str) {
     assert row.len() == 16
     for x in 0u64..16 { assert image.get_pixel(x.to_i32(),y) == if row[x] == 48 { BLACK } else { WHITE } }
 }
+fn primitive_grid_reference_image() -> Image {
+    let recorder = Recorder.new(16,16)
+    defer Recorder.close(move recorder)
+    provide { Record(recorder),Matrices(16,16) } {
+        ClearBackground(BLACK)
+        rlSetMatrixProjection(MatrixIdentity()); rlSetMatrixModelview(MatrixRotateX(1.5707963))
+        DrawGrid(4,0.375)
+    }
+    recorder.take().replay()
+}
