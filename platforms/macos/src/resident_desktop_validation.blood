@@ -268,12 +268,16 @@ priv fn desktop_upload_verify(r:view bloodray.Recorder,expectedRecorder:view blo
         bloodray.DrawMesh(gpu.meshes[0],material,left)
         bloodray.UpdateModelAnimation(mut gpu,animation,1.0)
         bloodray.DrawMesh(gpu.meshes[0],material,right)
+        bloodray.DrawMeshInstanced(gpu.meshes[0],material,[right],1)
         bloodray.EndDrawing()
     }
-    if ResidentDrawing.resolved_count() != 1 { bloodray.UnloadModel(move gpu); return 161 }
+    if ResidentDrawing.resolved_count() != 2 || ResidentDrawing.resolved_skin_count() != 2 { bloodray.UnloadModel(move gpu); return 161 }
     let .Some(animateImage) = bloodray.Desktop.capture() else { bloodray.UnloadModel(move gpu); return 162 }
     for y in 0i32..64 { for x in 0i32..64 { if animateImage.get_pixel(x,y) != expectedAnimation.get_pixel(x,y) { bloodray.UnloadModel(move gpu); return 163 } } }
     bloodray.UnloadModel(move gpu)
+    bloodray.BeginDrawing(); r.repeat(); bloodray.EndDrawing()
+    let .Some(replayedSkin) = bloodray.Desktop.capture() else { return 168 }
+    for y in 0i32..64 { for x in 0i32..64 { if replayedSkin.get_pixel(x,y) != expectedAnimation.get_pixel(x,y) { return 169 } } }
     let before = ResidentDrawing.live_compat_meshes()
     for _ in 0u64..128 {
         let mesh = source.clone()

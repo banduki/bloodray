@@ -4,6 +4,7 @@ namespace bloodray
 // the native buffers; recorded frames retain their own CPU reference stream.
 @derive(Copy,Eq)
 pub struct MeshResource { context:u64,id:u64,revision:u64 }
+pub struct MeshPose { bind:Mesh,bones:Vec<Matrix> }
 pub struct MeshUpload {
     priv resource:MeshResource,buffers:Vec<Vec<u8>>,vertexCount:u64,indexCount:u64,dynamic:bool,
     vertices:Vec<ClipVertex> = [],indices:Vec<u32> = [],animated:bool = false
@@ -11,7 +12,8 @@ pub struct MeshUpload {
 pub fn Mesh.is_uploaded(mesh:Mesh) -> bool { mesh.uploaded is .Some(_) }
 pub service MeshResources {
     fn create(mesh:Mesh,dynamic:bool) -> Option<MeshResource>
-    fn replace(resource:MeshResource,mesh:Mesh,dynamic:bool) -> Option<MeshResource>
+    fn replace(resource:MeshResource,mesh:Mesh,dynamic:bool,pose:Option<MeshPose>) -> Option<MeshResource>
+    fn gpu_skinning() -> bool
     fn release(resource:MeshResource)
 }
 struct SoftwareMeshPool { next:u64 = 1,versions:Map<u64,u64> = Map.new<u64,u64>() }
@@ -25,7 +27,8 @@ pub layer MeshLibrary: MeshResources {
             .Some(MeshResource { context:0,id,revision:1 })
         })
     }
-    fn replace(resource:MeshResource,_mesh:Mesh,_dynamic:bool) -> Option<MeshResource> {
+    fn gpu_skinning() -> bool { false }
+    fn replace(resource:MeshResource,_mesh:Mesh,_dynamic:bool,_pose:Option<MeshPose>) -> Option<MeshResource> {
         state.with_mutex(|mut pool:SoftwareMeshPool| {
             if resource.context != 0 || resource.revision == std.u64.MAX || pool.versions.lookup(resource.id) != .Some(resource.revision) { return .None }
             let revision = resource.revision+1
@@ -68,7 +71,7 @@ priv fn mesh_upload_snapshot(mesh:Mesh,dynamic:bool) -> Option<MeshUpload> {
 }
 // Replace a pose as one revision, preserving independently updated attributes.
 // A failed replacement falls back to the CPU pose for subsequent draws.
-fn mesh_sync_animation(mut mesh:Mesh) needs { MeshResources } {
+fn mesh_sync_animation(mut mesh:Mesh,bones:[Matrix]) needs { MeshResources } {
     let .Some(previous) = mesh.uploaded.clone() else { return }
     previous.animated = false
     mesh.uploaded = .Some(previous.clone())
@@ -83,7 +86,18 @@ fn mesh_sync_animation(mut mesh:Mesh) needs { MeshResources } {
         previous.buffers[2] = move normals
     }
     let .Some(source) = mesh_upload_mesh(previous) else { return }
-    let .Some(resource) = MeshResources.replace(previous.resource,source,previous.dynamic) else { return }
+    let pose:Option<MeshPose> = .None
+    if MeshResources.gpu_skinning() {
+        // Preserve the uploaded attributes and topology. CPU bind positions
+        // and influences drive animation, even after an independent VBO edit.
+        let bind = source.clone()
+        bind.vertices = mesh.vertices.clone()
+        bind.normals = if source.normals.is_empty() { [] } else { mesh.normals.clone() }
+        bind.boneIndices = mesh.boneIndices.clone()
+        bind.boneWeights = mesh.boneWeights.clone()
+        pose = .Some(MeshPose { bind:move bind,bones:bones.to_vec() })
+    }
+    let .Some(resource) = MeshResources.replace(previous.resource,source,previous.dynamic,pose) else { return }
     mesh_upload_geometry(mut previous,source)
     previous.resource = resource
     previous.animated = true
@@ -181,7 +195,7 @@ pub fn Mesh.update_buffer(mut mesh:Mesh,index:i32,data:[u8],size:i32,offset:i32)
     if length == 0 { return true }
     for i in 0..length { snapshot.buffers[slot][start+i] = data[i] }
     let .Some(source) = mesh_upload_mesh(snapshot) else { return false }
-    let .Some(resource) = MeshResources.replace(snapshot.resource,source,snapshot.dynamic) else { return false }
+    let .Some(resource) = MeshResources.replace(snapshot.resource,source,snapshot.dynamic,.None) else { return false }
     mesh_upload_geometry(mut snapshot,source)
     snapshot.resource = resource
     mesh.uploaded = .Some(move snapshot)

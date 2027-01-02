@@ -341,11 +341,12 @@ priv fn encode_surface_indexed(g:Gpu,frame:bloodray.Frame,slot:u64,target:Obj,de
     pass_options:Option<bloodray.Pass>,preserve_depth:bool,indices:Option<Obj>,indexKind:u64,bindings:[ResidentBinding]) -> bool needs { AppKit,Metal,Device } {
     let bindingTable = Map.new<u64,ResidentBinding>()
     let used = Set.new<u64>()
+    let skinnedOutputs = Set.new<u64>()
     for batch in frame.batches { if batch.resident != 0 { let _new = used.insert(batch.resident) } }
     for binding in bindings {
         bindingTable.insert(binding.token,binding)
         if binding.skin is .Some(skin) {
-            if used.contains(binding.token) {
+            if used.contains(binding.token) && skinnedOutputs.insert(binding.vertices.raw) {
                 let .Some(kernel) = Metal.kernel(cmd) else { return false }
                 Metal.select_kernel(kernel,skin.pipeline)
                 Metal.output(kernel,skin.source,0,0)

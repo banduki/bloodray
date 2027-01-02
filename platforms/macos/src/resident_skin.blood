@@ -7,6 +7,20 @@ pub linear struct ResidentSkin {
 priv fn skin_source() -> str {
     "#include <metal_stdlib>\nusing namespace metal;\nstruct V { packed_float4 pos; uchar4 color; packed_float2 uv; packed_float3 normal; };\nstruct I { uint4 ids; float4 weights; };\nkernel void skin(device const V *src [[buffer(0)]],device const I *inf [[buffer(1)]],device const float4x4 *mat [[buffer(2)]],device V *dst [[buffer(3)]],constant uint2 &limits [[buffer(4)]],uint id [[thread_position_in_grid]]) { if (id>=limits.x) return; V v=src[id]; I influence=inf[id]; float4 p=float4(0); float3 n=float3(0); for(uint j=0;j<4;j++){ float w=influence.weights[j]; if(w>0){ uint b=influence.ids[j]; p+=(mat[b]*float4(v.pos))*w; n+=(mat[limits.y+b]*float4(float3(v.normal),1)).xyz*w; }} p.w=1.0f; v.pos=p; v.normal=n; dst[id]=v; }"
 }
+priv fn skin_pipeline(g:Gpu) -> Option<Obj> needs { AppKit,Metal,Device } {
+    let key = AppKit.string(AppKit.string_class(),c"bloodray:resident-skin")
+    if AppKit.lookup(g.variants,key) is .Some(pipeline) { return .Some(Metal.keep(pipeline)) }
+    let text = title_string(skin_source())
+    defer AppKit.release(text)
+    let .Some(library) = Device.compile(g.device,text,.None,0) else { return .None }
+    defer AppKit.release(library)
+    let .Some(function) = Metal.function(library,AppKit.string(AppKit.string_class(),c"skin")) else { return .None }
+    defer AppKit.release(function)
+    let .Some(pipeline) = Metal.compute(g.device,function,0) else { return .None }
+    if Metal.cache_size(g.variants) >= 128 { Metal.reset_cache(g.variants) }
+    Metal.insert(g.variants,pipeline,key)
+    .Some(pipeline)
+}
 pub fn Renderer.upload_skinned_mesh(owner:view Renderer,mesh:bloodray.Mesh,boneCount:u64) -> Option<ResidentSkin> needs { AppKit,Metal,Device } {
     let n = mesh.vertices.len()
     let elements = if mesh.indices.is_empty() { n } else { mesh.indices.len() }
@@ -30,13 +44,7 @@ pub fn Renderer.upload_skinned_mesh(owner:view Renderer,mesh:bloodray.Mesh,boneC
         influences.push(bloodray.SkinInfluence { ids,weights })
     }
     let g = owner.bindings
-    let text = title_string(skin_source())
-    defer AppKit.release(text)
-    let .Some(library) = Device.compile(g.device,text,.None,0) else { return .None }
-    defer AppKit.release(library)
-    let .Some(function) = Metal.function(library,AppKit.string(AppKit.string_class(),c"skin")) else { return .None }
-    defer AppKit.release(function)
-    let .Some(pipeline) = Metal.compute(g.device,function,0) else { return .None }
+    let .Some(pipeline) = skin_pipeline(g) else { return .None }
     defer AppKit.release(pipeline)
     let .Some(vertexBuffer) = Metal.buffer(g.device,vertices,elements*std.mem.size_of<bloodray.ClipVertex>(),0) else { return .None }
     defer AppKit.release(vertexBuffer)

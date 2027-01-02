@@ -390,7 +390,10 @@ pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.W
     let meshPool:std.sync.Shared<std.sync.Mutex<CompatMeshPool>> = compat_pool(identity)
     defer release_native_resources(state,meshPool,identity)
     fn create(mesh:bloodray.Mesh,dynamic:bool) -> Option<bloodray.MeshResource> { compat_create(renderer,meshPool,mesh,dynamic) }
-    fn replace(resource:bloodray.MeshResource,mesh:bloodray.Mesh,dynamic:bool) -> Option<bloodray.MeshResource> { compat_replace(renderer,meshPool,resource,mesh,dynamic) }
+    fn gpu_skinning() -> bool { true }
+    fn replace(resource:bloodray.MeshResource,mesh:bloodray.Mesh,dynamic:bool,pose:Option<bloodray.MeshPose>) -> Option<bloodray.MeshResource> {
+        compat_replace(renderer,meshPool,resource,mesh,dynamic,pose)
+    }
     fn release(resource:bloodray.MeshResource) { compat_release(meshPool,resource) }
     fn resolved_count() -> u64 {
         std.sync.Shared.with_mutex<Vec<Session>,u64>(state, |mut sessions:Vec<Session>| {
@@ -399,6 +402,14 @@ pub layer Native(ctx: view bloodray.Recorder,renderer:view Renderer): bloodray.W
     }
     fn live_compat_meshes() -> u64 {
         meshPool.with_mutex(|mut pool:CompatMeshPool| { pool.slots.len() })
+    }
+    fn resolved_skin_count() -> u64 {
+        state.with_mutex(|mut sessions:Vec<Session>| {
+            if sessions.is_empty() { return 0u64 }
+            let count = 0u64
+            for binding in sessions[0].resident_draws { if binding.skin is .Some(_) { count += 1 } }
+            count
+        })
     }
     fn retain(mesh:view ResidentMesh) -> u64 {
         if mesh.queue.raw != renderer.bindings.queue.raw { return 0 }

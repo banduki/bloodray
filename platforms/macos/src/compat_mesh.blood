@@ -1,7 +1,7 @@
 namespace mac
 
 @derive(Copy)
-priv struct CompatMeshSlot { revision:u64,vertices:Obj,indices:Option<Obj>,index_kind:u64,count:u64 }
+priv struct CompatMeshSlot { revision:u64,vertices:Obj,indices:Option<Obj>,index_kind:u64,count:u64,skin:Option<ResidentCompute> = .None }
 priv struct CompatMeshPool { context:u64,next:u64 = 1,slots:Map<u64,CompatMeshSlot> = Map.new<u64,CompatMeshSlot>() }
 priv fn compat_identity() -> Obj needs { AppKit,Metal } { AppKit.create(Metal.cache_class()) }
 priv fn compat_pool(identity:Obj) -> std.sync.Shared<std.sync.Mutex<CompatMeshPool>> {
@@ -10,6 +10,10 @@ priv fn compat_pool(identity:Obj) -> std.sync.Shared<std.sync.Mutex<CompatMeshPo
 priv fn release_compat_slot(slot:CompatMeshSlot) needs { AppKit } {
     AppKit.release(slot.vertices)
     if slot.indices is .Some(indices) { AppKit.release(indices) }
+    if slot.skin is .Some(skin) {
+        AppKit.release(skin.source); AppKit.release(skin.influences)
+        AppKit.release(skin.palette); AppKit.release(skin.pipeline)
+    }
 }
 priv fn release_compat_pool(state:view std.sync.Shared<std.sync.Mutex<CompatMeshPool>>) needs { AppKit } {
     let pool = state.with_mutex(|mut p:CompatMeshPool| { std.mem.replace(mut p,CompatMeshPool { context:p.context }) })
@@ -38,7 +42,20 @@ priv fn compat_create(owner:view Renderer,state:view std.sync.Shared<std.sync.Mu
     if resource is .None { release_compat_slot(slot) }
     resource
 }
-priv fn compat_replace(owner:view Renderer,state:view std.sync.Shared<std.sync.Mutex<CompatMeshPool>>,resource:bloodray.MeshResource,mesh:bloodray.Mesh,dynamic:bool) -> Option<bloodray.MeshResource> needs { Metal,AppKit } {
+priv fn compat_skin_slot(owner:view Renderer,pose:bloodray.MeshPose,revision:u64) -> Option<CompatMeshSlot> needs { Metal,AppKit,Device } {
+    let .Some((palette,_normals)) = skin_matrices(pose.bones,pose.bones.len()) else { return .None }
+    let .Some(skin) = owner.upload_skinned_mesh(pose.bind,pose.bones.len()) else { return .None }
+    defer ResidentSkin.close(move skin)
+    let .Some(paletteBuffer) = Metal.floats(skin.device,palette,palette.len()*4,0) else { return .None }
+    let .Some(output) = Metal.allocate(skin.device,skin.count*std.mem.size_of<bloodray.ClipVertex>(),0) else {
+        AppKit.release(paletteBuffer)
+        return .None
+    }
+    let compute = ResidentCompute { source:Metal.keep(skin.vertices),influences:Metal.keep(skin.influences),palette:paletteBuffer,pipeline:Metal.keep(skin.pipeline),bones:skin.bones }
+    .Some(CompatMeshSlot { revision,vertices:output,indices:.None,index_kind:0,count:skin.count,skin:.Some(compute) })
+}
+priv fn compat_replace(owner:view Renderer,state:view std.sync.Shared<std.sync.Mutex<CompatMeshPool>>,resource:bloodray.MeshResource,
+    mesh:bloodray.Mesh,dynamic:bool,pose:Option<bloodray.MeshPose>) -> Option<bloodray.MeshResource> needs { Metal,AppKit,Device } {
     if resource.revision == std.u64.MAX { return .None }
     let valid = state.with_mutex(|mut pool:CompatMeshPool| {
         if resource.context != pool.context || resource.id == 0 { return false }
@@ -46,7 +63,10 @@ priv fn compat_replace(owner:view Renderer,state:view std.sync.Shared<std.sync.M
     })
     if !valid { return .None }
     let next = resource.revision+1
-    let .Some(slot) = compat_slot(owner,mesh,dynamic,next) else { return .None }
+    let replacement:Option<CompatMeshSlot> = .None
+    if pose is .Some(animated) { replacement = compat_skin_slot(owner,animated,next) }
+    if replacement is .None { replacement = compat_slot(owner,mesh,dynamic,next) }
+    let .Some(slot) = replacement else { return .None }
     let old:Option<CompatMeshSlot> = state.with_mutex(|mut pool:CompatMeshPool| {
         if resource.context != pool.context || resource.id == 0 { return .None }
         if pool.slots.lookup(resource.id) is .Some(previous) {
@@ -71,6 +91,10 @@ priv fn compat_binding(state:view std.sync.Shared<std.sync.Mutex<CompatMeshPool>
         let .Some(slot) = pool.slots.lookup(resource.id) else { return .None }
         if slot.revision != resource.revision { return .None }
         let indices:Option<Obj> = if slot.indices is .Some(index) { .Some(Metal.keep(index)) } else { .None }
-        .Some(ResidentBinding { token,vertices:Metal.keep(slot.vertices),indices,index_kind:slot.index_kind,count:slot.count })
+        let skin:Option<ResidentCompute> = if slot.skin is .Some(compute) {
+            .Some(ResidentCompute { source:Metal.keep(compute.source),influences:Metal.keep(compute.influences),
+                palette:Metal.keep(compute.palette),pipeline:Metal.keep(compute.pipeline),bones:compute.bones })
+        } else { .None }
+        .Some(ResidentBinding { token,vertices:Metal.keep(slot.vertices),indices,index_kind:slot.index_kind,count:slot.count,skin })
     })
 }

@@ -76,7 +76,7 @@ priv fn apply_animation(mut model:Model,a:ModelAnimation,frameA:f32,b:ModelAnima
         mesh.animVertices = move vertices
         mesh.animNormals = move normals
     }
-    for mesh in mut meshes { if !mesh.animVertices.is_empty() { mesh_sync_animation(mut mesh) } }
+    for mesh in mut meshes { if !mesh.animVertices.is_empty() { mesh_sync_animation(mut mesh,matrices) } }
     model.meshes = move meshes
     model.currentPose = move poses
     model.boneMatrices = move matrices
