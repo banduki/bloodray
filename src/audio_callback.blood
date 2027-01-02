@@ -1,0 +1,64 @@
+namespace bloodray
+
+// id identifies a registration for detach. Callbacks run synchronously on
+// the rendering thread with borrowed normalized interleaved PCM.
+@derive(Copy)
+pub struct AudioCallback { id:u64 }
+
+pub shareable service AudioCallbacks {
+    fn invoke(callback:AudioCallback,mut samples:[f32],frames:u32)
+}
+
+pub layer NoAudioCallbacks: AudioCallbacks {
+    fn invoke(_callback:AudioCallback,mut _samples:[f32],_frames:u32) {}
+}
+
+priv fn run_audio_callbacks(processors:[AudioCallback],mut samples:Vec<f32>,frames:u32) needs { AudioCallbacks } {
+    for callback in processors { AudioCallbacks.invoke(callback,mut samples,frames) }
+}
+
+priv fn detach_audio_callback(mut processors:Vec<AudioCallback>,callback:AudioCallback) {
+    let i = processors.len()
+    while i > 0 {
+        i -= 1
+        if processors[i].id == callback.id { let _removed = try processors.remove(i) }
+    }
+}
+
+enum AudioCallbackChange { Source(Option<AudioCallback>),Attach(AudioCallback),Detach(AudioCallback) }
+
+priv fn apply_audio_callback(mut mixer:AudioMixer,stream:AudioStream,change:AudioCallbackChange) {
+    if stream.id == 0 {
+        match change {
+            .Source(_) => {}
+            .Attach(callback) => { mixer.processors.push(callback) }
+            .Detach(callback) => { detach_audio_callback(mut mixer.processors,callback) }
+        }
+        return
+    }
+    let .Some(i) = stream_index(mixer,stream.id) else { return }
+    match change {
+        .Source(callback) => {
+            mixer.streams[i].callback = callback
+            stream_reset(mut mixer.streams[i])
+        }
+        .Attach(callback) => { mixer.streams[i].processors.push(callback) }
+        .Detach(callback) => { detach_audio_callback(mut mixer.streams[i].processors,callback) }
+    }
+}
+
+pub fn SetAudioStreamCallback(stream:AudioStream,callback:Option<AudioCallback>) needs { AudioPlayback } {
+    if stream.id != 0 { AudioPlayback.callback(stream,.Source(callback)) }
+}
+pub fn AttachAudioStreamProcessor(stream:AudioStream,processor:AudioCallback) needs { AudioPlayback } {
+    if stream.id != 0 { AudioPlayback.callback(stream,.Attach(processor)) }
+}
+pub fn DetachAudioStreamProcessor(stream:AudioStream,processor:AudioCallback) needs { AudioPlayback } {
+    if stream.id != 0 { AudioPlayback.callback(stream,.Detach(processor)) }
+}
+pub fn AttachAudioMixedProcessor(processor:AudioCallback) needs { AudioPlayback } {
+    AudioPlayback.callback(AudioStream {},.Attach(processor))
+}
+pub fn DetachAudioMixedProcessor(processor:AudioCallback) needs { AudioPlayback } {
+    AudioPlayback.callback(AudioStream {},.Detach(processor))
+}

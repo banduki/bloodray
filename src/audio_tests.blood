@@ -1,0 +1,155 @@
+namespace bloodray
+
+test "headless sound pause resume restart and shutdown" {
+    let ctx = AudioContext.new()
+    defer AudioContext.close(move ctx)
+    provide { AudioSession(ctx) } {
+        assert !IsAudioDeviceReady()
+        InitAudioDevice()
+        let sound = LoadSoundFromWave(wave_fixture())
+        assert IsAudioDeviceReady() && IsSoundValid(sound)
+        assert sound.frameCount == 4 && sound.stream.channels == 2 && sound.stream.sampleSize == 32
+        assert ctx.render(1) == [0.0,0.0]
+        PlaySound(sound)
+        assert ctx.render(1) == [-0.6875,-0.6875]
+        PauseSound(sound)
+        assert !IsSoundPlaying(sound) && ctx.render(2) == [0.0,0.0,0.0,0.0]
+        ResumeSound(sound)
+        assert ctx.render(1) == [-0.34375,-0.34375]
+        PlaySound(sound)
+        SetSoundPan(sound,-1.0)
+        SetMasterVolume(0.5)
+        assert ctx.render(1) == [-0.5,0.0]
+        SetSoundPitch(sound,2.0)
+        assert ctx.render(2)[0] == -0.25
+        assert !IsSoundPlaying(sound)
+        CloseAudioDevice()
+        assert !IsAudioDeviceReady() && !IsSoundValid(sound)
+        InitAudioDevice()
+        assert !IsSoundValid(sound) && GetMasterVolume() == 1.0
+    }
+}
+
+test "sound alias shares PCM and keeps independent playback state" {
+    let ctx = AudioContext.new()
+    defer AudioContext.close(move ctx)
+    provide { AudioSession(ctx) } {
+        InitAudioDevice()
+        let sound = LoadSoundFromWave(wave_fixture())
+        let alias = LoadSoundAlias(sound)
+        PlaySound(alias)
+        assert IsSoundPlaying(alias) && !IsSoundPlaying(sound)
+        UpdateSound(sound,[0.25,0.5],1)
+        SetSoundVolume(alias,0.5)
+        assert ctx.render(1) == [0.0859375,0.171875]
+        UnloadSound(sound)
+        assert IsSoundValid(alias) && !IsSoundValid(sound)
+        StopSound(alias)
+        assert ctx.render(1) == [0.0,0.0]
+        UnloadSoundAlias(alias)
+        assert !IsSoundValid(alias)
+    }
+}
+
+test "stream refill preserves queued frames and starvation emits silence" {
+    let ctx = AudioContext.new()
+    defer AudioContext.close(move ctx)
+    provide { AudioSession(ctx) } {
+        InitAudioDevice()
+        SetAudioStreamBufferSizeDefault(2)
+        let stream = LoadAudioStream(48000,16,1)
+        assert IsAudioStreamValid(stream) && IsAudioStreamProcessed(stream)
+        PlayAudioStream(stream)
+        SetAudioStreamPan(stream,1.0)
+        UpdateAudioStream(stream,[0.125,0.25],2)
+        UpdateAudioStream(stream,[0.375],1)
+        assert !IsAudioStreamProcessed(stream)
+        UpdateAudioStream(stream,[0.9],1)
+        assert ctx.render(2) == [0.0,0.125,0.0,0.25]
+        assert IsAudioStreamProcessed(stream)
+        PauseAudioStream(stream)
+        assert ctx.render(1) == [0.0,0.0]
+        ResumeAudioStream(stream)
+        UpdateAudioStream(stream,[0.5],1)
+        assert ctx.render(6) == [0.0,0.375,0.0,0.0,0.0,0.5,0.0,0.0,0.0,0.0,0.0,0.0]
+        assert IsAudioStreamPlaying(stream) && IsAudioStreamProcessed(stream)
+        UpdateAudioStream(stream,[0.75],1)
+        assert ctx.render(1) == [0.0,0.75]
+        StopAudioStream(stream)
+        assert !IsAudioStreamPlaying(stream)
+        UnloadAudioStream(stream)
+        assert !IsAudioStreamValid(stream)
+    }
+}
+
+test "music seeks loops and drains after disabling looping" {
+    let ctx = AudioContext.new()
+    defer AudioContext.close(move ctx)
+    provide { AudioSession(ctx) } {
+        InitAudioDevice()
+        SetAudioStreamBufferSizeDefault(3)
+        let data = wave_fixture().to_wav()
+        let music = LoadMusicStreamFromMemory(".wav",data,data.len().to_i32())
+        assert IsMusicValid(music) && GetMusicTimeLength(music) == 4.0/48000.0
+        PlayMusicStream(music)
+        SetMusicPan(music,-1.0)
+        UpdateMusicStream(music)
+        assert ctx.render(2) == [-1.0,0.0,-0.5,0.0]
+        assert GetMusicTimePlayed(music) == 2.0/48000.0
+        PauseMusicStream(music)
+        assert ctx.render(1) == [0.0,0.0]
+        assert GetMusicTimePlayed(music) == 2.0/48000.0
+        ResumeMusicStream(music)
+        assert ctx.render(4) == [0.0,0.0,0.999969482421875,0.0,-1.0,0.0,-0.5,0.0]
+        StopMusicStream(music)
+        music.looping = false
+        PlayMusicStream(music)
+        SeekMusicStream(music,2.0/48000.0)
+        assert GetMusicTimePlayed(music) == 2.0/48000.0
+        UpdateMusicStream(music)
+        assert ctx.render(3) == [0.0,0.0,0.999969482421875,0.0,0.0,0.0]
+        assert !IsMusicStreamPlaying(music)
+        UnloadMusicStream(music)
+        assert !IsMusicValid(music)
+    }
+}
+
+layer FixtureAudioCallbacks: AudioCallbacks {
+    fn invoke(callback:AudioCallback,mut samples:[f32],_frames:u32) {
+        for i in 0..samples.len() {
+            match callback.id {
+                1 => { samples[i] = 0.25 }
+                2 => { samples[i] *= 2.0 }
+                3 => { samples[i] += 0.125 }
+                _ => {}
+            }
+        }
+    }
+}
+test "callback source and processors run in order and detach by identity" {
+    let ctx = AudioContext.new()
+    defer AudioContext.close(move ctx)
+    provide { AudioSession(ctx),FixtureAudioCallbacks } {
+        InitAudioDevice()
+        SetAudioStreamBufferSizeDefault(2)
+        let stream = LoadAudioStream(48000,32,1)
+        let first = AudioCallback { id:2 }
+        let second = AudioCallback { id:3 }
+        SetAudioStreamCallback(stream,.Some(AudioCallback { id:1 }))
+        AttachAudioStreamProcessor(stream,first)
+        AttachAudioStreamProcessor(stream,second)
+        AttachAudioMixedProcessor(second)
+        PlayAudioStream(stream)
+        SetAudioStreamPan(stream,-1.0)
+        assert ctx.render_with_callbacks(1) == [0.75,0.125]
+        DetachAudioStreamProcessor(stream,first)
+        assert ctx.render_with_callbacks(1) == [0.5,0.125]
+        DetachAudioMixedProcessor(second)
+        DetachAudioStreamProcessor(stream,second)
+        assert ctx.render_with_callbacks(1) == [0.25,0.0]
+        SetAudioStreamCallback(stream,.None)
+        assert ctx.render_with_callbacks(1) == [0.0,0.0]
+        CloseAudioDevice()
+        assert ctx.render_with_callbacks(1) == [0.0,0.0]
+    }
+}

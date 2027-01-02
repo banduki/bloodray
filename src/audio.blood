@@ -1,0 +1,282 @@
+namespace bloodray
+
+@derive(Copy,Eq)
+pub struct AudioStream {
+    priv id:u64 = 0
+    sampleRate:u32 = 0
+    sampleSize:u32 = 0
+    channels:u32 = 0
+}
+
+@derive(Copy,Eq)
+pub struct Sound { stream:AudioStream = AudioStream {},frameCount:u32 = 0 }
+
+enum Playback { Stopped,Playing,Paused }
+enum AudioCommand { Play,Stop,Pause,Resume,Volume(f32),Pitch(f32),Pan(f32) }
+
+struct AudioVoice {
+    id:u64
+    asset:u64
+    playing:Playback = .Stopped
+    position:f64 = 0.0
+    volume:f32 = 1.0
+    pitch:f32 = 1.0
+    pan:f32 = 0.0
+}
+
+struct SoundAsset { id:u64,samples:Vec<f32> }
+
+pub struct AudioMixer {
+    priv next:u64 = 1
+    priv voices:Vec<AudioVoice> = []
+    priv sounds:Vec<SoundAsset> = []
+    priv streams:Vec<StreamPlayback> = []
+    priv bufferFrames:u32 = 4096
+    priv processors:Vec<AudioCallback> = []
+    priv ready:bool = false
+    priv gain:f32 = 1.0
+}
+
+pub fn AudioMixer.init(mut mixer:AudioMixer) { mixer.ready = true }
+pub fn AudioMixer.close(mut mixer:AudioMixer) {
+    mixer.voices = []
+    mixer.sounds = []
+    mixer.streams = []
+    mixer.processors = []
+    mixer.ready = false
+    mixer.gain = 1.0
+}
+pub fn AudioMixer.is_ready(mixer:AudioMixer) -> bool { mixer.ready }
+pub fn AudioMixer.volume(mixer:AudioMixer) -> f32 { mixer.gain }
+pub fn AudioMixer.set_volume(mut mixer:AudioMixer,value:f32) {
+    if mixer.ready && value.is_finite() { mixer.gain = audio_limit(value,0.0,1.0) }
+}
+priv fn audio_limit(value:f32,lo:f32,hi:f32) -> f32 {
+    if value < lo { lo } else if value > hi { hi } else { value }
+}
+priv fn voice_index(mixer:AudioMixer,id:u64) -> Option<u64> {
+    for i in 0..mixer.voices.len() { if mixer.voices[i].id == id { return .Some(i) } }
+    .None
+}
+priv fn asset_index(mixer:AudioMixer,id:u64) -> Option<u64> {
+    for i in 0..mixer.sounds.len() { if mixer.sounds[i].id == id { return .Some(i) } }
+    .None
+}
+priv fn audio_id(mut mixer:AudioMixer) -> u64 {
+    if !mixer.ready || mixer.next == std.u64.MAX { return 0 }
+    let id = mixer.next
+    mixer.next += 1
+    id
+}
+priv fn sound_handle(id:u64,frames:u32) -> Sound {
+    if id == 0 { return Sound {} }
+    Sound { frameCount:frames,stream:AudioStream { id,sampleRate:48000,sampleSize:32,channels:2 } }
+}
+pub fn AudioMixer.load_sound(mut mixer:AudioMixer,wave:Wave) -> Sound {
+    if !mixer.ready || !IsWaveValid(wave) { return Sound {} }
+    let wave = WaveCopy(wave)
+    WaveFormat(mut wave,48000,32,2)
+    if wave.sampleRate != 48000 || wave.sampleSize != 32 || wave.channels != 2 { return Sound {} }
+    let asset = mixer.next
+    let id = audio_id(mut mixer)
+    if id == 0 { return Sound {} }
+    mixer.voices.push(AudioVoice { id,asset })
+    let frames = wave.frameCount
+    mixer.sounds.push(SoundAsset { id:asset,samples:move wave.data })
+    sound_handle(id,frames)
+}
+pub fn AudioMixer.sound_alias(mut mixer:AudioMixer,source:Sound) -> Sound {
+    let .Some(i) = voice_index(mixer,source.stream.id) else { return Sound {} }
+    let asset = mixer.voices[i].asset
+    let id = audio_id(mut mixer)
+    if id == 0 { return Sound {} }
+    mixer.voices.push(AudioVoice { id,asset })
+    sound_handle(id,source.frameCount)
+}
+pub fn AudioMixer.unload_sound(mut mixer:AudioMixer,sound:Sound) {
+    let .Some(i) = voice_index(mixer,sound.stream.id) else { return }
+    let asset = mixer.voices[i].asset
+    let _removed = try mixer.voices.remove(i)
+    for voice in mixer.voices { if voice.asset == asset { return } }
+    if asset_index(mixer,asset) is .Some(k) { let _removed = try mixer.sounds.remove(k) }
+}
+pub fn AudioMixer.update_sound(mut mixer:AudioMixer,sound:Sound,samples:[f32],frames:i32) {
+    if frames < 0 || frames.to_u32() > sound.frameCount || frames.to_u64()*2 > samples.len() { return }
+    let .Some(i) = voice_index(mixer,sound.stream.id) else { return }
+    let .Some(k) = asset_index(mixer,mixer.voices[i].asset) else { return }
+    let count = frames.to_u64()*2
+    if count > mixer.sounds[k].samples.len() { return }
+    apply_audio_command(mut mixer.voices[i],.Stop)
+    for j in 0..count {
+        let sample = samples[j]
+        mixer.sounds[k].samples[j] = if sample.is_finite() { sample } else { 0.0 }
+    }
+}
+priv fn apply_audio_command(mut voice:AudioVoice,command:AudioCommand) {
+    match command {
+        .Play => { voice.playing = .Playing; voice.position = 0.0 }
+        .Stop => { voice.playing = .Stopped; voice.position = 0.0 }
+        .Pause => { if voice.playing is .Playing { voice.playing = .Paused } }
+        .Resume => { if voice.playing is .Paused { voice.playing = .Playing } }
+        .Volume(value) => { if value.is_finite() { voice.volume = value } }
+        .Pitch(value) => { if value.is_finite() && value > 0.0 { voice.pitch = value } }
+        .Pan(value) => { if value.is_finite() { voice.pan = audio_limit(value,-1.0,1.0) } }
+    }
+}
+priv fn mixer_command(mut mixer:AudioMixer,stream:AudioStream,command:AudioCommand) {
+    if voice_index(mixer,stream.id) is .Some(i) { apply_audio_command(mut mixer.voices[i],command); return }
+    if stream_index(mixer,stream.id) is .Some(i) { stream_command(mut mixer.streams[i],command) }
+}
+priv fn mixer_playing(mixer:AudioMixer,stream:AudioStream) -> bool {
+    if voice_index(mixer,stream.id) is .Some(i) { return mixer.voices[i].playing is .Playing }
+    if stream_index(mixer,stream.id) is .Some(i) { return mixer.streams[i].voice.playing is .Playing }
+    false
+}
+priv fn pan_gain(side:f32) -> f32 { 0.5*side*(3.0-side*side) }
+priv fn mix_sound(mut out:Vec<f32>,samples:[f32],mut voice:AudioVoice) {
+    let right = (voice.pan+1.0)*0.5
+    let leftGain = voice.volume*pan_gain(1.0-right)
+    let rightGain = voice.volume*pan_gain(right)
+    let frames = samples.len()/2
+    for i in 0..out.len()/2 {
+        if voice.position >= frames.to_f64() { break }
+        let index = voice.position.to_u64()
+        let next = if index+1 < frames { index+1 } else { index }
+        let t = (voice.position-index.to_f64()).to_f32()
+        let left = samples[index*2]
+        let right = samples[index*2+1]
+        out[i*2] += (left+(samples[next*2]-left)*t)*leftGain
+        out[i*2+1] += (right+(samples[next*2+1]-right)*t)*rightGain
+        voice.position += voice.pitch.to_f64()
+    }
+    if voice.position >= frames.to_f64() { apply_audio_command(mut voice,.Stop) }
+}
+
+// The offline backend and the native output adapter consume the same
+// interleaved 48 kHz stereo samples.
+pub fn AudioMixer.render_with_callbacks(mut mixer:AudioMixer,frames:u32) -> Vec<f32> needs { AudioCallbacks } {
+    let out:Vec<f32> = []
+    if frames > 1048576 { return out }
+    for _ in 0..frames.to_u64()*2 { out.push(0.0) }
+    if !mixer.ready { return out }
+    for i in 0..mixer.voices.len() {
+        if mixer.voices[i].playing is .Playing {
+            let asset = mixer.voices[i].asset
+            if asset_index(mixer,asset) is .Some(k) {
+                mix_sound(mut out,mixer.sounds[k].samples,mut mixer.voices[i])
+            }
+        }
+    }
+    for i in 0..mixer.streams.len() { mix_stream(mut out,mut mixer.streams[i]) }
+    run_audio_callbacks(mixer.processors,mut out,frames)
+    for i in 0..out.len() { out[i] *= mixer.gain }
+    out
+}
+
+pub fn AudioMixer.render(mut mixer:AudioMixer,frames:u32) -> Vec<f32> {
+    provide { NoAudioCallbacks } { mixer.render_with_callbacks(frames) }
+}
+
+pub struct AudioContext { priv mixer:std.sync.Shared<std.sync.Mutex<AudioMixer>> }
+pub fn AudioContext.new() -> AudioContext { AudioContext { mixer:std.sync.Shared.new_mutex<AudioMixer>(AudioMixer {}) } }
+pub fn AudioContext.close(move ctx:AudioContext) { std.sync.Shared.release_mutex(move ctx.mixer) }
+pub fn AudioContext.render(ctx:view AudioContext,frames:u32) -> Vec<f32> {
+    ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer.render(frames) })
+}
+pub fn AudioContext.render_with_callbacks(ctx:view AudioContext,frames:u32) -> Vec<f32> needs { AudioCallbacks } {
+    ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer.render_with_callbacks(frames) })
+}
+pub service AudioPlayback {
+    fn init()
+    fn close()
+    fn ready() -> bool
+    fn volume() -> f32
+    fn gain(value:f32)
+    fn load(wave:Wave) -> Sound
+    fn alias(source:Sound) -> Sound
+    fn unload(sound:Sound)
+    fn update(sound:Sound,samples:[f32],frames:i32)
+    fn valid(stream:AudioStream) -> bool
+    fn playing(stream:AudioStream) -> bool
+    fn stream(rate:u32,bits:u32,channels:u32) -> AudioStream
+    fn drop_stream(stream:AudioStream)
+    fn write_stream(stream:AudioStream,samples:[f32],frames:i32)
+    fn stream_available(stream:AudioStream) -> bool
+    fn stream_size(size:i32)
+    fn music(wave:Wave) -> Music
+    fn music_fill(music:Music)
+    fn music_seek(music:Music,time:f32)
+    fn music_position(music:Music) -> f32
+    fn callback(stream:AudioStream,change:AudioCallbackChange)
+    fn command(stream:AudioStream,command:AudioCommand)
+}
+pub layer AudioSession(ctx:view AudioContext): AudioPlayback {
+    fn init() { ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer.init() }) }
+    fn close() { ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer.close() }) }
+    fn ready() -> bool { ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer.ready }) }
+    fn volume() -> f32 { ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer.gain }) }
+    fn gain(value:f32) { ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer.set_volume(value) }) }
+    fn load(wave:Wave) -> Sound { ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer.load_sound(wave) }) }
+    fn alias(source:Sound) -> Sound { ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer.sound_alias(source) }) }
+    fn unload(sound:Sound) { ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer.unload_sound(sound) }) }
+    fn update(sound:Sound,samples:[f32],frames:i32) {
+        ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer.update_sound(sound,samples,frames) })
+    }
+    fn valid(stream:AudioStream) -> bool {
+        ctx.mixer.with_mutex(|mut mixer:AudioMixer| { voice_index(mixer,stream.id) is .Some(_) || stream_index(mixer,stream.id) is .Some(_) })
+    }
+    fn playing(stream:AudioStream) -> bool {
+        ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer_playing(mixer,stream) })
+    }
+    fn stream(rate:u32,bits:u32,channels:u32) -> AudioStream {
+        ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer.load_stream(rate,bits,channels) })
+    }
+    fn drop_stream(stream:AudioStream) { ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer.unload_stream(stream) }) }
+    fn write_stream(stream:AudioStream,samples:[f32],frames:i32) {
+        ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer.update_stream(stream,samples,frames) })
+    }
+    fn stream_available(stream:AudioStream) -> bool {
+        ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer.stream_processed(stream) })
+    }
+    fn stream_size(size:i32) {
+        ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer.set_stream_buffer_size(size) })
+    }
+    fn music(wave:Wave) -> Music {
+        ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer.load_music(wave) })
+    }
+    fn music_fill(music:Music) { ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer.update_music(music) }) }
+    fn music_seek(music:Music,time:f32) {
+        ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer.seek_music(music,time) })
+    }
+    fn music_position(music:Music) -> f32 {
+        ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer.music_position(music) })
+    }
+    fn callback(stream:AudioStream,change:AudioCallbackChange) {
+        ctx.mixer.with_mutex(|mut mixer:AudioMixer| { apply_audio_callback(mut mixer,stream,change) })
+    }
+    fn command(stream:AudioStream,command:AudioCommand) {
+        ctx.mixer.with_mutex(|mut mixer:AudioMixer| { mixer_command(mut mixer,stream,command) })
+    }
+}
+
+pub fn InitAudioDevice() needs { AudioPlayback } { AudioPlayback.init() }
+pub fn CloseAudioDevice() needs { AudioPlayback } { AudioPlayback.close() }
+pub fn IsAudioDeviceReady() -> bool needs { AudioPlayback } { AudioPlayback.ready() }
+pub fn SetMasterVolume(volume:f32) needs { AudioPlayback } { AudioPlayback.gain(volume) }
+pub fn GetMasterVolume() -> f32 needs { AudioPlayback } { AudioPlayback.volume() }
+
+pub fn LoadSound(path:str) -> Sound needs { AudioPlayback,FileHooks,std.sys.Fs } { LoadSoundFromWave(LoadWave(path)) }
+pub fn LoadSoundFromWave(wave:Wave) -> Sound needs { AudioPlayback } { AudioPlayback.load(wave) }
+pub fn LoadSoundAlias(source:Sound) -> Sound needs { AudioPlayback } { AudioPlayback.alias(source) }
+pub fn IsSoundValid(sound:Sound) -> bool needs { AudioPlayback } { sound.frameCount > 0 && AudioPlayback.valid(sound.stream) }
+pub fn UpdateSound(sound:Sound,data:[f32],frameCount:i32) needs { AudioPlayback } { AudioPlayback.update(sound,data,frameCount) }
+pub fn UnloadSound(sound:Sound) needs { AudioPlayback } { AudioPlayback.unload(sound) }
+pub fn UnloadSoundAlias(alias:Sound) needs { AudioPlayback } { AudioPlayback.unload(alias) }
+pub fn PlaySound(sound:Sound) needs { AudioPlayback } { AudioPlayback.command(sound.stream,.Play) }
+pub fn StopSound(sound:Sound) needs { AudioPlayback } { AudioPlayback.command(sound.stream,.Stop) }
+pub fn PauseSound(sound:Sound) needs { AudioPlayback } { AudioPlayback.command(sound.stream,.Pause) }
+pub fn ResumeSound(sound:Sound) needs { AudioPlayback } { AudioPlayback.command(sound.stream,.Resume) }
+pub fn IsSoundPlaying(sound:Sound) -> bool needs { AudioPlayback } { AudioPlayback.playing(sound.stream) }
+pub fn SetSoundVolume(sound:Sound,volume:f32) needs { AudioPlayback } { AudioPlayback.command(sound.stream,.Volume(volume)) }
+pub fn SetSoundPitch(sound:Sound,pitch:f32) needs { AudioPlayback } { AudioPlayback.command(sound.stream,.Pitch(pitch)) }
+pub fn SetSoundPan(sound:Sound,pan:f32) needs { AudioPlayback } { AudioPlayback.command(sound.stream,.Pan(pan)) }

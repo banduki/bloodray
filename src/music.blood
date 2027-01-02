@@ -1,0 +1,81 @@
+namespace bloodray
+
+@derive(Copy,Eq)
+pub struct Music {
+    stream:AudioStream = AudioStream {}
+    frameCount:u32 = 0
+    looping:bool = true
+}
+
+pub fn AudioMixer.load_music(mut mixer:AudioMixer,wave:Wave) -> Music {
+    if !IsWaveValid(wave) { return Music {} }
+    let stream = mixer.load_stream(wave.sampleRate,wave.sampleSize,wave.channels)
+    let .Some(i) = stream_index(mixer,stream.id) else { return Music {} }
+    mixer.streams[i].source = WaveCopy(wave)
+    Music { stream,frameCount:wave.frameCount }
+}
+priv fn fill_music(mut state:StreamPlayback,music:Music) {
+    let total = state.source.frameCount.to_u64()
+    let channels = state.source.channels.to_u64()
+    if total == 0 || state.voice.playing is .Stopped { return }
+    state.looping = music.looping
+    for _ in 0..2 {
+        if state.decoded == total && !state.looping { return }
+        let .Some(slot) = stream_open_slot(mut state) else { return }
+        let block:Vec<f32> = []
+        for _ in 0..state.capacity {
+            if state.decoded == total && state.looping { state.decoded = 0 }
+            if state.decoded == total {
+                block.push(0.0); block.push(0.0)
+            } else {
+                let at = state.decoded*channels
+                let left = finite_pcm(state.source.data[at])
+                block.push(left)
+                block.push(if channels == 1 { left } else { finite_pcm(state.source.data[at+1]) })
+                state.decoded += 1
+            }
+        }
+        state.blocks[slot] = block
+    }
+}
+pub fn AudioMixer.update_music(mut mixer:AudioMixer,music:Music) {
+    if stream_index(mixer,music.stream.id) is .Some(i) { fill_music(mut mixer.streams[i],music) }
+}
+pub fn AudioMixer.seek_music(mut mixer:AudioMixer,music:Music,time:f32) {
+    if !time.is_finite() || time < 0.0 { return }
+    let .Some(i) = stream_index(mixer,music.stream.id) else { return }
+    let position = time*mixer.streams[i].stream.sampleRate.to_f32()
+    if position >= mixer.streams[i].source.frameCount.to_f32() { return }
+    stream_reset(mut mixer.streams[i])
+    mixer.streams[i].decoded = position.to_u64()
+    mixer.streams[i].played = position.to_u64().to_f64()
+}
+pub fn AudioMixer.music_position(mixer:AudioMixer,music:Music) -> f32 {
+    let .Some(i) = stream_index(mixer,music.stream.id) else { return 0.0 }
+    (mixer.streams[i].played/mixer.streams[i].stream.sampleRate.to_f64()).to_f32()
+}
+pub fn LoadMusicStream(path:str) -> Music needs { AudioPlayback,FileHooks,std.sys.Fs } {
+    AudioPlayback.music(LoadWave(path))
+}
+pub fn LoadMusicStreamFromMemory(kind:str,data:[u8],dataSize:i32) -> Music needs { AudioPlayback } {
+    AudioPlayback.music(LoadWaveFromMemory(kind,data,dataSize))
+}
+pub fn IsMusicValid(music:Music) -> bool needs { AudioPlayback } {
+    music.frameCount > 0 && IsAudioStreamValid(music.stream)
+}
+pub fn UnloadMusicStream(music:Music) needs { AudioPlayback } { UnloadAudioStream(music.stream) }
+pub fn PlayMusicStream(music:Music) needs { AudioPlayback } { PlayAudioStream(music.stream) }
+pub fn IsMusicStreamPlaying(music:Music) -> bool needs { AudioPlayback } { IsAudioStreamPlaying(music.stream) }
+pub fn UpdateMusicStream(music:Music) needs { AudioPlayback } { AudioPlayback.music_fill(music) }
+pub fn StopMusicStream(music:Music) needs { AudioPlayback } { StopAudioStream(music.stream) }
+pub fn PauseMusicStream(music:Music) needs { AudioPlayback } { PauseAudioStream(music.stream) }
+pub fn ResumeMusicStream(music:Music) needs { AudioPlayback } { ResumeAudioStream(music.stream) }
+pub fn SeekMusicStream(music:Music,position:f32) needs { AudioPlayback } { AudioPlayback.music_seek(music,position) }
+pub fn SetMusicVolume(music:Music,volume:f32) needs { AudioPlayback } { SetAudioStreamVolume(music.stream,volume) }
+pub fn SetMusicPitch(music:Music,pitch:f32) needs { AudioPlayback } { SetAudioStreamPitch(music.stream,pitch) }
+pub fn SetMusicPan(music:Music,pan:f32) needs { AudioPlayback } { SetAudioStreamPan(music.stream,pan) }
+pub fn GetMusicTimeLength(music:Music) -> f32 {
+    if music.stream.sampleRate == 0 { return 0.0 }
+    music.frameCount.to_f32()/music.stream.sampleRate.to_f32()
+}
+pub fn GetMusicTimePlayed(music:Music) -> f32 needs { AudioPlayback } { AudioPlayback.music_position(music) }

@@ -1,0 +1,172 @@
+namespace bloodray
+
+struct StreamPlayback {
+    voice:AudioVoice
+    stream:AudioStream
+    capacity:u64
+    readSlot:u64 = 0
+    blocks:Vec<Vec<f32>> = [[],[]]
+    source:Wave = Wave {}
+    decoded:u64 = 0
+    played:f64 = 0.0
+    looping:bool = false
+    callback:Option<AudioCallback> = .None
+    processors:Vec<AudioCallback> = []
+}
+
+priv fn stream_index(mixer:AudioMixer,id:u64) -> Option<u64> {
+    for i in 0..mixer.streams.len() { if mixer.streams[i].voice.id == id { return .Some(i) } }
+    .None
+}
+pub fn AudioMixer.load_stream(mut mixer:AudioMixer,rate:u32,bits:u32,channels:u32) -> AudioStream {
+    if !audio_layout(rate,bits,channels) { return AudioStream {} }
+    let id = audio_id(mut mixer)
+    if id == 0 { return AudioStream {} }
+    let stream = AudioStream { id,sampleRate:rate,sampleSize:bits,channels }
+    mixer.streams.push(StreamPlayback {
+        voice:AudioVoice { id,asset:0 },stream,capacity:mixer.bufferFrames.to_u64()
+    })
+    stream
+}
+pub fn AudioMixer.unload_stream(mut mixer:AudioMixer,stream:AudioStream) {
+    if stream_index(mixer,stream.id) is .Some(i) { let _removed = try mixer.streams.remove(i) }
+}
+pub fn AudioMixer.set_stream_buffer_size(mut mixer:AudioMixer,size:i32) {
+    if size == 0 { mixer.bufferFrames = 4096 }
+    if size > 0 && size <= 1048576 { mixer.bufferFrames = size.to_u32() }
+}
+pub fn AudioMixer.stream_processed(mixer:AudioMixer,stream:AudioStream) -> bool {
+    let .Some(i) = stream_index(mixer,stream.id) else { return false }
+    mixer.streams[i].blocks[0].is_empty() || mixer.streams[i].blocks[1].is_empty()
+}
+priv fn stream_reset(mut state:StreamPlayback) {
+    state.blocks = [[],[]]
+    state.readSlot = 0
+    state.voice.position = 0.0
+}
+priv fn stream_command(mut state:StreamPlayback,command:AudioCommand) {
+    apply_audio_command(mut state.voice,command)
+    if command is .Play || command is .Stop { stream_reset(mut state) }
+    if command is .Stop { state.decoded = 0; state.played = 0.0 }
+}
+priv fn stream_open_slot(mut state:StreamPlayback) -> Option<u64> {
+    if state.blocks[0].is_empty() {
+        if state.blocks[1].is_empty() {
+            state.readSlot = 0
+            state.voice.position = 0.0
+        }
+        return .Some(0)
+    }
+    if state.blocks[1].is_empty() { return .Some(1) }
+    .None
+}
+priv fn finite_pcm(value:f32) -> f32 { if value.is_finite() { value } else { 0.0 } }
+priv fn stream_block(samples:[f32],frames:u64,channels:u64,capacity:u64) -> Vec<f32> {
+    let block:Vec<f32> = []
+    for j in 0..frames {
+        let first = j*channels
+        let left = finite_pcm(samples[first])
+        let right = if channels == 1 { left } else { finite_pcm(samples[first+1]) }
+        block.push(left)
+        block.push(right)
+    }
+    for _ in frames..capacity { block.push(0.0); block.push(0.0) }
+    block
+}
+pub fn AudioMixer.update_stream(mut mixer:AudioMixer,stream:AudioStream,samples:[f32],frames:i32) {
+    let .Some(i) = stream_index(mixer,stream.id) else { return }
+    if mixer.streams[i].callback is .Some(_) { return }
+    let channels = mixer.streams[i].stream.channels.to_u64()
+    let capacity = mixer.streams[i].capacity
+    if frames < 0 || frames.to_u64() > capacity || frames.to_u64()*channels > samples.len() { return }
+    let .Some(slot) = stream_open_slot(mut mixer.streams[i]) else { return }
+    mixer.streams[i].blocks[slot] = stream_block(samples,frames.to_u64(),channels,capacity)
+}
+priv fn fill_callback(mut state:StreamPlayback,slot:u64) needs { AudioCallbacks } {
+    let .Some(callback) = state.callback else { return }
+    let channels = state.stream.channels.to_u64()
+    let frames = state.capacity
+    let input:Vec<f32> = []
+    for _ in 0..frames*channels { input.push(0.0) }
+    AudioCallbacks.invoke(callback,mut input,frames.to_u32())
+    state.blocks[slot] = stream_block(input,frames,channels,frames)
+}
+priv fn render_stream(mut out:Vec<f32>,mut state:StreamPlayback,frames:u64) needs { AudioCallbacks } {
+
+    let step = state.voice.pitch.to_f64()*state.stream.sampleRate.to_f64()/48000.0
+    let capacity = state.capacity.to_f64()
+    let length = state.source.frameCount.to_f64()
+    for _ in 0..frames {
+        let slot = state.readSlot
+        if state.blocks[slot].is_empty() { fill_callback(mut state,slot) }
+        if state.blocks[slot].is_empty() { break }
+        let index = state.voice.position.to_u64()
+        let next = index+1
+        let fraction = (state.voice.position-index.to_f64()).to_f32()
+        let left = state.blocks[slot][index*2]
+        let right = state.blocks[slot][index*2+1]
+        let nextLeft = left
+        let nextRight = right
+        if next < state.capacity {
+            nextLeft = state.blocks[slot][next*2]
+            nextRight = state.blocks[slot][next*2+1]
+        } else if !state.blocks[1-slot].is_empty() {
+            nextLeft = state.blocks[1-slot][0]
+            nextRight = state.blocks[1-slot][1]
+        }
+        out.push(left+(nextLeft-left)*fraction)
+        out.push(right+(nextRight-right)*fraction)
+        state.voice.position += step
+        while state.voice.position >= capacity && !state.blocks[state.readSlot].is_empty() {
+            state.blocks[state.readSlot] = []
+            state.readSlot = 1-state.readSlot
+            state.voice.position -= capacity
+        }
+        if state.blocks[state.readSlot].is_empty() { state.voice.position = 0.0 }
+        if length != 0.0 {
+            state.played += step
+            if state.played >= length {
+                if state.looping { state.played = state.played % length }
+                else { stream_command(mut state,.Stop); break }
+            }
+        }
+    }
+}
+
+priv fn mix_stream(mut out:Vec<f32>,mut state:StreamPlayback) needs { AudioCallbacks } {
+    if !(state.voice.playing is .Playing) { return }
+    let dry:Vec<f32> = []
+    let frames = out.len()/2
+    render_stream(mut dry,mut state,frames)
+    if !(state.voice.playing is .Stopped) {
+        while dry.len() < frames*2 { dry.push(0.0) }
+    }
+    let processed = (dry.len()/2).to_u32()
+    run_audio_callbacks(state.processors,mut dry,processed)
+    let pan = (state.voice.pan+1.0)*0.5
+    let l = state.voice.volume*pan_gain(1.0-pan)
+    let r = state.voice.volume*pan_gain(pan)
+    for i in 0..dry.len()/2 {
+        out[i*2] += dry[i*2]*l
+        out[i*2+1] += dry[i*2+1]*r
+    }
+}
+
+pub fn LoadAudioStream(sampleRate:u32,sampleSize:u32,channels:u32) -> AudioStream needs { AudioPlayback } {
+    AudioPlayback.stream(sampleRate,sampleSize,channels)
+}
+pub fn IsAudioStreamValid(stream:AudioStream) -> bool needs { AudioPlayback } { AudioPlayback.valid(stream) }
+pub fn UnloadAudioStream(stream:AudioStream) needs { AudioPlayback } { AudioPlayback.drop_stream(stream) }
+pub fn UpdateAudioStream(stream:AudioStream,data:[f32],frameCount:i32) needs { AudioPlayback } {
+    AudioPlayback.write_stream(stream,data,frameCount)
+}
+pub fn IsAudioStreamProcessed(stream:AudioStream) -> bool needs { AudioPlayback } { AudioPlayback.stream_available(stream) }
+pub fn PlayAudioStream(stream:AudioStream) needs { AudioPlayback } { AudioPlayback.command(stream,.Play) }
+pub fn PauseAudioStream(stream:AudioStream) needs { AudioPlayback } { AudioPlayback.command(stream,.Pause) }
+pub fn ResumeAudioStream(stream:AudioStream) needs { AudioPlayback } { AudioPlayback.command(stream,.Resume) }
+pub fn IsAudioStreamPlaying(stream:AudioStream) -> bool needs { AudioPlayback } { AudioPlayback.playing(stream) }
+pub fn StopAudioStream(stream:AudioStream) needs { AudioPlayback } { AudioPlayback.command(stream,.Stop) }
+pub fn SetAudioStreamVolume(stream:AudioStream,volume:f32) needs { AudioPlayback } { AudioPlayback.command(stream,.Volume(volume)) }
+pub fn SetAudioStreamPitch(stream:AudioStream,pitch:f32) needs { AudioPlayback } { AudioPlayback.command(stream,.Pitch(pitch)) }
+pub fn SetAudioStreamPan(stream:AudioStream,pan:f32) needs { AudioPlayback } { AudioPlayback.command(stream,.Pan(pan)) }
+pub fn SetAudioStreamBufferSizeDefault(size:i32) needs { AudioPlayback } { AudioPlayback.stream_size(size) }

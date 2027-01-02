@@ -36,6 +36,8 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
         let text = 0u64
         let models = 0u64
         let modelFixtures = 0u64
+        let audio = 0u64
+        let audioFixtures = 0u64
         let report = "function\tfile\tmacos-arm64\twindows\tlinux\tios\tandroid\tweb\n"
         for line in api.lines() {
             if line.is_empty() || line.starts_with("header\t") { continue }
@@ -59,16 +61,22 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
                 models += 1
                 if evidence == "fixture" { modelFixtures += 1 }
             }
+            if row[1] == "audio" {
+                assert file != "-"
+                audio += 1
+                if evidence == "fixture" { audioFixtures += 1 }
+            }
             report.push("${name}\t${file}\t${evidence}\tuntested\tuntested\tuntested\tuntested\tuntested\n")
         }
         assert shapes == 75 && textures == 125 && text == 59 && models == 73
-        assert modelFixtures == models
+        assert modelFixtures == models && audio == 66
         assert seen.len() == 940 && rlgl == 163
         for name in sampled.items_view() { assert seen.contains(name) && sources.contains(name) }
         std.sys.write_text("compat/coverage.tsv", report)?
         let count = sampled.len()
         let total = shared+mac
         std.sys.Stdio.write_out("${total}/940 named functions (${shared} shared, ${mac} macOS), ${count} with fixtures. All ${rlgl} rlgl names and 259 Phase 7 names present. Run blood test to verify.\n")?
+        std.sys.Stdio.write_out("Phase 9: ${audio}/66 audio names present, ${audioFixtures}/66 with native fixtures.\n")?
         std.sys.Stdio.write_out("Phase 8: ${models}/73 model names present, ${modelFixtures}/73 with native fixtures.\n")?
     }
 }
