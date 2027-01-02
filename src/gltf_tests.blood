@@ -1,5 +1,36 @@
 namespace bloodray
 
+test "glTF sparse positions overlay zero and dense base accessors" {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            let bytes = Vec.filled<u8>(64,0)
+            bytes[0] = 1; bytes[1] = 2
+            write_word(mut bytes,4,4,1.0f32.to_bits())
+            write_word(mut bytes,20,4,1.0f32.to_bits())
+            write_word(mut bytes,28,4,(-1.0f32).to_bits())
+            let views = "\"bufferViews\":[{\"buffer\":0,\"byteLength\":2},{\"buffer\":0,\"byteOffset\":4,\"byteLength\":24},{\"buffer\":0,\"byteOffset\":28,\"byteLength\":36}]"
+            let patch = "\"sparse\":{\"count\":2,\"indices\":{\"bufferView\":0,\"componentType\":5121},\"values\":{\"bufferView\":1}}"
+            let scene = "\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0}}]}],\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0"
+            let json = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"uri\":\"patch.bin\",\"byteLength\":64}],${views},\"accessors\":[{\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",${patch}}],${scene}}"
+            assert SaveFileData("patch.bin",bytes)
+            let sparse = load_gltf_bytes("patch.gltf",std.bytes.of_str(json))
+            assert IsModelValid(sparse)
+            assert sparse.meshes[0].vertices == [Vector3Zero(),Vector3 { x:1.0,y:0.0,z:0.0 },Vector3 { x:0.0,y:1.0,z:0.0 }]
+            let denseJson = std.text.replace(json,"\"componentType\":5126","\"bufferView\":2,\"componentType\":5126")
+            let dense = load_gltf_bytes("patch.gltf",std.bytes.of_str(denseJson))
+            assert IsModelValid(dense)
+            assert dense.meshes[0].vertices[0].x == -1.0 && dense.meshes[0].vertices[1] == sparse.meshes[0].vertices[1]
+            let short = std.text.replace(json,"\"byteLength\":24","\"byteLength\":23")
+            assert !IsModelValid(load_gltf_bytes("patch.gltf",std.bytes.of_str(short)))
+            for bad in [1u8,0u8,3u8] {
+                bytes[1] = bad
+                assert SaveFileData("patch.bin",bytes)
+                assert !IsModelValid(load_gltf_bytes("patch.gltf",std.bytes.of_str(json)))
+            }
+        }
+    }
+}
+
 priv fn triangle_binary() -> Vec<u8> {
     let bytes = Vec.filled<u8>(42,0)
     write_word(mut bytes,12,4,1.0f32.to_bits())
@@ -82,6 +113,22 @@ test "glTF external buffers, indexed vertices, hierarchy and malformed indices" 
             write_word(mut data,40,2,12)
             assert SaveFileData("triangle.bin",data)
             assert !IsModelValid(LoadModel("triangle.gltf"))
+        }
+    }
+}
+test "glTF resolves percent-encoded assets in nested directories" {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            assert MakeDirectory("models/buffers") == 0
+            assert SaveFileData("models/buffers/triangle data.bin",triangle_binary())
+            let json = triangle_json(",\"uri\":\"buffers/triangle%20data.bin\"")
+            assert SaveFileText("models/triangle.gltf",json)
+            let model = LoadModel("models/triangle.gltf")
+            assert IsModelValid(model) && model.meshes[0].indices == [0u32,1,2]
+            assert gltf_relative_asset("buffers/%2e%2e/triangle.bin") is .None
+            assert gltf_relative_asset("https://example.invalid/model.bin") is .None
+            assert gltf_relative_asset("%2ftriangle.bin") is .None
+            assert gltf_relative_asset("triangle%00.bin") is .None
         }
     }
 }
