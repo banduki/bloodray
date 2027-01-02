@@ -1,0 +1,51 @@
+namespace reference
+
+@repr(C) @derive(Copy)
+struct WireBuffer { elements:i32,positions:std.ffi.Ptr<f32>,uv:u64,normals:u64,colors:u64,indices:u64,vao:u32,vbo:[u32;5] }
+@repr(C) @derive(Copy)
+struct WireDraw { mode:i32,count:i32,align:i32,texture:u32 }
+extern service WireRef {
+    fn active(ptr:Option<std.ffi.MutPtr<BatchRef>>) = "rlSetRenderBatchActive"
+    fn sphere(move p:Vector3,r:f32,rings:i32,slices:i32,move color:Color) = "DrawSphereWires"
+    fn capsule(move a:Vector3,move b:Vector3,r:f32,rings:i32,slices:i32,move color:Color) = "DrawCapsuleWires"
+    fn circle(move p:Vector3,radius:f32,move axis:Vector3,angle:f32,move color:Color) = "DrawCircle3D"
+    fn cylinder(move p:Vector3,top:f32,bottom:f32,height:f32,sides:i32,move color:Color) = "DrawCylinderWires"
+    fn cylinder_ex(move a:Vector3,move b:Vector3,r0:f32,r1:f32,sides:i32,move color:Color) = "DrawCylinderWiresEx"
+}
+
+priv fn wire_capture() needs { WireRef,AnimationRef,BindingRef,NativeBench,RasterProfile,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
+    NativeBench.log_level(7); NativeBench.flags(128); NativeBench.open(32,24,c"wire fixture")
+    defer NativeBench.close()
+    let memory = AnimationRef.allocate(std.mem.size_of<BatchRef>().to_u32())
+    defer AnimationRef.release(memory)
+    let pointer = std.ffi.MutPtr.from_raw<BatchRef>(memory.raw())
+    emit("namespace bloodray\n\n// Wire positions captured from the active raylib 6.2 render batch.\n")?
+    let allocated = BindingRef.batch(1,512)
+    defer BindingRef.discard(allocated)
+    pointer.write(allocated)
+    WireRef.active(.Some(pointer))
+    defer WireRef.active(.None)
+    for kind in 0i32..5 {
+        let p = Vector3 { x:0.12,y:-0.2,z:0.15 }
+        let up = Vector3 { x:0.0,y:1.0,z:0.0 }
+        let white = Color { r:255,g:255,b:255,a:255 }
+        if kind == 0 { WireRef.circle(p,0.45,up,30.0,white) }
+        else if kind == 1 { WireRef.cylinder(p,0.25,0.5,0.8,4,white) }
+        else if kind == 2 { WireRef.cylinder_ex(p,Vector3 { x:0.5,y:0.65,z:-0.18 },0.5,0.25,4,white) }
+        else if kind == 3 { WireRef.sphere(p,0.45,3,3,white) }
+        else { WireRef.capsule(p,Vector3 { x:0.5,y:0.65,z:-0.18 },0.25,1,3,white) }
+        let batch = pointer.read()
+        let draw = std.ffi.Ptr.from_raw<WireDraw>(batch.draws).read()
+        let positions = std.ffi.Ptr.from_raw<WireBuffer>(batch.vertices).read().positions
+        assert batch.n == 1 && draw.mode == 1 && draw.count > 0 && draw.count <= 2048
+        let name = if kind == 0 { "DrawCircle3D" } else if kind == 1 { "DrawCylinderWires" } else if kind == 2 { "DrawCylinderWiresEx" } else if kind == 3 { "DrawSphereWires" } else { "DrawCapsuleWires" }
+        emit("test \"raylib 6.2 ${name}\" {\n    check_wire_reference(${kind},[\n")?
+        for i in 0i32..draw.count {
+            let v = positions.add(i.to_u64()*3)
+            let x=v.read(); let y=v.add(1).read(); let z=v.add(2).read()
+            emit("        Vector3 { x:${x},y:${y},z:${z} },\n")?
+        }
+        emit("    ])\n}\n")?
+        RasterProfile.flush()
+    }
+}

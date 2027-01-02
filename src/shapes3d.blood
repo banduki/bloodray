@@ -10,10 +10,6 @@ priv fn circle_basis(axis:Vector3) -> (Vector3,Vector3,Vector3) {
 priv fn around(center:Vector3,x:Vector3,z:Vector3,r:f32,a:f32) -> Vector3 {
     center.add(x.scale(a.sin()*r)).add(z.scale(a.cos()*r))
 }
-priv fn edge_or_triangle(a:Vector3,b:Vector3,c:Vector3,color:Color,wires:bool) needs { Drawing,RenderState } {
-    if wires { DrawLine3D(a,b,color); DrawLine3D(b,c,color); DrawLine3D(c,a,color) }
-    else { DrawTriangle3D(a,b,c,color) }
-}
 pub fn DrawCircle3D(center:Vector3,radius:f32,rotationAxis:Vector3,rotationAngle:f32,color:Color) needs { Drawing,RenderState } {
     if !radius.is_finite() || !rotationAngle.is_finite() { return }
     let axis = if rotationAxis.length_sqr() > 0.0 { rotationAxis.normalize() } else { Vector3 { x:0.0,y:1.0,z:0.0 } }
@@ -30,7 +26,8 @@ priv fn sphere_point(center:Vector3,r:f32,latitude:f32,longitude:f32) -> Vector3
     center.add(Vector3 { x:r*latitude.sin()*longitude.cos(),y:r*latitude.cos(),z:r*latitude.sin()*longitude.sin() })
 }
 priv fn sphere3d(center:Vector3,r:f32,rings:i32,slices:i32,color:Color,wires:bool) needs { Drawing,RenderState } {
-    if !r.is_finite() || rings < 3 || slices < 3 || rings.to_i64()*slices.to_i64() > 800000 { return }
+    if !r.is_finite() || rings <= 0 || slices <= 0 || rings.to_i64()*slices.to_i64() > 800000 { return }
+    if !wires && (rings < 3 || slices < 3) { return }
     for ring in 0i32..rings {
         let latitude0 = ring.to_f32()*3.141592653589793/rings.to_f32()
         let latitude1 = (ring+1).to_f32()*3.141592653589793/rings.to_f32()
@@ -49,7 +46,7 @@ priv fn sphere3d(center:Vector3,r:f32,rings:i32,slices:i32,color:Color,wires:boo
 pub fn DrawSphere(p:Vector3,r:f32,c:Color) needs { Drawing,RenderState } { DrawSphereEx(p,r,16,16,c) }
 pub fn DrawSphereEx(p:Vector3,r:f32,rings:i32,slices:i32,c:Color) needs { Drawing,RenderState } { sphere3d(p,r,rings,slices,c,false) }
 pub fn DrawSphereWires(p:Vector3,r:f32,rings:i32,slices:i32,c:Color) needs { Drawing,RenderState } { sphere3d(p,r,rings,slices,c,true) }
-priv fn cylinder3d(start:Vector3,end:Vector3,r0:f32,r1:f32,sides:i32,c:Color,wires:bool) needs { Drawing,RenderState } {
+priv fn cylinder3d(start:Vector3,end:Vector3,r0:f32,r1:f32,sides:i32,c:Color) needs { Drawing,RenderState } {
     if !r0.is_finite() || !r1.is_finite() || sides > 65536 { return }
     let direction = end.sub(start)
     if direction.length_sqr() < 0.0000000001 { return }
@@ -62,32 +59,57 @@ priv fn cylinder3d(start:Vector3,end:Vector3,r0:f32,r1:f32,sides:i32,c:Color,wir
         let q = around(start,x,z,r0,b)
         let u = around(end,x,z,r1,a)
         let v = around(end,x,z,r1,b)
-        if wires {
-            DrawLine3D(p,q,c); DrawLine3D(u,v,c); DrawLine3D(p,u,c)
-        } else {
-            DrawTriangle3D(p,q,u,c); DrawTriangle3D(u,q,v,c)
-            if r0 != 0.0 { DrawTriangle3D(start,q,p,c) }
-            if r1 != 0.0 { DrawTriangle3D(end,u,v,c) }
-        }
+        DrawTriangle3D(p,q,u,c); DrawTriangle3D(u,q,v,c)
+        if r0 != 0.0 { DrawTriangle3D(start,q,p,c) }
+        if r1 != 0.0 { DrawTriangle3D(end,u,v,c) }
     }
 }
 pub fn DrawCylinderEx(start:Vector3,end:Vector3,startRadius:f32,endRadius:f32,sides:i32,c:Color) needs { Drawing,RenderState } {
-    cylinder3d(start,end,startRadius,endRadius,sides,c,false)
+    cylinder3d(start,end,startRadius,endRadius,sides,c)
 }
 pub fn DrawCylinder(position:Vector3,top:f32,bottom:f32,height:f32,sides:i32,c:Color) needs { Drawing,RenderState } {
     DrawCylinderEx(position,position.add(Vector3 { x:0.0,y:height,z:0.0 }),bottom,top,sides,c)
 }
 pub fn DrawCylinderWiresEx(start:Vector3,end:Vector3,startRadius:f32,endRadius:f32,sides:i32,c:Color) needs { Drawing,RenderState } {
-    cylinder3d(start,end,startRadius,endRadius,sides,c,true)
+    let axis = end.sub(start)
+    if axis.length_sqr() == 0.0 { return }
+    let x = Vector3Perpendicular(axis).normalize()
+    let z = x.cross_product(axis).normalize()
+    cylinder_wires(start,end,startRadius,endRadius,sides,c,x,z,false)
 }
 pub fn DrawCylinderWires(position:Vector3,top:f32,bottom:f32,height:f32,sides:i32,c:Color) needs { Drawing,RenderState } {
-    DrawCylinderWiresEx(position,position.add(Vector3 { x:0.0,y:height,z:0.0 }),bottom,top,sides,c)
+    let x = Vector3 { x:1.0,y:0.0,z:0.0 }
+    let z = Vector3 { x:0.0,y:0.0,z:1.0 }
+    cylinder_wires(position,position.add(Vector3 { x:0.0,y:height,z:0.0 }),bottom,top,sides,c,x,z,true)
 }
-priv fn capsule3d(start:Vector3,end:Vector3,r:f32,rings:i32,slices:i32,c:Color,wires:bool) needs { Drawing,RenderState } {
+priv fn cylinder_wires(start:Vector3,end:Vector3,bottom:f32,top:f32,sides:i32,color:Color,x:Vector3,z:Vector3,closedSides:bool)
+    needs { Drawing,RenderState } {
+    if !bottom.is_finite() || !top.is_finite() || sides > 65536 { return }
+    let count = std.num.max(3i32,sides)
+    let step = 6.283185307179586/count.to_f32()
+    for i in 0i32..count {
+        let first = i.to_f32()*step
+        let next = (i+1).to_f32()*step
+        let a = around(start,x,z,bottom,first)
+        let b = around(start,x,z,bottom,next)
+        let c = around(end,x,z,top,first)
+        let d = around(end,x,z,top,next)
+        DrawLine3D(a,b,color)
+        if closedSides {
+            DrawLine3D(b,d,color)
+            DrawLine3D(d,c,color)
+            DrawLine3D(c,a,color)
+        } else {
+            DrawLine3D(a,c,color)
+            DrawLine3D(c,d,color)
+        }
+    }
+}
+priv fn capsule3d(start:Vector3,end:Vector3,r:f32,rings:i32,slices:i32,c:Color) needs { Drawing,RenderState } {
     if !r.is_finite() || r <= 0.0 || rings <= 0 || slices < 3 || rings.to_i64()*slices.to_i64() > 800000 { return }
     let direction = end.sub(start)
-    if direction.length_sqr() < 0.0000000001 { sphere3d(start,r,rings*2,slices,c,wires); return }
-    cylinder3d(start,end,r,r,slices,c,wires)
+    if direction.length_sqr() < 0.0000000001 { sphere3d(start,r,rings*2,slices,c,false); return }
+    cylinder3d(start,end,r,r,slices,c)
     let (x,y,z) = circle_basis(direction)
     for cap in 0i32..2 {
         let origin = if cap == 0 { start } else { end }
@@ -102,11 +124,56 @@ priv fn capsule3d(start:Vector3,end:Vector3,r:f32,rings:i32,slices:i32,c:Color,w
                 let q = around(origin.add(y.scale(sign*r*a.sin())),x,z,r*a.cos(),v)
                 let s = around(origin.add(y.scale(sign*r*b.sin())),x,z,r*b.cos(),u)
                 let t = around(origin.add(y.scale(sign*r*b.sin())),x,z,r*b.cos(),v)
-                if cap == 0 { edge_or_triangle(p,s,q,c,wires); edge_or_triangle(s,t,q,c,wires) }
-                else { edge_or_triangle(p,q,s,c,wires); edge_or_triangle(s,q,t,c,wires) }
+                if cap == 0 { DrawTriangle3D(p,s,q,c); DrawTriangle3D(s,t,q,c) }
+                else { DrawTriangle3D(p,q,s,c); DrawTriangle3D(s,q,t,c) }
             }
         }
     }
 }
-pub fn DrawCapsule(start:Vector3,end:Vector3,r:f32,rings:i32,slices:i32,c:Color) needs { Drawing,RenderState } { capsule3d(start,end,r,rings,slices,c,false) }
-pub fn DrawCapsuleWires(start:Vector3,end:Vector3,r:f32,rings:i32,slices:i32,c:Color) needs { Drawing,RenderState } { capsule3d(start,end,r,rings,slices,c,true) }
+pub fn DrawCapsule(start:Vector3,end:Vector3,r:f32,rings:i32,slices:i32,c:Color) needs { Drawing,RenderState } { capsule3d(start,end,r,rings,slices,c) }
+priv fn capsule_wire_cap(center:Vector3,axis:Vector3,x:Vector3,z:Vector3,r:f32,latitude:f32,longitude:f32) -> Vector3 {
+    around(center.add(axis.scale(r*latitude.sin())),x,z,r*latitude.cos(),longitude)
+}
+pub fn DrawCapsuleWires(start:Vector3,end:Vector3,r:f32,rings:i32,slices:i32,c:Color) needs { Drawing,RenderState } {
+    let rings = std.num.max(1i32,rings)
+    let slices = std.num.max(3i32,slices)
+    if !r.is_finite() || rings.to_i64()*slices.to_i64() > 800000 { return }
+    let direction = end.sub(start)
+    let sphere = direction.length_sqr() == 0.0
+    let axis = if sphere { Vector3 { x:0.0,y:1.0,z:0.0 } } else { direction.normalize() }
+    let x = Vector3Perpendicular(axis).normalize()
+    let z = x.cross_product(axis).normalize()
+    let sliceStep = 6.283185307179586/slices.to_f32()
+    let ringStep = 1.570796326794897/rings.to_f32()
+    for cap in 0i32..2 {
+        let center = if cap == 0 { end } else { start }
+        let outward = if cap == 0 { axis } else { axis.negate() }
+        for ring in 0i32..rings {
+            let first = ring.to_f32()*ringStep
+            let next = (ring+1).to_f32()*ringStep
+            for slice in 0i32..slices {
+                let u = slice.to_f32()*sliceStep
+                let v = (slice+1).to_f32()*sliceStep
+                let a = capsule_wire_cap(center,outward,x,z,r,first,u)
+                let b = capsule_wire_cap(center,outward,x,z,r,first,v)
+                let d = capsule_wire_cap(center,outward,x,z,r,next,u)
+                let e = capsule_wire_cap(center,outward,x,z,r,next,v)
+                DrawLine3D(a,b,c)
+                DrawLine3D(b,d,c)
+                DrawLine3D(a,d,c)
+                DrawLine3D(b,e,c)
+                DrawLine3D(d,e,c)
+            }
+        }
+    }
+    if sphere { return }
+    for slice in 0i32..slices {
+        let u = slice.to_f32()*sliceStep
+        let v = (slice+1).to_f32()*sliceStep
+        let top = around(end,x,z,r,u)
+        let bottomNext = around(start,x,z,r,v)
+        DrawLine3D(around(start,x,z,r,u),top,c)
+        DrawLine3D(bottomNext,around(end,x,z,r,v),c)
+        DrawLine3D(bottomNext,top,c)
+    }
+}

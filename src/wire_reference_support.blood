@@ -1,0 +1,24 @@
+namespace bloodray
+
+fn check_wire_reference(kind:i32,expected:[Vector3]) {
+    let recorder = Recorder.new(32,24)
+    defer Recorder.close(move recorder)
+    provide { Record(recorder),Matrices(32,24) } {
+        rlSetMatrixModelview(MatrixIdentity()); rlSetMatrixProjection(MatrixIdentity())
+        let p = Vector3 { x:0.12,y:-0.2,z:0.15 }
+        if kind == 0 { DrawCircle3D(p,0.45,Vector3 { x:0.0,y:1.0,z:0.0 },30.0,WHITE) }
+        else if kind == 1 { DrawCylinderWires(p,0.25,0.5,0.8,4,WHITE) }
+        else if kind == 2 { DrawCylinderWiresEx(p,Vector3 { x:0.5,y:0.65,z:-0.18 },0.5,0.25,4,WHITE) }
+        else if kind == 3 { DrawSphereWires(p,0.45,3,3,WHITE) }
+        else { DrawCapsuleWires(p,Vector3 { x:0.5,y:0.65,z:-0.18 },0.25,1,3,WHITE) }
+    }
+    let frame = recorder.take()
+    assert frame.vertices.len() == expected.len()
+    for batch in frame.batches { assert batch.lines }
+    for i in 0..expected.len() {
+        let got = frame.vertices[i].position
+        let want = expected[i]
+        assert (got.x-want.x).abs() < 0.00001 && (got.y-want.y).abs() < 0.00001 && (got.z-want.z).abs() < 0.00001
+        assert frame.vertices[i].color == WHITE
+    }
+}

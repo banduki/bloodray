@@ -481,7 +481,7 @@ TextToInteger	src/text.blood	fixture	untested	untested	untested	untested	unteste
 TextToFloat	src/text.blood	untested	untested	untested	untested	untested	untested
 DrawLine3D	src/primitives.blood	fixture	untested	untested	untested	untested	untested
 DrawPoint3D	src/primitives.blood	fixture	untested	untested	untested	untested	untested
-DrawCircle3D	src/shapes3d.blood	untested	untested	untested	untested	untested	untested
+DrawCircle3D	src/shapes3d.blood	fixture	untested	untested	untested	untested	untested
 DrawTriangle3D	src/primitives.blood	fixture	untested	untested	untested	untested	untested
 DrawTriangleStrip3D	src/primitives.blood	fixture	untested	untested	untested	untested	untested
 DrawCube	src/primitives.blood	fixture	untested	untested	untested	untested	untested
@@ -490,13 +490,13 @@ DrawCubeWires	src/primitives.blood	fixture	untested	untested	untested	untested	u
 DrawCubeWiresV	src/primitives.blood	fixture	untested	untested	untested	untested	untested
 DrawSphere	src/shapes3d.blood	fixture	untested	untested	untested	untested	untested
 DrawSphereEx	src/shapes3d.blood	fixture	untested	untested	untested	untested	untested
-DrawSphereWires	src/shapes3d.blood	untested	untested	untested	untested	untested	untested
+DrawSphereWires	src/shapes3d.blood	fixture	untested	untested	untested	untested	untested
 DrawCylinder	src/shapes3d.blood	fixture	untested	untested	untested	untested	untested
 DrawCylinderEx	src/shapes3d.blood	fixture	untested	untested	untested	untested	untested
-DrawCylinderWires	src/shapes3d.blood	untested	untested	untested	untested	untested	untested
-DrawCylinderWiresEx	src/shapes3d.blood	untested	untested	untested	untested	untested	untested
+DrawCylinderWires	src/shapes3d.blood	fixture	untested	untested	untested	untested	untested
+DrawCylinderWiresEx	src/shapes3d.blood	fixture	untested	untested	untested	untested	untested
 DrawCapsule	src/shapes3d.blood	fixture	untested	untested	untested	untested	untested
-DrawCapsuleWires	src/shapes3d.blood	untested	untested	untested	untested	untested	untested
+DrawCapsuleWires	src/shapes3d.blood	fixture	untested	untested	untested	untested	untested
 DrawPlane	src/primitives.blood	fixture	untested	untested	untested	untested	untested
 DrawRay	src/primitives.blood	fixture	untested	untested	untested	untested	untested
 DrawGrid	src/primitives.blood	fixture	untested	untested	untested	untested	untested
