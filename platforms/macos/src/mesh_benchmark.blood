@@ -1,0 +1,92 @@
+namespace mac
+
+// The control binds the same buffers and pipeline as the renderer, with model
+// matrices already packed in Metal's layout. It submits no Blood frame.
+priv fn mesh_bench_direct(g:Gpu,target:Obj,depth:Obj,pipeline:Obj,verts:Obj,indices:Obj,kind:u64,count:u64,matrices:[f32]) -> Option<Obj>
+    needs { AppKit,Metal } {
+    let .Some(cmd) = Metal.command(g.queue) else { return .None }
+    let pass = AppKit.create(Metal.pass_class())
+    defer AppKit.release(pass)
+    let color = Metal.at(Metal.colors(pass),0)
+    Metal.bind(color,target); Metal.load(color,2); Metal.store(color,1)
+    Metal.clear(color,Clear { r:0.0,g:0.0,b:0.0,a:1.0 })
+    let z = Metal.depth_attachment(pass)
+    Metal.bind(z,depth); Metal.load(z,2); Metal.store(z,0)
+    let .Some(enc) = Metal.encoder(cmd,pass) else { return .None }
+    Metal.use(enc,pipeline)
+    Metal.depth(enc,g.flat)
+    Metal.matrix(enc,bloodray.MatrixToFloatV(bloodray.MatrixIdentity()),64,1)
+    Metal.matrix(enc,[1.0],4,3)
+    Metal.vertices(enc,verts,0,0)
+    for first in 0u64..matrices.len()/1024 {
+        Metal.matrix(enc,matrices[first*1024..(first+1)*1024],4096,2)
+        Metal.instances(enc,3,count,kind,indices,0,64)
+    }
+    Metal.end(enc)
+    .Some(cmd)
+}
+
+priv fn resident_mesh_benchmark(renderer:view Renderer) -> u8 needs { AppKit,Metal,Device,std.sys.Clock,std.sys.Stdio }
+    fails { std.sys.IoError,std.NotFound } {
+    let g = renderer.bindings
+    let mesh = renderer.upload_mesh(bloodray.GenMeshCube(1.0,1.0,1.0),false).get()?
+    defer ResidentMesh.close(move mesh)
+    let indices = mesh.index_buffer.get()?
+    let target = attachment(g,640,480,false).get()?
+    defer AppKit.release(target)
+    let depth = attachment(g,640,480,true).get()?
+    defer AppKit.release(depth)
+    let style = bloodray.LoadMaterialDefault()
+    style.program.vertex.matrix_instances = true
+    let raster = bloodray.RasterState {}
+    let pipeline = blend_pipeline(g,raster,.Some(style.clone())).get()?
+    let transforms:Vec<bloodray.Matrix> = []
+    let packed:Vec<f32> = []
+    for row in 0i32..8 {
+        for col in 0i32..8 {
+            let translation = bloodray.MatrixTranslate(col.to_f32()*0.25-0.875,row.to_f32()*0.25-0.875,0.0)
+            let m = bloodray.MatrixMultiply(bloodray.MatrixScale(0.19,0.19,0.19),translation)
+            transforms.push(m)
+            for value in bloodray.MatrixToFloatV(m) { packed.push(value) }
+        }
+    }
+    let frame = bloodray.Frame.new(640,480)
+    frame.clear(bloodray.BLACK)
+    frame.batches.push(bloodray.Batch { first:0,count:mesh.indices.len(),matrix:bloodray.MatrixIdentity(),lines:false,depth:true,
+        material:.Some(move style),revision:1,transforms:move transforms,raster })
+    let original = Vec.filled<u8>(640*480*4,0)
+    std.sys.Stdio.write_out("pair,path,cpu_ns,cpu95_ns,gpu_ns,gpu95_ns\n")?
+    for pair in -1i32..9 {
+        for reverse in [false,true] {
+            let direct = (pair%2 == 0) != reverse
+            let samples = Samples {}
+            for _ in 0u64..180 {
+                let pool = AppKit.create(AppKit.pool_class())
+                defer AppKit.drain(pool)
+                let t = std.sys.Clock.now()
+                let next = if direct { mesh_bench_direct(g,target,depth,pipeline,mesh.buffer,indices,mesh.index_kind,mesh.indices.len(),packed) }
+                    else { encode_indexed(g,frame,0,target,depth,mesh.buffer,indices,mesh.index_kind) }
+                let cmd = next.get()?
+                Metal.commit(cmd)
+                samples.cpu.push(std.sys.Clock.now()-t)
+                retire(Metal.keep(cmd),mut samples)
+            }
+            if pair < 0 {
+                let bytes = Vec.filled<u8>(640*480*4,0)
+                Device.readback(target,mut bytes,640*4,Region { w:640,h:480 },0)
+                if !reverse {
+                    assert bytes[0] == 0 && bytes[(30*640+40)*4] == 255
+                    original = move bytes
+                } else { assert bytes == original }
+            } else {
+                samples.cpu.sort_u64()
+                samples.gpu.sort_u64()
+                let path = if direct { "direct" } else { "bloodray" }
+                let cpu=samples.cpu[89]; let cpu95=samples.cpu[170]
+                let gpu=samples.gpu[89]; let gpu95=samples.gpu[170]
+                std.sys.Stdio.write_out("${pair},${path},${cpu},${cpu95},${gpu},${gpu95}\n")?
+            }
+        }
+    }
+    0
+}
