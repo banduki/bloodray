@@ -1,0 +1,27 @@
+namespace bloodray
+
+fn wave_fixture() -> Wave {
+    let bytes:Vec<u8> = [82,73,70,70,44,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,1,0,128,187,0,0,0,119,1,0,2,0,16,0,100,97,116,97,8,0,0,0,0,128,0,192,0,0,255,127]
+    LoadWaveFromMemory(".wav",bytes,bytes.len().to_i32())
+}
+test "WAV export round trips PCM and rejects truncated files" {
+    let wave = wave_fixture()
+    let bytes = wave.to_wav()
+    assert bytes.len() == 52
+    assert LoadWaveFromMemory(".wav",bytes,52).data == wave.data
+    for n in 0i32..52 { assert !IsWaveValid(LoadWaveFromMemory(".wav",bytes,n)) }
+    let wave8 = Wave { frameCount:3,sampleRate:22050,sampleSize:8,channels:1,data:[-1.0,0.0,0.5] }
+    let padded = wave8.to_wav()
+    assert padded.len() == 48
+    let decoded = LoadWaveFromMemory(".wav",padded,48)
+    assert decoded.sampleSize == 16 && decoded.data == wave8.data
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            assert ExportWave(wave,"signal.wav")
+            assert LoadWave("signal.wav").data == wave.data
+            assert ExportWave(wave,"signal.raw")
+            assert LoadFileData("signal.raw").get()?.len() == 8
+            assert ExportWaveAsCode(wave,"signal.blood")
+        }
+    }
+}

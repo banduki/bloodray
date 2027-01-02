@@ -1,0 +1,176 @@
+namespace bloodray
+
+// Interleaved normalized samples. sampleSize records the PCM representation
+// used at file and stream boundaries.
+pub struct Wave {
+    frameCount:u32 = 0
+    sampleRate:u32 = 0
+    sampleSize:u32 = 0
+    channels:u32 = 0
+    data:Vec<f32> = []
+}
+
+priv fn audio_layout(rate:u32,bits:u32,channels:u32) -> bool {
+    rate > 0 && rate <= 768000 && (bits == 8 || bits == 16 || bits == 32) && channels > 0 && channels <= 32
+}
+pub fn IsWaveValid(wave:Wave) -> bool {
+    audio_layout(wave.sampleRate,wave.sampleSize,wave.channels) &&
+        wave.frameCount != 0 && wave.data.len() == wave.frameCount.to_u64()*wave.channels.to_u64()
+}
+priv fn pcm_sample(data:[u8],at:u64,bits:u32,float32:bool) -> f32 {
+    if bits == 8 { return (data[at].to_f32()-128.0)/128.0 }
+    let word = read_word(data,at,bits.to_u64()/8)
+    if bits == 32 && float32 {
+        let value = f32.from_bits(word)
+        return if value.is_finite() { value } else { 0.0 }
+    }
+    let signed = word.to_i64()
+    let sign = if bits == 16 { 32768i64 } else if bits == 24 { 8388608i64 } else { 2147483648i64 }
+    if signed >= sign { signed -= sign*2 }
+    signed.to_f32()/sign.to_f32()
+}
+priv fn wav_decode(bytes:[u8]) -> Wave {
+    if bytes.len() < 12 || bytes[0..4] != std.bytes.of_str("RIFF") || bytes[8..12] != std.bytes.of_str("WAVE") { return Wave {} }
+    let end = read_word(bytes,4,4).to_u64()+8
+    if end > bytes.len() || end < 12 { return Wave {} }
+    let at = 12u64
+    let format = 0u64
+    let formatLength = 0u64
+    let samples = 0u64
+    let length = 0u64
+    while at+8 <= end {
+        let begin = at+8
+        let n = read_word(bytes,at+4,4).to_u64()
+        if n+n%2 > end-begin { return Wave {} }
+        let tag = bytes[at..at+4]
+        if tag == std.bytes.of_str("fmt ") && format == 0 { format = begin; formatLength = n }
+        if tag == std.bytes.of_str("data") && samples == 0 { samples = begin; length = n }
+        at = begin+n+n%2
+    }
+    if format == 0 || formatLength < 16 || samples == 0 || length == 0 || at != end { return Wave {} }
+    let encoding = read_word(bytes,format,2)
+    let channels = read_word(bytes,format+2,2)
+    let rate = read_word(bytes,format+4,4)
+    let stride = read_word(bytes,format+12,2).to_u64()
+    let bits = read_word(bytes,format+14,2)
+    if encoding == 65534 {
+        if formatLength < 40 || read_word(bytes,format+16,2) < 22 { return Wave {} }
+        let subtype = bytes[format+24..format+40]
+        if subtype[4..16] != [0u8,0,16,0,128,0,0,170,0,56,155,113] { return Wave {} }
+        encoding = read_word(subtype,0,4)
+    }
+    if (encoding != 1 && encoding != 3) || (encoding == 3 && bits != 32) { return Wave {} }
+    if !audio_layout(rate,if bits == 24 { 32 } else { bits },channels) { return Wave {} }
+    let bytesPerSample = bits.to_u64()/8
+    if stride != channels.to_u64()*bytesPerSample || length%stride != 0 || length/bytesPerSample > 33554432 { return Wave {} }
+    let wave = Wave { frameCount:(length/stride).to_u32(),sampleRate:rate,sampleSize:if bits == 24 { 32 } else { bits },channels }
+    for offset in 0..length/bytesPerSample { wave.data.push(pcm_sample(bytes,samples+offset*bytesPerSample,bits,encoding == 3)) }
+    move wave
+}
+pub fn LoadWaveFromMemory(kind:str,data:[u8],dataSize:i32) -> Wave {
+    if dataSize <= 0 || dataSize.to_u64() > data.len() { return Wave {} }
+    let ext = TextToLower(kind)
+    if ext == "wav" || ext == ".wav" {
+        let wave = wav_decode(data[0..dataSize.to_u64()])
+        if IsWaveValid(wave) && wave.sampleSize != 16 { WaveFormat(mut wave,wave.sampleRate.to_i32(),16,wave.channels.to_i32()) }
+        return move wave
+    }
+    Wave {}
+}
+pub fn LoadWave(path:str) -> Wave needs { FileHooks,std.sys.Fs } {
+    let .Some(bytes) = LoadFileData(path) else { return Wave {} }
+    if bytes.len() > 2147483647 { return Wave {} }
+    LoadWaveFromMemory(file_extension(file_name(path)),bytes,bytes.len().to_i32())
+}
+pub fn UnloadWave(move wave:Wave) {}
+pub fn LoadWaveSamples(wave:Wave) -> Vec<f32> { if IsWaveValid(wave) { wave.data.clone() } else { [] } }
+pub fn UnloadWaveSamples(move samples:Vec<f32>) {}
+pub fn WaveCopy(wave:Wave) -> Wave { wave.clone() }
+pub fn WaveCrop(mut wave:Wave,first:i32,last:i32) {
+    if !IsWaveValid(wave) || first < 0 || last <= first || last.to_u64() > wave.frameCount.to_u64() { return }
+    let stride = wave.channels.to_u64()
+    let cropped = Vec.with_capacity<f32>((last-first).to_u64()*stride)
+    for i in first.to_u64()*stride..last.to_u64()*stride { cropped.push(wave.data[i]) }
+    wave.data = move cropped
+    wave.frameCount = (last-first).to_u32()
+}
+
+priv fn wave_pcm_word(value:f32,bits:u32) -> u32 {
+    let sample = if value.is_finite() { value } else { 0.0 }
+    if bits == 32 { return sample.to_bits() }
+    let v = Clamp(sample,-1.0,1.0)
+    if bits == 8 { return Clamp(v*128.0+128.0,0.0,255.0).to_u32() }
+    let signed = Clamp(v*32768.0,-32768.0,32767.0).to_i32()
+    (if signed < 0 { signed+65536 } else { signed }).to_u32()
+}
+pub fn WaveFormat(mut wave:Wave,rate:i32,bits:i32,channels:i32) {
+    if !IsWaveValid(wave) || rate <= 0 || bits <= 0 || channels <= 0 || !audio_layout(rate.to_u32(),bits.to_u32(),channels.to_u32()) { return }
+    if wave.sampleRate == rate.to_u32() && wave.sampleSize == bits.to_u32() && wave.channels == channels.to_u32() { return }
+    let frames = (wave.frameCount.to_u64()*rate.to_u64()+wave.sampleRate.to_u64()-1)/wave.sampleRate.to_u64()
+    if frames*channels.to_u64() > 33554432 { return }
+    let converted = Vec.with_capacity<f32>(frames*channels.to_u64())
+    let old = wave.channels.to_u64()
+    let new = channels.to_u64()
+    for frame in 0..frames {
+        let source = frame*wave.sampleRate.to_u64()
+        let i = source/rate.to_u64()
+        let j = std.num.min(i+1,wave.frameCount.to_u64()-1)
+        let frac = (source%rate.to_u64()).to_f32()/rate.to_f32()
+        for channel in 0..new {
+            let value = 0.0f32
+            if new == 1 && old > 1 {
+                for lane in 0..old { value += Lerp(wave.data[i*old+lane],wave.data[j*old+lane],frac) }
+                value /= old.to_f32()
+            } else if old == 1 || channel < old {
+                let lane = if old == 1 { 0u64 } else { channel }
+                value = Lerp(wave.data[i*old+lane],wave.data[j*old+lane],frac)
+            }
+            let word = wave_pcm_word(value,bits.to_u32())
+            if bits == 8 { value = (word.to_f32()-128.0)/128.0 }
+            if bits == 16 { value = (if word >= 32768 { word.to_i32()-65536 } else { word.to_i32() }).to_f32()/32768.0 }
+            converted.push(value)
+        }
+    }
+    wave = Wave { frameCount:frames.to_u32(),sampleRate:rate.to_u32(),sampleSize:bits.to_u32(),channels:channels.to_u32(),data:move converted }
+}
+
+pub fn Wave.to_wav(wave:Wave) -> Vec<u8> {
+    if !IsWaveValid(wave) || wave.data.len() > 33554432 { return [] }
+    let size = wave.sampleSize.to_u64()/8
+    let length = size*wave.data.len()
+    let out = Vec.filled<u8>(44+length+length%2,0)
+    out.copy_from_slice(0,std.bytes.of_str("RIFF"),0,4)
+    out.copy_from_slice(8,std.bytes.of_str("WAVEfmt "),0,8)
+    out.copy_from_slice(36,std.bytes.of_str("data"),0,4)
+    let stride = wave.channels*(wave.sampleSize/8)
+    write_word(mut out,4,4,(36+length+length%2).to_u32())
+    write_word(mut out,16,4,16)
+    write_word(mut out,20,2,if wave.sampleSize == 32 { 3 } else { 1 })
+    write_word(mut out,22,2,wave.channels)
+    write_word(mut out,24,4,wave.sampleRate)
+    write_word(mut out,28,4,wave.sampleRate*stride)
+    write_word(mut out,32,2,stride)
+    write_word(mut out,34,2,wave.sampleSize)
+    write_word(mut out,40,4,length.to_u32())
+    for i in 0..wave.data.len() { write_word(mut out,44+i*size,size,wave_pcm_word(wave.data[i],wave.sampleSize)) }
+    out
+}
+pub fn ExportWave(wave:Wave,path:str) -> bool needs { FileHooks,std.sys.Fs } {
+    if !has_extension(path,".wav;.raw") { return false }
+    let bytes = wave.to_wav()
+    if bytes.is_empty() { return false }
+    if has_extension(path,".raw") { return SaveFileData(path,bytes[44..44+wave.data.len()*wave.sampleSize.to_u64()/8]) }
+    SaveFileData(path,bytes)
+}
+pub fn ExportWaveAsCode(wave:Wave,path:str) -> bool needs { FileHooks,std.sys.Fs } {
+    if !IsWaveValid(wave) { return false }
+    let name = TextToLower(asset_symbol(path))
+    if name.is_empty() { return false }
+    let out = "namespace wave_${name}\n\npub fn load() -> bloodray.Wave {\n    bloodray.Wave { frameCount:${wave.frameCount},sampleRate:${wave.sampleRate},sampleSize:${wave.sampleSize},channels:${wave.channels},data:[\n"
+    for value in wave.data {
+        let bits = if value.is_finite() { value.to_bits() } else { 0u32 }
+        out.push("        f32.from_bits(${bits}u32),\n")
+    }
+    out.push("    ] }\n}\n")
+    SaveFileText(path,out)
+}

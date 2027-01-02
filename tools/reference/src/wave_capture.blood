@@ -1,0 +1,42 @@
+namespace reference
+
+extern service WaveRef {
+    fn quiet(level:i32) = "SetTraceLogLevel"
+    fn valid(move wave:ProbeWave) -> bool = "IsWaveValid"
+    fn copy(move wave:ProbeWave) -> ProbeWave = "WaveCopy"
+    fn crop(mut wave:ProbeWave,first:i32,last:i32) = "WaveCrop"
+    fn format(mut wave:ProbeWave,rate:i32,bits:i32,channels:i32) = "WaveFormat"
+    fn samples(move wave:ProbeWave) -> std.ffi.Ptr<f32> = "LoadWaveSamples"
+    fn release(samples:std.ffi.Ptr<f32>) = "UnloadWaveSamples"
+}
+priv fn wave_capture() needs { WaveRef,MediaRef,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
+    WaveRef.quiet(7)
+    let bytes:Vec<u8> = [82,73,70,70,44,0,0,0,87,65,86,69,102,109,116,32,16,0,0,0,1,0,1,0,128,187,0,0,0,119,1,0,2,0,16,0,100,97,116,97,8,0,0,0,0,128,0,192,0,0,255,127]
+    let wave = MediaRef.wave(c".wav",bytes,bytes.len().to_i32())
+    defer MediaRef.drop_wave(wave)
+    assert WaveRef.valid(wave)
+    let n=wave.frames; let rate=wave.rate; let bits=wave.bits; let channels=wave.channels
+    emit("namespace bloodray\n\n// Synthetic signed PCM samples from the pinned native reference.\ntest \"raylib 6.2 LoadWaveFromMemory\" {\n    let wave = wave_fixture()\n    assert wave.frameCount == ${n} && wave.sampleRate == ${rate} && wave.sampleSize == ${bits} && wave.channels == ${channels}\n}\n")?
+    let empty = MediaRef.wave(c".wav",[0u8,1],2)
+    let valid = WaveRef.valid(empty)
+    emit("\ntest \"raylib 6.2 IsWaveValid\" {\n    assert IsWaveValid(wave_fixture()) && IsWaveValid(Wave {}) == ${valid}\n}\n")?
+    let data = WaveRef.samples(wave)
+    defer WaveRef.release(data)
+    emit("\ntest \"raylib 6.2 LoadWaveSamples\" {\n    assert LoadWaveSamples(wave_fixture()) == [")?
+    for i in 0..n.to_u64() { let v=data.add(i).read(); emit("${v},")? }
+    emit("]\n}\n")?
+    let copy = WaveRef.copy(wave)
+    WaveRef.crop(mut copy,1,4)
+    let cropped = copy.frames
+    let croppedData = WaveRef.samples(copy)
+    let first = croppedData.read()
+    WaveRef.release(croppedData)
+    emit("\ntest \"raylib 6.2 WaveCopy\" {\n    let wave = wave_fixture()\n    let copy = WaveCopy(wave)\n    WaveCrop(mut copy,1,4)\n    assert wave.frameCount == ${n} && copy.frameCount == ${cropped}\n}\n\ntest \"raylib 6.2 WaveCrop\" {\n    let wave = wave_fixture()\n    WaveCrop(mut wave,1,4)\n    assert wave.frameCount == ${cropped} && wave.data[0] == ${first}\n}\n")?
+    WaveRef.format(mut copy,48000,32,2)
+    let dup = WaveRef.samples(copy)
+    let l=dup.read(); let r=dup.add(1).read()
+    WaveRef.release(dup)
+    let cb=copy.bits; let cc=copy.channels; let cn=copy.frames
+    emit("\ntest \"raylib 6.2 WaveFormat\" {\n    let wave = wave_fixture()\n    WaveCrop(mut wave,1,4)\n    WaveFormat(mut wave,48000,32,2)\n    assert wave.sampleSize == ${cb} && wave.channels == ${cc} && wave.frameCount == ${cn}\n    assert wave.data[0] == ${l} && wave.data[1] == ${r}\n}\n")?
+    MediaRef.drop_wave(copy)
+}

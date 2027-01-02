@@ -1,0 +1,36 @@
+namespace bloodray
+
+// Synthetic signed PCM samples from the pinned native reference.
+test "raylib 6.2 LoadWaveFromMemory" {
+    let wave = wave_fixture()
+    assert wave.frameCount == 4 && wave.sampleRate == 48000 && wave.sampleSize == 16 && wave.channels == 1
+}
+
+test "raylib 6.2 IsWaveValid" {
+    assert IsWaveValid(wave_fixture()) && IsWaveValid(Wave {}) == false
+}
+
+test "raylib 6.2 LoadWaveSamples" {
+    assert LoadWaveSamples(wave_fixture()) == [-1.0,-0.5,0.0,0.9999695,]
+}
+
+test "raylib 6.2 WaveCopy" {
+    let wave = wave_fixture()
+    let copy = WaveCopy(wave)
+    WaveCrop(mut copy,1,4)
+    assert wave.frameCount == 4 && copy.frameCount == 3
+}
+
+test "raylib 6.2 WaveCrop" {
+    let wave = wave_fixture()
+    WaveCrop(mut wave,1,4)
+    assert wave.frameCount == 3 && wave.data[0] == -0.5
+}
+
+test "raylib 6.2 WaveFormat" {
+    let wave = wave_fixture()
+    WaveCrop(mut wave,1,4)
+    WaveFormat(mut wave,48000,32,2)
+    assert wave.sampleSize == 32 && wave.channels == 2 && wave.frameCount == 3
+    assert wave.data[0] == -0.5 && wave.data[1] == -0.5
+}
