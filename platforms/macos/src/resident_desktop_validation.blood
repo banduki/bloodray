@@ -110,8 +110,46 @@ priv fn resident_desktop_verify(owner:view Renderer) -> u8 needs { AppKit,Device
         if skinStatus != 0 { return skinStatus }
         let uploadStatus = desktop_upload_verify(r,expectedRecorder)
         if uploadStatus != 0 { return uploadStatus }
+        let lifecycleStatus = desktop_import_lifecycle(r)
+        if lifecycleStatus != 0 { return lifecycleStatus }
     }
     0
+}
+
+priv fn desktop_import_lifecycle(r:view bloodray.Recorder) -> u8
+    needs { ResidentDrawing,bloodray.MeshResources,bloodray.WindowHost,bloodray.Desktop } {
+    provide { std.sys.MemFs(),bloodray.TextureLibrary } {
+        provide { bloodray.FileAccess(bloodray.FileContext {}),bloodray.Record(r),bloodray.Matrices(64,64) } {
+            let file = "v -0.3 -0.4 0\nv 0.3 -0.4 0\nv 0 0.4 0\nvt 0.5 0.5\nf 1/1 2/1 3/1\n"
+            if !bloodray.SaveFileText("triangle.obj",file) { return 170 }
+            let baseline = ResidentDrawing.live_compat_meshes()
+            let texture = bloodray.LoadTextureFromImage(bloodray.GenImageColor(2,2,bloodray.GREEN))
+            defer bloodray.UnloadTexture(texture)
+            for _ in 0u64..24 {
+                let left = bloodray.LoadModel("triangle.obj")
+                let right = bloodray.LoadModel("triangle.obj")
+                if !bloodray.IsModelValid(left) || !bloodray.IsModelValid(right) { return 171 }
+                bloodray.SetMaterialTexture(mut left.materials[0],bloodray.MATERIAL_MAP_ALBEDO,texture)
+                bloodray.SetMaterialTexture(mut right.materials[0],bloodray.MATERIAL_MAP_ALBEDO,texture)
+                bloodray.UploadMesh(mut left.meshes[0],false)
+                bloodray.UploadMesh(mut right.meshes[0],false)
+                if ResidentDrawing.live_compat_meshes() != baseline+2 { return 172 }
+                bloodray.BeginDrawing()
+                bloodray.ClearBackground(bloodray.BLACK)
+                bloodray.rlSetMatrixProjection(bloodray.MatrixIdentity()); bloodray.rlSetMatrixModelview(bloodray.MatrixIdentity())
+                bloodray.DrawModel(left,bloodray.Vector3 { x:-0.5,y:0.0,z:0.0 },1.0,bloodray.WHITE)
+                bloodray.UnloadModel(move left)
+                bloodray.DrawModel(right,bloodray.Vector3 { x:0.5,y:0.0,z:0.0 },1.0,bloodray.WHITE)
+                bloodray.EndDrawing()
+                bloodray.UnloadModel(move right)
+                if ResidentDrawing.live_compat_meshes() != baseline || ResidentDrawing.resolved_count() != 1 ||
+                    !bloodray.IsTextureValid(texture) { return 173 }
+                let .Some(image) = bloodray.Desktop.capture() else { return 174 }
+                if image.get_pixel(16,32) != bloodray.GREEN || image.get_pixel(48,32) != bloodray.GREEN { return 175 }
+            }
+            return 0
+        }
+    }
 }
 
 priv fn desktop_skin_verify(owner:view Renderer,other:view Renderer,r:view bloodray.Recorder,expectedRecorder:view bloodray.Recorder) -> u8 needs { AppKit,Metal,Device,ResidentDrawing,bloodray.WindowHost,bloodray.Desktop } {

@@ -2,9 +2,20 @@ namespace mac
 
 // The control binds the same buffers and pipeline as the renderer, with model
 // matrices already packed in Metal's layout. It submits no Blood frame.
-priv fn mesh_bench_direct(g:Gpu,target:Obj,depth:Obj,pipeline:Obj,verts:Obj,indices:Obj,kind:u64,count:u64,matrices:[f32]) -> Option<Obj>
+priv fn mesh_bench_direct(g:Gpu,target:Obj,depth:Obj,pipeline:Obj,binding:ResidentBinding,matrices:[f32]) -> Option<Obj>
     needs { AppKit,Metal } {
     let .Some(cmd) = Metal.command(g.queue) else { return .None }
+    if binding.skin is .Some(skin) {
+        let .Some(kernel) = Metal.kernel(cmd) else { return .None }
+        Metal.select_kernel(kernel,skin.pipeline)
+        Metal.output(kernel,skin.source,0,0)
+        Metal.output(kernel,skin.influences,0,1)
+        Metal.output(kernel,skin.palette,0,2)
+        Metal.output(kernel,binding.vertices,0,3)
+        Metal.compute_constant(kernel,[binding.count.to_u32(),skin.bones.to_u32()],8,4)
+        Metal.dispatch(kernel,Grid { x:(binding.count+63)/64 },Grid { x:64 })
+        Metal.end(kernel)
+    }
     let pass = AppKit.create(Metal.pass_class())
     defer AppKit.release(pass)
     let color = Metal.at(Metal.colors(pass),0)
@@ -17,21 +28,32 @@ priv fn mesh_bench_direct(g:Gpu,target:Obj,depth:Obj,pipeline:Obj,verts:Obj,indi
     Metal.depth(enc,g.flat)
     Metal.matrix(enc,bloodray.MatrixToFloatV(bloodray.MatrixIdentity()),64,1)
     Metal.matrix(enc,[1.0],4,3)
-    Metal.vertices(enc,verts,0,0)
+    Metal.vertices(enc,binding.vertices,0,0)
     for first in 0u64..matrices.len()/1024 {
         Metal.matrix(enc,matrices[first*1024..(first+1)*1024],4096,2)
-        Metal.instances(enc,3,count,kind,indices,0,64)
+        if binding.indices is .Some(indices) { Metal.instances(enc,3,binding.count,binding.index_kind,indices,0,64) }
+        else { Metal.repeat_draw(enc,3,0,binding.count,64) }
     }
     Metal.end(enc)
     .Some(cmd)
 }
 
-priv fn resident_mesh_benchmark(renderer:view Renderer) -> u8 needs { AppKit,Metal,Device,std.sys.Clock,std.sys.Stdio }
+priv fn resident_mesh_benchmark(renderer:view Renderer,skinned:bool) -> u8 needs { AppKit,Metal,Device,std.sys.Clock,std.sys.Stdio }
     fails { std.sys.IoError,std.NotFound } {
     let g = renderer.bindings
-    let mesh = renderer.upload_mesh(bloodray.GenMeshCube(1.0,1.0,1.0),false).get()?
-    defer ResidentMesh.close(move mesh)
-    let indices = mesh.index_buffer.get()?
+    let cube = bloodray.GenMeshCube(1.0,1.0,1.0)
+    let binding:ResidentBinding = if skinned {
+        cube.boneIndices = Vec.filled<[u8;4]>(cube.vertices.len(),[0u8,1,0,0])
+        cube.boneWeights = Vec.filled<bloodray.Vector4>(cube.vertices.len(),bloodray.Vector4 { x:0.7,y:0.3,z:0.0,w:0.0 })
+        let pose = bloodray.MeshPose { bind:move cube,bones:[bloodray.MatrixIdentity(),bloodray.MatrixRotateZ(0.2)] }
+        let slot = compat_skin_slot(renderer,pose,1).get()?
+        ResidentBinding { token:1,vertices:slot.vertices,indices:.None,index_kind:0,count:slot.count,skin:slot.skin }
+    } else {
+        let mesh = renderer.upload_mesh(cube,false).get()?
+        defer ResidentMesh.close(move mesh)
+        ResidentBinding { token:0,vertices:Metal.keep(mesh.buffer),indices:.Some(Metal.keep(mesh.index_buffer.get()?)),index_kind:mesh.index_kind,count:mesh.indices.len() }
+    }
+    defer release_resident_bindings([binding])
     let target = attachment(g,640,480,false).get()?
     defer AppKit.release(target)
     let depth = attachment(g,640,480,true).get()?
@@ -52,7 +74,7 @@ priv fn resident_mesh_benchmark(renderer:view Renderer) -> u8 needs { AppKit,Met
     }
     let frame = bloodray.Frame.new(640,480)
     frame.clear(bloodray.BLACK)
-    frame.batches.push(bloodray.Batch { first:0,count:mesh.indices.len(),matrix:bloodray.MatrixIdentity(),lines:false,depth:true,
+    frame.batches.push(bloodray.Batch { first:0,count:binding.count,resident:binding.token,matrix:bloodray.MatrixIdentity(),lines:false,depth:true,
         material:.Some(move style),revision:1,transforms:move transforms,raster })
     let original = Vec.filled<u8>(640*480*4,0)
     std.sys.Stdio.write_out("pair,path,cpu_ns,cpu95_ns,gpu_ns,gpu95_ns\n")?
@@ -64,8 +86,9 @@ priv fn resident_mesh_benchmark(renderer:view Renderer) -> u8 needs { AppKit,Met
                 let pool = AppKit.create(AppKit.pool_class())
                 defer AppKit.drain(pool)
                 let t = std.sys.Clock.now()
-                let next = if direct { mesh_bench_direct(g,target,depth,pipeline,mesh.buffer,indices,mesh.index_kind,mesh.indices.len(),packed) }
-                    else { encode_indexed(g,frame,0,target,depth,mesh.buffer,indices,mesh.index_kind) }
+                let next = if direct { mesh_bench_direct(g,target,depth,pipeline,binding,packed) }
+                    else if binding.indices is .Some(indices) { encode_indexed(g,frame,0,target,depth,binding.vertices,indices,binding.index_kind) }
+                    else { encode_resident(g,frame,0,target,depth,.None,[binding]) }
                 let cmd = next.get()?
                 Metal.commit(cmd)
                 samples.cpu.push(std.sys.Clock.now()-t)

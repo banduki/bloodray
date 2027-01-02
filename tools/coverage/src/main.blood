@@ -62,6 +62,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
             report.push("${name}\t${file}\t${evidence}\tuntested\tuntested\tuntested\tuntested\tuntested\n")
         }
         assert shapes == 75 && textures == 125 && text == 59 && models == 73
+        assert modelFixtures == models
         assert seen.len() == 940 && rlgl == 163
         for name in sampled.items_view() { assert seen.contains(name) && sources.contains(name) }
         std.sys.write_text("compat/coverage.tsv", report)?
