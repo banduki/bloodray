@@ -26,10 +26,57 @@ test "raylib 6.2 SetMaterialTexture" {
     assert material_texture_pixel() == Color { r:23,g:54,b:91,a:255 }
 }
 
+test "raylib 6.2 UnloadMaterial" {
+    let (live,released) = material_map_lifetime()
+    assert live == true && released == false
+}
+
 test "raylib 6.2 DrawModelEx" {
     let image = model_ex_reference_image()
     assert image.get_pixel(12,8) == Color { r:77,g:77,b:180,a:255 }
     assert image.get_pixel(12,10) == Color { r:77,g:77,b:180,a:255 }
     assert image.get_pixel(14,8) == Color { r:0,g:0,b:0,a:255 }
     assert image.get_pixel(8,8) == Color { r:0,g:0,b:0,a:255 }
+}
+
+test "raylib 6.2 DrawModelWires" {
+    check_model_wire_image(0,[
+        "0000000000000000",
+        "0000000000000000",
+        "0000000000000000",
+        "0000000000000000",
+        "0001111111111100",
+        "0001000000001100",
+        "0001000000010100",
+        "0001000000100100",
+        "0001000001000100",
+        "0001000010000100",
+        "0001000100000100",
+        "0001001000000100",
+        "0001010000000100",
+        "0001111111111100",
+        "0000000000000000",
+        "0000000000000000",
+    ])
+}
+
+test "raylib 6.2 DrawModelWiresEx" {
+    check_model_wire_image(1,[
+        "0000000000000000",
+        "0000000000100000",
+        "0000000011110000",
+        "0000001100110000",
+        "0001110001010000",
+        "0010000001001000",
+        "0010000001001000",
+        "0001000001000100",
+        "0001000010000100",
+        "0000100010000100",
+        "0000100010000010",
+        "0000010010000010",
+        "0000010100000110",
+        "0000010100011000",
+        "0000001101100000",
+        "0000001110000000",
+    ])
 }

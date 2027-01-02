@@ -20,7 +20,13 @@ pub fn LoadMaterialDefault() -> Material {
 pub fn IsMaterialValid(material:Material) -> bool {
     material.maps.len() == 11 && material.program.valid()
 }
-pub fn UnloadMaterial(move material:Material) {}
+pub fn UnloadMaterial(move material:Material) needs { Textures } {
+    let released = Set.new<u32>()
+    for map in material.maps {
+        let id = map.texture.id
+        if id != 0 && id != rlGetTextureIdDefault() && released.insert(id) { rlUnloadTexture(id) }
+    }
+}
 pub fn SetMaterialTexture(mut material:Material,mapType:i32,texture:Texture2D) needs { Textures } {
     if mapType < 0 || mapType.to_u64() >= material.maps.len() { return }
     material.maps[mapType.to_u64()].texture = texture

@@ -1,5 +1,63 @@
 namespace bloodray
 
+fn material_map_lifetime() -> (bool,bool) {
+    provide { TextureLibrary } {
+        let material = LoadMaterialDefault()
+        let texture = LoadTextureFromImage(GenImageColor(2,2,RED))
+        SetMaterialTexture(mut material,MATERIAL_MAP_ALBEDO,texture)
+        SetMaterialTexture(mut material,MATERIAL_MAP_NORMAL,texture)
+        let live = IsTextureValid(texture)
+        UnloadMaterial(move material)
+        assert IsTextureValid(texture_handle(rlGetTextureIdDefault()))
+        return (live,IsTextureValid(texture))
+    }
+}
+
+fn check_model_wire_image(kind:i32,expected:[str]) {
+    let recorder = Recorder.new(16,16)
+    defer Recorder.close(move recorder)
+    provide { Record(recorder),Matrices(16,16) } {
+        let model = LoadModelFromMesh(GenMeshCube(1.5,1.5,1.0))
+        ClearBackground(BLACK)
+        rlSetMatrixProjection(MatrixIdentity()); rlSetMatrixModelview(MatrixIdentity())
+        let pos = Vector3 { x:0.1,y:-0.1,z:0.0 }
+        if kind == 0 { DrawModelWires(model,pos,0.8,WHITE) }
+        else { DrawModelWiresEx(model,pos,Vector3 { x:0.0,y:0.0,z:1.0 },23.0,Vector3 { x:0.75,y:0.95,z:1.0 },WHITE) }
+        assert RenderState.raster().polygon == POLYGON_FILL
+    }
+    let image = recorder.take().replay()
+    assert expected.len() == 16
+    let nativePixels = 0i32
+    let actualPixels = 0i32
+    for y in 0i32..16 {
+        let row = std.bytes.of_str(expected[y.to_u64()])
+        assert row.len() == 16
+        for x in 0i32..16 {
+            let native = row[x.to_u64()] == 49
+            let actual = image.get_pixel(x,y) != BLACK
+            if native { nativePixels += 1 }
+            if actual { actualPixels += 1 }
+            if native != actual {
+                // Hardware and software differ on line coverage at a pixel edge.
+                let nearby = false
+                for dy in -1i32..2 {
+                    let yy = y+dy
+                    if yy < 0 || yy >= 16 { continue }
+                    let neighborRow = std.bytes.of_str(expected[yy.to_u64()])
+                    for dx in -1i32..2 {
+                        let xx = x+dx
+                        if xx < 0 || xx >= 16 { continue }
+                        if native && image.get_pixel(xx,yy) != BLACK { nearby = true }
+                        if actual && neighborRow[xx.to_u64()] == 49 { nearby = true }
+                    }
+                }
+                assert nearby
+            }
+        }
+    }
+    assert nativePixels > 20 && (nativePixels-actualPixels).abs() <= 12
+}
+
 fn model_ex_reference_image() -> Image {
     let recorder = Recorder.new(16,16)
     defer Recorder.close(move recorder)

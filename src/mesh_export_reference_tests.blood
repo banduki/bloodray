@@ -16,3 +16,7 @@ test "raylib 6.2 ExportMesh" {
         }
     }
 }
+
+test "raylib 6.2 ExportMeshAsCode" {
+    check_mesh_code_arrays(24,36)
+}

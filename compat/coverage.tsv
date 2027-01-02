@@ -507,8 +507,8 @@ UnloadModel	src/model.blood	fixture	untested	untested	untested	untested	untested
 GetModelBoundingBox	src/model.blood	fixture	untested	untested	untested	untested	untested
 DrawModel	src/model.blood	fixture	untested	untested	untested	untested	untested
 DrawModelEx	src/model.blood	fixture	untested	untested	untested	untested	untested
-DrawModelWires	src/model.blood	untested	untested	untested	untested	untested	untested
-DrawModelWiresEx	src/model.blood	untested	untested	untested	untested	untested	untested
+DrawModelWires	src/model.blood	fixture	untested	untested	untested	untested	untested
+DrawModelWiresEx	src/model.blood	fixture	untested	untested	untested	untested	untested
 DrawBoundingBox	src/primitives.blood	fixture	untested	untested	untested	untested	untested
 DrawBillboard	src/billboard.blood	fixture	untested	untested	untested	untested	untested
 DrawBillboardRec	src/billboard.blood	fixture	untested	untested	untested	untested	untested
@@ -521,7 +521,7 @@ DrawMeshInstanced	src/mesh.blood	fixture	untested	untested	untested	untested	unt
 GetMeshBoundingBox	src/mesh.blood	fixture	untested	untested	untested	untested	untested
 GenMeshTangents	src/mesh.blood	fixture	untested	untested	untested	untested	untested
 ExportMesh	src/mesh_export.blood	fixture	untested	untested	untested	untested	untested
-ExportMeshAsCode	src/mesh_export.blood	untested	untested	untested	untested	untested	untested
+ExportMeshAsCode	src/mesh_export.blood	fixture	untested	untested	untested	untested	untested
 GenMeshPoly	src/mesh_generate.blood	fixture	untested	untested	untested	untested	untested
 GenMeshPlane	src/mesh_generate.blood	fixture	untested	untested	untested	untested	untested
 GenMeshCube	src/mesh_generate.blood	fixture	untested	untested	untested	untested	untested
@@ -536,13 +536,13 @@ GenMeshCubicmap	src/mesh_maps.blood	fixture	untested	untested	untested	untested	
 LoadMaterials	src/mtl.blood	fixture	untested	untested	untested	untested	untested
 LoadMaterialDefault	src/material_api.blood	fixture	untested	untested	untested	untested	untested
 IsMaterialValid	src/material_api.blood	fixture	untested	untested	untested	untested	untested
-UnloadMaterial	src/material_api.blood	untested	untested	untested	untested	untested	untested
+UnloadMaterial	src/material_api.blood	fixture	untested	untested	untested	untested	untested
 SetMaterialTexture	src/material_api.blood	fixture	untested	untested	untested	untested	untested
 SetModelMeshMaterial	src/model.blood	fixture	untested	untested	untested	untested	untested
 LoadModelAnimations	src/gltf_animation.blood	fixture	untested	untested	untested	untested	untested
 UpdateModelAnimation	src/animation.blood	fixture	untested	untested	untested	untested	untested
 UpdateModelAnimationEx	src/animation.blood	fixture	untested	untested	untested	untested	untested
-UnloadModelAnimations	src/animation.blood	untested	untested	untested	untested	untested	untested
+UnloadModelAnimations	src/animation.blood	fixture	untested	untested	untested	untested	untested
 IsModelAnimationValid	src/animation.blood	fixture	untested	untested	untested	untested	untested
 CheckCollisionSpheres	src/ray.blood	fixture	untested	untested	untested	untested	untested
 CheckCollisionBoxes	src/ray.blood	fixture	untested	untested	untested	untested	untested

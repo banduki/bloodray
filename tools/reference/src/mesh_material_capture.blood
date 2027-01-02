@@ -4,12 +4,15 @@ extern service MeshMaterialRef {
     fn material() -> M3dNativeMaterial = "LoadMaterialDefault"
     fn texture(move image:Image) -> M3dNativeTexture = "LoadTextureFromImage"
     fn set_texture(material:std.ffi.MutPtr<M3dNativeMaterial>,slot:i32,move texture:M3dNativeTexture) = "SetMaterialTexture"
+    fn texture_live(id:u32) -> u8 = "glIsTexture"
     fn valid(move material:M3dNativeMaterial) -> bool = "IsMaterialValid"
     fn drop_material(move material:M3dNativeMaterial) = "UnloadMaterial"
     fn mesh(move mesh:NativeMesh,move material:M3dNativeMaterial,move transform:Matrix) = "DrawMesh"
     fn instances(move mesh:NativeMesh,move material:M3dNativeMaterial,@ptr transforms:[Matrix],count:i32) = "DrawMeshInstanced"
     fn model(move model:ProbeModel,move position:Vector3,scale:f32,move tint:Color) = "DrawModel"
     fn model_ex(move model:ProbeModel,move position:Vector3,move axis:Vector3,angle:f32,move scale:Vector3,move tint:Color) = "DrawModelEx"
+    fn wire_model(move model:ProbeModel,move position:Vector3,scale:f32,move tint:Color) = "DrawModelWires"
+    fn wire_model_ex(move model:ProbeModel,move position:Vector3,move axis:Vector3,angle:f32,move scale:Vector3,move tint:Color) = "DrawModelWiresEx"
 }
 priv fn mesh_material_capture() needs { MeshMaterialRef,MeshRef,ModelRef,MediaRef,NativeBench,RasterProfile,Spatial,Raster,AnimationRef,std.Unsafe,std.sys.Stdio } fails { std.sys.IoError } {
     NativeBench.log_level(7)
@@ -66,7 +69,6 @@ priv fn mesh_material_capture() needs { MeshMaterialRef,MeshRef,ModelRef,MediaRe
     let texture = MeshMaterialRef.texture(image)
     assert texture.id != 0
     let textured = MeshMaterialRef.material()
-    defer MeshMaterialRef.drop_material(textured)
     let memory = AnimationRef.allocate(std.mem.size_of<M3dNativeMaterial>().to_u32())
     defer AnimationRef.release(memory)
     let pointer = std.ffi.MutPtr.from_raw<M3dNativeMaterial>(memory.raw())
@@ -79,6 +81,10 @@ priv fn mesh_material_capture() needs { MeshMaterialRef,MeshRef,ModelRef,MediaRe
     NativeBench.read(8,8,1,1,0x1908,0x1401,mut left)
     let tr=left[0]; let tg=left[1]; let tb=left[2]; let ta=left[3]
     emit("\ntest \"raylib 6.2 SetMaterialTexture\" {\n    assert material_texture_pixel() == Color { r:${tr},g:${tg},b:${tb},a:${ta} }\n}\n")?
+    let mapBefore = MeshMaterialRef.texture_live(texture.id) != 0
+    MeshMaterialRef.drop_material(pointer.read())
+    let mapAfter = MeshMaterialRef.texture_live(texture.id) != 0
+    emit("\ntest \"raylib 6.2 UnloadMaterial\" {\n    let (live,released) = material_map_lifetime()\n    assert live == ${mapBefore} && released == ${mapAfter}\n}\n")?
     NativeBench.clear()
     MeshMaterialRef.model_ex(model,Vector3 { x:0.5,y:0.0,z:0.0 },Vector3 { x:0.0,y:0.0,z:1.0 },90.0,
         Vector3 { x:0.5,y:0.25,z:1.0 },Color { r:110,g:220,b:200,a:255 })
@@ -90,4 +96,21 @@ priv fn mesh_material_capture() needs { MeshMaterialRef,MeshRef,ModelRef,MediaRe
         emit("    assert image.get_pixel(${x},${y}) == Color { r:${r},g:${g},b:${b},a:${a} }\n")?
     }
     emit("}\n")?
+    let pixels = Vec.filled<u8>(16*16*4,0)
+    for kind in 0i32..2 {
+        NativeBench.clear()
+        let pos = Vector3 { x:0.1,y:-0.1,z:0.0 }
+        let white = Color { r:255,g:255,b:255,a:255 }
+        if kind == 0 { MeshMaterialRef.wire_model(model,pos,0.8,white) }
+        else { MeshMaterialRef.wire_model_ex(model,pos,Vector3 { x:0.0,y:0.0,z:1.0 },23.0,Vector3 { x:0.75,y:0.95,z:1.0 },white) }
+        NativeBench.read(0,0,16,16,0x1908,0x1401,mut pixels)
+        let name = if kind == 0 { "DrawModelWires" } else { "DrawModelWiresEx" }
+        emit("\ntest \"raylib 6.2 ${name}\" {\n    check_model_wire_image(${kind},[\n")?
+        for y in 0u64..16 {
+            let row = ""
+            for x in 0u64..16 { row.push(if pixels[((15-y)*16+x)*4] == 0 { "0" } else { "1" }) }
+            emit("        \"${row}\",\n")?
+        }
+        emit("    ])\n}\n")?
+    }
 }

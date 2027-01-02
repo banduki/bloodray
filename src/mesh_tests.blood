@@ -1,5 +1,25 @@
 namespace bloodray
 
+fn check_mesh_code_arrays(count:i32,indices:i32) {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            assert ExportMeshAsCode(GenMeshCube(2.0,4.0,6.0),"asset.blood")
+            let .Some(source) = LoadFileText("asset.blood") else { assert false; return }
+            let arrays = [("        vertices:[",count),("        normals:[",count),("        texcoords:[",count)]
+            for entry in arrays {
+                let payload = source.split(entry.0)[1].split("        ],")[0]
+                let rows = 0i32
+                for line in payload.lines() { if line.contains("bloodray.Vector") { rows += 1 } }
+                assert rows == entry.1
+            }
+            let values = source.split("        indices:[")[1].split("]")[0]
+            let count = 0i32
+            for value in values.split(",") { if !value.is_empty() { count += 1 } }
+            assert count == indices
+        }
+    }
+}
+
 test "mesh bounds account for signed coordinates and empty input" {
     let empty = GetMeshBoundingBox(Mesh {})
     assert empty.min == Vector3Zero() && empty.max == Vector3Zero()

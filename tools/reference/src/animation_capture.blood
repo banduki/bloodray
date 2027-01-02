@@ -87,7 +87,8 @@ priv fn animation_file_capture() needs { AnimationFileRef,NativeBench,std.sys.Fs
     let path = "${root}/motion.gltf"
     std.sys.Fs.write(path,std.bytes.of_str(doc))?
     let count = 0i32
-    let .Some(ptr) = AnimationFileRef.load(std.ffi.CStr.from_str(path)?,mut count) else { assert false; return }
+    let cPath = std.ffi.CStr.from_str(path)?
+    let .Some(ptr) = AnimationFileRef.load(cPath,mut count) else { assert false; return }
     let a = ptr.read()
     let frames = a.frameCount
     let bones = a.boneCount
@@ -100,5 +101,14 @@ priv fn animation_file_capture() needs { AnimationFileRef,NativeBench,std.sys.Fs
     }
     emit("}\n")?
     AnimationFileRef.unload(ptr,count)
+    let cycles = 16i32
+    for _ in 0i32..cycles {
+        let reloadedCount = 0i32
+        let .Some(reloaded) = AnimationFileRef.load(cPath,mut reloadedCount) else { assert false; return }
+        let metadata = reloaded.read()
+        assert reloadedCount == count && metadata.frameCount == frames && metadata.boneCount == bones
+        AnimationFileRef.unload(reloaded,reloadedCount)
+    }
+    emit("\ntest \"raylib 6.2 UnloadModelAnimations\" {\n    for _ in 0i32..${cycles} {\n        let animation = load_motion_fixture()\n        assert animation.keyframePoses.len() == ${frames} && animation.boneCount == ${bones}\n        UnloadModelAnimations([move animation],${count})\n    }\n}\n")?
     std.sys.Fs.remove_tree(root)?
 }

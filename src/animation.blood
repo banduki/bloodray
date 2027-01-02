@@ -85,4 +85,6 @@ pub fn UpdateModelAnimation(mut model:Model,anim:ModelAnimation,frame:f32) needs
 pub fn UpdateModelAnimationEx(mut model:Model,a:ModelAnimation,frameA:f32,b:ModelAnimation,frameB:f32,blend:f32) needs { MeshResources } {
     apply_animation(mut model,a,frameA,b,frameB,blend,true)
 }
+// Blood drops the owned vector and every pose on return. The compatibility
+// count does not control which allocations are freed.
 pub fn UnloadModelAnimations(move animations:Vec<ModelAnimation>,count:i32) {}
