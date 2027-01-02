@@ -1,0 +1,13 @@
+namespace bloodray
+
+// Material pixels from raylib 6.2 using a generated PNG.
+test "native glTF material maps" {
+    let material = gltf_map_fixture()
+    assert gltf_map_pixel(material,1) == Color { r:91,g:91,b:91,a:255 }
+    assert gltf_map_pixel(material,2) == Color { r:23,g:54,b:91,a:255 }
+    assert gltf_map_pixel(material,3) == Color { r:54,g:54,b:54,a:255 }
+    assert gltf_map_pixel(material,4) == Color { r:23,g:54,b:91,a:255 }
+    assert gltf_map_pixel(material,5) == Color { r:23,g:54,b:91,a:255 }
+    assert material.maps[1].value == 0.25 && material.maps[3].value == 0.75
+    assert material.maps[5].color == Color { r:127,g:63,b:255,a:255 }
+}

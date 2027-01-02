@@ -291,3 +291,24 @@ test "glTF cubic spline uses scaled tangents and normalizes rotations" {
     let .Some(v) = gltf_channel_sample(parsed,c,1.0) else { assert false; return }
     assert (v.x-1.25).abs() < 0.00001
 }
+
+fn gltf_map_fixture() -> Material {
+    provide { std.sys.MemFs() } {
+        provide { FileAccess(FileContext {}) } {
+            let data = triangle_binary()
+            assert SaveFileData("tri.bin",data.view_range(0,36))
+            assert ExportImage(GenImageColor(2,1,Color { r:23,g:54,b:91,a:255 }),"tile.png")
+            let json = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"uri\":\"tri.bin\",\"byteLength\":36}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,1,0]}],\"images\":[{\"uri\":\"tile.png\"}],\"textures\":[{\"source\":0}],\"materials\":[{\"pbrMetallicRoughness\":{\"metallicFactor\":0.25,\"roughnessFactor\":0.75,\"metallicRoughnessTexture\":{\"index\":0}},\"normalTexture\":{\"index\":0},\"occlusionTexture\":{\"index\":0},\"emissiveTexture\":{\"index\":0},\"emissiveFactor\":[0.5,0.25,1]}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"material\":0}]}],\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}"
+            let model = load_gltf_bytes("tri.gltf",std.bytes.of_str(json))
+            assert IsModelValid(model) && model.meshMaterial[0] == 1
+            let bad = std.text.replace(json,"\"index\":0","\"index\":1")
+            assert !IsModelValid(load_gltf_bytes("tri.gltf",std.bytes.of_str(bad)))
+            return model.materials[1].clone()
+        }
+    }
+}
+fn gltf_map_pixel(material:Material,slot:i32) -> Color {
+    let .Some(map) = material.image_map(slot) else { assert false; return BLANK }
+    assert map.uv_set == 0
+    map.sample.image.get_pixel(1,0)
+}

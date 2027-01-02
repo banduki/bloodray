@@ -5,7 +5,7 @@ fn mtl_reference_fixture() -> Vec<Material> {
         provide { FileAccess(FileContext {}) } {
             assert MakeDirectory("assets") == 0
             assert ExportImage(GenImageColor(2,1,Color { r:23,g:54,b:91,a:255 }),"assets/tile.png")
-            assert SaveFileText("assets/paint.mtl","newmtl red\nKd 1 0 0\nd 0.5\nNs 22\nnewmtl blue\nKd 0 0 1\nnewmtl empty\nnewmtl tile\nKd 1 0 0\nmap_Kd tile.png\n")
+            assert SaveFileText("assets/paint.mtl","newmtl red\nKd 1 0 0\nd 0.5\nNs 22\nnewmtl blue\nKd 0 0 1\nnewmtl empty\nnewmtl tile\nKd 1 0 0\nmap_Kd tile.png\nmap_Ks tile.png\nbump tile.png\ndisp tile.png\n")
             let count = 0i32
             let materials = LoadMaterials("assets/paint.mtl",mut count)
             assert count == 4
@@ -13,10 +13,11 @@ fn mtl_reference_fixture() -> Vec<Material> {
         }
     }
 }
-fn mtl_reference_texture(material:Material) -> Color {
-    let .Some(texture) = material.program.fragment.texture else { return BLANK }
-    assert material.base_texture && texture.image.width() == 2
-    texture.image.get_pixel(1,0)
+fn mtl_reference_texture(material:Material,slot:i32) -> Color {
+    let .Some(map) = material.image_map(slot) else { return BLANK }
+    assert map.sample.image.width() == 2
+    if slot == 0 { assert material.base_texture }
+    map.sample.image.get_pixel(1,0)
 }
 
 test "OBJ draws the diffuse texture from its neighboring material library" {

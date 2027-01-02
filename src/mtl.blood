@@ -1,6 +1,13 @@
 namespace bloodray
 
 struct ObjMaterials { names:Vec<str> = [""],values:Vec<Material> = [LoadMaterialDefault()] }
+priv fn mtl_image_slot(key:str) -> Option<u64> {
+    if key == "map_Kd" { .Some(0) }
+    else if key == "map_Ks" { .Some(1) }
+    else if key == "map_bump" || key == "map_Bump" || key == "bump" { .Some(2) }
+    else if key == "disp" { .Some(6) }
+    else { .None }
+}
 priv fn parse_mtl(text:str,path:str) -> ObjMaterials needs { FileHooks,std.sys.Fs } {
     let result = ObjMaterials {}
     let index = 0u64
@@ -27,13 +34,18 @@ priv fn parse_mtl(text:str,path:str) -> ObjMaterials needs { FileHooks,std.sys.F
             result.values[index].maps[map].color = Color { r:unit(a),g:unit(b),b:unit(c),a:old.a }
         } else if key == "Ns" && fields.len() >= 2 && index != 0 {
             result.values[index].maps[2].value = obj_float(fields[1]) ?? 0.0
-        } else if key == "map_Kd" && fields.len() == 2 && index != 0 {
+        } else if fields.len() == 2 && index != 0 && mtl_image_slot(key) is .Some(slot) {
             let file = fields[1]
             let image = LoadImage(if is_absolute(file) { file } else { "${parent}${file}" })
             if IsImageValid(image) {
-                result.values[index].maps[0].color = WHITE
-                result.values[index].program.fragment.texture = .Some(TextureSample { image:move image,sampler:SamplerState {} })
-                result.values[index].base_texture = true
+                let sample = TextureSample { image:move image,sampler:SamplerState {} }
+                if slot == 0 {
+                    result.values[index].maps[0].color = WHITE
+                    result.values[index].program.fragment.texture = .Some(move sample)
+                    result.values[index].base_texture = true
+                } else {
+                    result.values[index].set_image_map(slot,.Some(MaterialImageMap { sample:move sample }))
+                }
             }
         }
     }

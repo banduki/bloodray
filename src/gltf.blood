@@ -300,6 +300,25 @@ priv fn gltf_components(obj:std.json.Cursor,key:str,defaults:[f32;4],count:u64) 
     }
     values
 }
+priv fn gltf_map(tex:std.json.Cursor,textures:[TextureSample]) -> Option<MaterialImageMap> fails { std.json.Bad } {
+    let index = tex.u64_or("index",65536)?
+    let coords = tex.u64_or("texCoord",0)?
+    if index >= textures.len() || coords > 1 { return .None }
+    .Some(MaterialImageMap { sample:textures[index].clone(),uv_set:coords.to_u8() })
+}
+priv fn gltf_pbr_maps(item:std.json.Cursor,textures:[TextureSample],mut style:Material) -> bool fails { std.json.Bad } {
+    for entry in [("normalTexture",2u64),("occlusionTexture",4u64),("emissiveTexture",5u64)] {
+        if item.get_field(entry.0)? is .Some(tex) {
+            let .Some(map) = gltf_map(tex,textures)? else { return false }
+            style.set_image_map(entry.1,.Some(move map))
+            if entry.1 == 2 { style.maps[2].value = tex.f64_or("scale",1.0)?.to_f32() }
+            if entry.1 == 4 { style.maps[4].value = tex.f64_or("strength",1.0)?.to_f32() }
+        }
+    }
+    let emission = gltf_components(item,"emissiveFactor",[0.0,0.0,0.0,1.0],3)?
+    style.maps[5].color = Color { r:unit(emission[0]),g:unit(emission[1]),b:unit(emission[2]) }
+    true
+}
 priv fn gltf_transform(node:std.json.Cursor) -> Matrix fails { std.json.Bad } {
     if node.get_field("matrix")? is .Some(array) {
         let m:[f32;16] = [0.0;16]
@@ -378,7 +397,15 @@ priv fn read_gltf(root:std.json.Cursor,path:str,binary:[u8]) -> Option<Model> ne
                 }
                 style.maps[1].value = pbr.f64_or("metallicFactor",1.0)?.to_f32()
                 style.maps[3].value = pbr.f64_or("roughnessFactor",1.0)?.to_f32()
+                if pbr.get_field("metallicRoughnessTexture")? is .Some(tex) {
+                    let .Some(map) = gltf_map(tex,textures)? else { return .None }
+                    let metal = TextureSample { image:ImageFromChannel(map.sample.image,2),sampler:map.sample.sampler }
+                    let rough = TextureSample { image:ImageFromChannel(map.sample.image,1),sampler:map.sample.sampler }
+                    style.set_image_map(1,.Some(MaterialImageMap { sample:move metal,uv_set:map.uv_set }))
+                    style.set_image_map(3,.Some(MaterialImageMap { sample:move rough,uv_set:map.uv_set }))
+                }
             }
+            if !gltf_pbr_maps(item,textures,mut style)? { return .None }
             build.materials.push(move style)
         }
     }

@@ -127,6 +127,7 @@ pub fn main() fails { std.sys.IoError, std.Malformed } {
         if std.os.args().contains("--m3d") { provide { std.Unsafe,std.mem.Arena,MediaRef } { m3d_capture()? }; return }
         if std.os.args().contains("--iqm") { provide { std.Unsafe,std.mem.Arena,MediaRef } { iqm_capture()? }; return }
         if std.os.args().contains("--vox") { provide { std.Unsafe,std.mem.Arena,MediaRef } { vox_capture()? }; return }
+        if std.os.args().contains("--gltf-material") { provide { MediaRef,CodecRef,M3dTextureRef,TextureRef,std.Unsafe,std.mem.Arena } { gltf_material_capture()? }; return }
         if std.os.args().contains("--gltf-color") { provide { std.Unsafe,std.mem.Arena,MediaRef } { gltf_color_capture()? }; return }
         if std.os.args().contains("--gltf-tangent") { provide { std.Unsafe,std.mem.Arena,MediaRef } { gltf_tangent_capture()? }; return }
         if std.os.args().contains("--gltf") { provide { std.Unsafe,std.mem.Arena,MediaRef } { gltf_capture()? }; return }

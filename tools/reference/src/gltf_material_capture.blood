@@ -1,0 +1,41 @@
+namespace reference
+
+priv fn gltf_material_capture() needs { MediaRef,NativeBench,Raster,CodecRef,M3dTextureRef,TextureRef,std.sys.Fs,std.sys.Clock,std.Unsafe,std.mem.Arena,std.sys.Stdio } fails { std.sys.IoError,std.Malformed } {
+    NativeBench.log_level(7); NativeBench.flags(128); NativeBench.open(32,24,c"glTF maps")
+    defer NativeBench.close()
+    let root = ".bloodray-gltf-maps-${std.sys.Clock.now()}"
+    std.sys.Fs.create_dir_mode(root,448)?
+    let tri = Vec.filled<u8>(36,0)
+    little(mut tri,12,0x3f800000); little(mut tri,28,0x3f800000)
+    std.sys.Fs.write("${root}/tri.bin",tri)?
+    let tile = Raster.create(2,1,Color { r:23,g:54,b:91,a:255 })
+    defer Raster.unload(tile)
+    assert CodecRef.save(tile,std.ffi.CStr.from_str("${root}/tile.png")?)
+    let json = "{\"asset\":{\"version\":\"2.0\"},\"buffers\":[{\"uri\":\"tri.bin\",\"byteLength\":36}],\"bufferViews\":[{\"buffer\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\",\"min\":[0,0,0],\"max\":[1,1,0]}],\"images\":[{\"uri\":\"tile.png\"}],\"textures\":[{\"source\":0}],\"materials\":[{\"pbrMetallicRoughness\":{\"metallicFactor\":0.25,\"roughnessFactor\":0.75,\"metallicRoughnessTexture\":{\"index\":0}},\"normalTexture\":{\"index\":0},\"occlusionTexture\":{\"index\":0},\"emissiveTexture\":{\"index\":0},\"emissiveFactor\":[0.5,0.25,1]}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"material\":0}]}],\"nodes\":[{\"mesh\":0}],\"scenes\":[{\"nodes\":[0]}],\"scene\":0}"
+    let path = "${root}/tri.gltf"
+    std.sys.Fs.write(path,std.bytes.of_str(json))?
+    let model = MediaRef.model(std.ffi.CStr.from_str(path)?)
+    defer MediaRef.drop_model(model)
+    assert model.meshes == 1 && model.materials == 2
+    let material = std.ffi.Ptr.from_raw<M3dNativeMaterial>(model.material_ptr).add(1).read()
+    let maps = std.ffi.Ptr.from_raw<M3dNativeMap>(material.maps)
+    emit("namespace bloodray\n\n// Material pixels from raylib 6.2 using a generated PNG.\ntest \"native glTF material maps\" {\n    let material = gltf_map_fixture()\n")?
+    let released = Set.new<u32>()
+    for slot in 1u64..6 {
+        let entry = maps.add(slot).read()
+        let texture = entry.texture
+        assert texture.id != 0 && texture.id != TextureRef.default_texture()
+        let image = M3dTextureRef.image(texture)
+        let pixel = Raster.sample(image,1,0)
+        Raster.unload(image)
+        let r=pixel.r; let g=pixel.g; let b=pixel.b; let a=pixel.a
+        emit("    assert gltf_map_pixel(material,${slot}) == Color { r:${r},g:${g},b:${b},a:${a} }\n")?
+        let _new = released.insert(texture.id)
+    }
+    for id in released.items_view() { TextureRef.drop(id) }
+    let metal = maps.add(1).read().value; let rough = maps.add(3).read().value
+    let color = maps.add(5).read().color
+    let r=color.r; let g=color.g; let b=color.b; let a=color.a
+    emit("    assert material.maps[1].value == ${metal} && material.maps[3].value == ${rough}\n    assert material.maps[5].color == Color { r:${r},g:${g},b:${b},a:${a} }\n}\n")?
+    std.sys.Fs.remove_tree(root)?
+}

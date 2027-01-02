@@ -11,8 +11,24 @@ pub struct Material {
     program:Program = Program {}
     matrices:Vec<Matrix> = []
     matrix:Option<Matrix> = .None
+    image_maps:Vec<Option<MaterialImageMap>> = []
 }
 pub struct TextureSample { image:Image,sampler:SamplerState,coarser:Option<Image> = .None,mix_level:f32 = 0.0 }
+pub struct MaterialImageMap { sample:TextureSample,uv_set:u8 = 0 }
+
+pub fn Material.image_map(material:Material,slot:i32) -> Option<MaterialImageMap> {
+    if slot < 0 { return .None }
+    if slot.to_u64() < material.image_maps.len() && material.image_maps[slot.to_u64()] is .Some(entry) { return .Some(entry.clone()) }
+    if slot == MATERIAL_MAP_ALBEDO && material.program.fragment.texture is .Some(image) {
+        return .Some(MaterialImageMap { sample:image.clone() })
+    }
+    .None
+}
+fn Material.set_image_map(mut material:Material,slot:u64,move image:Option<MaterialImageMap>) {
+    if slot >= material.maps.len() { return }
+    while material.image_maps.len() <= slot { material.image_maps.push(.None) }
+    material.image_maps[slot] = move image
+}
 
 priv fn axis(n:i32,limit:i32,wrap:i32) -> i32 {
     if wrap == RL_TEXTURE_WRAP_CLAMP { return std.num.max(0i32,std.num.min(n,limit-1)) }

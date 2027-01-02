@@ -33,5 +33,9 @@ pub fn SetMaterialTexture(mut material:Material,mapType:i32,texture:Texture2D) n
     if mapType == MATERIAL_MAP_ALBEDO {
         material.program.fragment.texture = texture_snapshot(texture.id)
         material.base_texture = texture.id != 0
+    } else if texture_snapshot(texture.id) is .Some(sample) {
+        material.set_image_map(mapType.to_u64(),.Some(MaterialImageMap { sample:move sample }))
+    } else if mapType.to_u64() < material.image_maps.len() {
+        material.image_maps[mapType.to_u64()] = .None
     }
 }

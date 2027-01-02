@@ -12,7 +12,7 @@ priv fn mtl_capture() needs { MaterialsRef,MeshMaterialRef,AnimationRef,NativeBe
     let tile = Raster.create(2,1,Color { r:23,g:54,b:91,a:255 })
     defer Raster.unload(tile)
     assert CodecRef.save(tile,std.ffi.CStr.from_str("${root}/tile.png")?)
-    std.sys.Fs.write(path,std.bytes.of_str("newmtl red\nKd 1 0 0\nd 0.5\nNs 22\nnewmtl blue\nKd 0 0 1\nnewmtl empty\nnewmtl tile\nKd 1 0 0\nmap_Kd ${root}/tile.png\n"))?
+    std.sys.Fs.write(path,std.bytes.of_str("newmtl red\nKd 1 0 0\nd 0.5\nNs 22\nnewmtl blue\nKd 0 0 1\nnewmtl empty\nnewmtl tile\nKd 1 0 0\nmap_Kd ${root}/tile.png\nmap_Ks ${root}/tile.png\nbump ${root}/tile.png\ndisp ${root}/tile.png\n"))?
     let count = 0i32
     let .Some(materials) = MaterialsRef.load(std.ffi.CStr.from_str(path)?,mut count) else { assert false; return }
     emit("namespace bloodray\n\n// Captured from raylib 6.2 using synthetic MTL materials.\ntest \"raylib 6.2 LoadMaterials\" {\n    let materials = mtl_reference_fixture()\n    assert materials.len() == ${count}\n")?
@@ -20,13 +20,15 @@ priv fn mtl_capture() needs { MaterialsRef,MeshMaterialRef,AnimationRef,NativeBe
         let material = materials.add(i.to_u64()).read()
         let maps = std.ffi.Ptr.from_raw<M3dNativeMap>(material.maps)
         if i == 3 {
-            let texture = maps.read().texture
-            assert texture.id != 0 && texture.width == 2
-            let image = M3dTextureRef.image(texture)
-            let pixel = Raster.sample(image,1,0)
-            Raster.unload(image)
-            let r=pixel.r; let g=pixel.g; let b=pixel.b; let a=pixel.a
-            emit("    assert mtl_reference_texture(materials[3]) == Color { r:${r},g:${g},b:${b},a:${a} }\n")?
+            for slot in [0u64,1,2,6] {
+                let texture = maps.add(slot).read().texture
+                assert texture.id != 0 && texture.width == 2
+                let image = M3dTextureRef.image(texture)
+                let pixel = Raster.sample(image,1,0)
+                Raster.unload(image)
+                let r=pixel.r; let g=pixel.g; let b=pixel.b; let a=pixel.a
+                emit("    assert mtl_reference_texture(materials[3],${slot}) == Color { r:${r},g:${g},b:${b},a:${a} }\n")?
+            }
         }
         for slot in [0u64,1,2,5] {
             let entry = maps.add(slot).read()
